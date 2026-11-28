@@ -10,7 +10,8 @@ const read=p=>readFile(p,'utf8');
 test('every 0.22 pictogram, the material atlas and the OFL fonts with their licences are in the Godot project',async()=>{
  const paths=iconPaths(await read('public/icons.js'));
  assert.ok(Object.keys(paths).length>=30);
- for(const name of Object.keys(paths))assert.equal(await read(`${OUT}/icons/${name}.svg`),svg(paths[name]),name);
+ // Line endings may be CRLF on a Windows checkout.
+ for(const name of Object.keys(paths))assert.equal((await read(`${OUT}/icons/${name}.svg`)).replace(/\r\n/g,'\n'),svg(paths[name]),name);
  assert.ok((await stat(`${OUT}/material-icons.webp`)).size>10000);
  const fonts=await readdir(`${OUT}/fonts`);
  for(const f of FONTS)assert.ok(fonts.includes(f),f);
