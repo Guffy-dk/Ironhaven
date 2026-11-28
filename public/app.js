@@ -1,3 +1,5 @@
+import {panTravel} from './camera-pan.js';
+import {steerDrag} from './belt-drag.js';
 import {HARBOR_PROJECTS,projectLevel,projectCost,projectStatus} from './shared/harbor-projects.js';
 import {isBarrier} from './shared/sim.js';
 import {CONTENT,ACTIVE_MODS} from './shared/content.js';
@@ -12,7 +14,7 @@ import { RenderMotion } from './motion.js';
 import { upgradeColor } from './upgrade-colors.js';
 import { occupies,buildingGrid,footprint,createGame,createExpedition,addPlayer,removePlayer,command,step,STEP,TYPES,canBuild,FINAL_WAVE,migrateGame,inventoryCount,maxHp,turretStats,usesAmmo,POWER_CAPACITY,DIRECTIONAL,DIRS,planRoute,planBeltDrag,key,RECIPES,RESOURCE_KEYS,upgradeCost,MAX_UPGRADES,maxUpgrades,upgradeLocked,storageCapacity,storageUsed,warehouseUsed,planMove,buildingPower,productionSpeed,plateYield,beltTravelTicks,powerOutput,warehouseCapacity,warehouseStock,roundBonus,repairCost,TURRETS,GENERATORS,SIZE,SWARM_DIRECTIONS,sawmillTrees,sawmillRate,waveForecast,LOGISTICS_TYPES,PROGRAM_ROLES,DEFAULT_PROGRAM,ITEM_KEYS,programFor,logisticsPorts } from './shared/sim.js';
 import { CURRENT_VERSION,RELEASE_STAGE,RELEASES,displayVersion,INTERNAL_BUILD } from './shared/releases.js';
-import { TUTORIAL_STEPS,tutorialTargets } from './shared/tutorial.js';
+import { TUTORIAL_STEPS,tutorialTargets,tutorialDirection } from './shared/tutorial.js';
 import { initWindows } from './windows.js';
 import { factoryStatus,STATUS_LABELS,productionReport,stockFlow } from './shared/diagnostics.js';
 import { parseSave,packWorldSave } from './shared/saves.js';
@@ -83,7 +85,9 @@ function showBuildPrice(el,cost,packed=0){
 }
 function initHotbar(){
  $('hotbar').innerHTML=TOOL_LIST.map((t)=>`<button class="build-btn" data-type="${t}" style="--building-accent:${BUILDING_IDENTITIES[t]?.accent||'#edc38f'}" title="${escape(TYPES[t].name)} (${shortcutFor(t)})"><span class="key">${shortcutFor(t)}</span><span class="build-symbol">${icon(BUILDING_IDENTITIES[t]?.icon||t)}</span>${!['repair','demolish'].includes(t)?'<span class="inventory-count" title="Buildings in your inventory">0</span>':''}<span class="build-name">${escape(TYPES[t].name)}</span><span class="build-cost"></span></button>`).join('');
- $('hotbar').addEventListener('click',e=>{const b=e.target.closest('[data-type]');if(b&&started)setTool(tool===b.dataset.type?null:b.dataset.type);});
+ $('hotbar').addEventListener('click',e=>{if(barDrag?.dropped)return;const b=e.target.closest('[data-type]');if(b&&started)setTool(tool===b.dataset.type?null:b.dataset.type);});
+ // Drag and drop: press a build card, drag onto the map and release to place (playtester, 27 Nov 2026).
+ $('hotbar').addEventListener('pointerdown',e=>{const b=e.target.closest('[data-type]');if(!b||!started||e.button!==0||['repair','demolish'].includes(b.dataset.type))return;barDrag={type:b.dataset.type,x:e.clientX,y:e.clientY,active:false,dropped:false};});
  document.querySelectorAll('[data-tab]').forEach(el=>{
   el.hidden=!CATEGORIES[el.dataset.tab].tools.length;
   el.onclick=()=>setCategory(el.dataset.tab);
@@ -106,6 +110,20 @@ function updateToolbar(){
 }
 function endCreatureView(){selectedEnemyId=null;view.exitInspection?.();document.body.classList.remove('inspecting-creature');$('creature-back').hidden=true;}
 $('creature-back').onclick=()=>setTool(null);
+let barDrag=null;
+window.addEventListener('pointermove',e=>{
+ if(!barDrag)return;
+ if(!barDrag.active&&Math.hypot(e.clientX-barDrag.x,e.clientY-barDrag.y)>8){barDrag.active=true;if(tool!==barDrag.type)setTool(barDrag.type);}
+ if(!barDrag.active)return;
+ const over=document.elementFromPoint(e.clientX,e.clientY)?.closest('#world');pointer={x:e.clientX,y:e.clientY};hover=over?view.point(e.clientX,e.clientY):null;updateHover();
+});
+window.addEventListener('pointerup',e=>{
+ if(!barDrag?.active){if(barDrag&&!barDrag.active)barDrag=null;return;}
+ const over=document.elementFromPoint(e.clientX,e.clientY)?.closest('#world'),cell=over&&view.point(e.clientX,e.clientY);
+ barDrag.dropped=true;if(cell){hover=cell;buildAt(cell);}updateHover();
+ // The click that follows a drop must not toggle the tool off again; clear after it has been dispatched.
+ setTimeout(()=>{barDrag=null;},0);
+});
 function setTool(t){endCreatureView();aimingLight=false;$('aim-light').classList.remove('active');pasting=false;if(t||selectionGesture?.trees)clearArea();rowAnchor=null;rowGesture=null;routePlan=null;lastRouteKey='';dragging=false;view.previewRoute([]);tool=t;selected=null;view.select(null);view.setTool(t,dir);$('tool-hint').hidden=!t;updateToolbar();updateInspector();updateHover();if(t){$('intel').hidden=false;tone(350,.04);}}
 function beginLightAim(){if(!started)return;setTool(null);clearArea();aimingLight=true;$('aim-light').classList.add('active');updateHover();}
 $('auto-light').onclick=()=>execute({type:'autoLighthouse'});
@@ -120,6 +138,7 @@ function updateHover(){
  if(movingArea){previewMove();return;}
  if(rowGesture&&refreshRoute())return;
  if(!hover||!tool){view.hover(null,false,tool);return;}
+ {const snap=tutorialDirection(state,started&&TUTORIAL_STEPS[state.tutorialStep],tool,hover);if(snap!==undefined&&snap!==dir){dir=snap;view.setTool(tool,dir);}}
  let error;if(['repair','demolish'].includes(tool))error=null;else error=canBuild(state,tool,hover.x,hover.z,playerId);
  view.hover(hover,!error,tool,buildingRadius({type:tool}));$('coords').textContent=`${hover.x}, ${hover.z}`;
  if(tool==='sawmill'){
@@ -495,6 +514,7 @@ $('world').addEventListener('pointermove',e=>{
  pointer={x:e.clientX,y:e.clientY};hover=view.point(e.clientX,e.clientY);
  if(selectionGesture){if(Math.hypot(e.clientX-selectionGesture.screen.x,e.clientY-selectionGesture.screen.y)>5){selectionGesture.moved=true;const box=$('selection-box');box.hidden=false;box.style.left=Math.min(e.clientX,selectionGesture.screen.x)+'px';box.style.top=Math.min(e.clientY,selectionGesture.screen.y)+'px';box.style.width=Math.abs(e.clientX-selectionGesture.screen.x)+'px';box.style.height=Math.abs(e.clientY-selectionGesture.screen.y)+'px';}return;}
  if(rowGesture&&(Math.hypot(e.clientX-rowGesture.screen.x,e.clientY-rowGesture.screen.y)>4||hover&&(hover.x!==rowGesture.down.x||hover.z!==rowGesture.down.z)))rowGesture.moved=true;
+ if(rowGesture?.points&&hover&&tool==='belt'){const steered=steerDrag(rowGesture.points,dir,hover);rowGesture.points=steered.points;if(steered.dir!==dir){dir=steered.dir;view.setTool(tool,dir);lastRouteKey='';}}
  updateHover();
 });
 $('world').addEventListener('pointerdown',e=>{
@@ -815,14 +835,15 @@ setInterval(()=>{
   for(const peer of lan.peers.values())if(peer.ready&&peer.playerId){if(peer.terrainRevision!==revision){lan.send(peer,{type:'state',state});peer.terrainRevision=revision;}else lan.send(peer,raw);}
  }
 },50);
-let prev=performance.now();function frame(now){const dt=Math.max(0,Math.min(.1,(now-prev)/1000));prev=now;
+let prev=performance.now(),panHeld=0;function frame(now){const dt=Math.max(0,Math.min(.1,(now-prev)/1000));prev=now;
  motion.update(state,now);
  if(started){
   if(!document.querySelector('dialog[open]')){
    const x=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
    const z=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));
+   panHeld=x||z?panHeld+dt:0;
    if(x||z){
-    const travel=dt*(keys.has('shift')?16:10)*preferences.controls.panSpeed,distance=travel/Math.hypot(x,z);
+    const travel=panTravel({dt,held:panHeld,zoom:view.zoom,shift:keys.has('shift'),preference:preferences.controls.panSpeed}),distance=travel/Math.hypot(x,z);
     view.pan(x*distance,z*distance);
     if(mode!=='client'&&state.tutorialStep===0&&!state.cameraTrained&&(cameraTravel+=travel)>=1.25)execute({type:'cameraTraining'});
    }

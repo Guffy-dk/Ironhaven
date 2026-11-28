@@ -25,7 +25,7 @@ export class LighthouseLight{
     void main(){vUv=uv;vec4 world=modelMatrix*vec4(position,1.);vWorld=world.xyz;gl_Position=projectionMatrix*viewMatrix*world;}`,
    fragmentShader:`uniform float time,strength;varying vec2 vUv;varying vec3 vWorld;
     void main(){
-     float falloff=pow(1.-vUv.y,.65)*smoothstep(0.,.018,vUv.y);
+     float falloff=pow(clamp(1.-vUv.y,0.,1.),.65)*smoothstep(0.,.018,vUv.y);
      float haze=.65+.18*sin(vWorld.x*.8+vWorld.z*.37+time*.28)+.12*sin(vWorld.y*8.-vWorld.z*.6-time*.4);
      float edge=pow(abs(sin(vUv.x*6.2831853)),.4);
      gl_FragColor=vec4(vec3(1.7,1.46,1.02),falloff*haze*(.009+.016*edge)*strength);

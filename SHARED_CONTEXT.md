@@ -361,6 +361,24 @@ State reconciled 23 November 2026; this is a snapshot, not a scheduler configura
 - Simulation `6380255`, measuring driver `fb03be5`. 35 earned-resource scenarios. The optional reserve deferred non-lighthouse repairs after 60 seconds of observed combat power shortage to leave the cost of one sentry, while other construction remained possible. Paired outcome: 0 bedre, 1 dårligere og 14 lige.
 - No balance numbers or release metadata changed. Next measure time to power recovery and separate fuel shortages from missing rebuild materials. [Report](docs/playtests/balance-2026-11-24-outage-reserve.md).
 
+### 2026-11-28 — Claude Code — playtester feedback (Saxen) on 0.22
+
+Feedback (Discord, 27 Nov 2026), relayed by the owner with "take these into account":
+- Conveyors have snapping angles that should be fixed for QoL.
+- A wild black box flickers when zooming out.
+- WASD camera speed should increase, or follow an acceleration curve.
+- The lighthouse "stopped rotating".
+- The tutorial is very long. Eleven steps should not be needed, many simple things were illogical or overcomplicated, and he asked for drag and drop.
+
+Implemented on `ccr-6dd57fd4-9a8hab` in commits that can be cherry-picked to `main`:
+- **Camera** (`public/camera-pan.js`): pan speed is now measured in screen heights per second, so it is the same at every zoom. The base speed is higher (about 14 tiles/s at the default zoom, up from 10). Holding a direction ramps smoothly to 3× over 1.1 s. Shift is 1.8×. The pan-speed setting still applies.
+- **Black box** (`public/hdr-guard.js`): not reproducible in the software renderer. The likely cause is NaN or Inf pixels that the UnrealBloom mip chain spreads into a flickering black block on some GPUs. A guard pass now zeroes non-finite pixels and caps HDR at 48 before bloom, and the beam shader no longer takes `pow()` of a value that can be negative. Saxen should confirm on his machine.
+- **Conveyors** (`public/belt-drag.js`): a drag follows the cursor. The first leg takes the drag direction. A corner is placed when the cursor leaves the line by a full tile. Dragging back over the previous leg removes the corner. R still forces a turn.
+- **Lighthouse:** auto-light deliberately aims at the next swarm's side and then holds, which read as frozen. Between swarms the rendered beam now sweeps ±0.42 rad around that aim and eases out during a swarm. This is presentation only; the simulated beam is unchanged.
+- **Tutorial** (`public/shared/tutorial.js`, `TUTORIAL_VERSION=2`): five tasks (iron to the lighthouse, gears, power and defence, light the enemy, take command), down from eleven. Camera, aiming, armour and range are no longer separate lessons. On a marked tile a build tool snaps to the marked direction, so R is never needed. Route markers appear once the task's buildings stand. Old saves map through `LEGACY_STEP`.
+- **Drag and drop:** a build card can be dragged from the build bar and released on the map to place it. Clicking a card works as before.
+- Tests: `test/playtest-feedback.test.mjs` (camera curve and zoom scaling, drag steering and backtracking, idle sweep as presentation only, the guard placed before bloom, the beam clamp). Updated interface and lighthouse tests cover the WASD curve, the cursor-following drag, the five-task training with real deliveries and no R presses, drag-and-drop placement, the legacy-save mapping and the light lesson.
+
 ### 2026-11-25 — Claude Code — Godot slice: scanned art instead of toy shapes
 
 - **Owner feedback (25 Nov 2026):** the Godot slice "looks like a cartoon for one-year-olds". Rejected: primitive box-and-cone buildings, sphere ore, cone trees, and the far depth-of-field blur, which turns a high camera into a tilt-shift miniature.

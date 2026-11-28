@@ -4,7 +4,7 @@ import {HARBOR_PROJECTS,projectLevel,projectCost,projectStatus,normalizeHarbor} 
 import {CONTENT,ACTIVE_MODS,CONTENT_SIGNATURE,requireWorldContent} from './content.js';
 export {ACTIVE_MODS,CONTENT_SIGNATURE};
 import {coastalLand,establishIsland,islandLanding} from './coast.js';
-import {TUTORIAL_STEPS,advanceTutorial} from './tutorial.js';
+import {TUTORIAL_STEPS,TUTORIAL_VERSION,LEGACY_STEP,advanceTutorial} from './tutorial.js';
 import {BUILD_EDGE,MAP_SIZE,SWARM_SPAWN_EDGE,woodland,walkAroundTrees} from './woodland.js';
 import {attackBearing,turnLighthouse,lighthouseBeam,isInLighthouseBeam,LIT_RANGE_MULTIPLIER} from './lighthouse.js';
 
@@ -354,6 +354,7 @@ export function migrateGame(s){
   delete p.inventory.copperSmelter;
  }
  if(old)updatePower(s);
+ if(Number.isInteger(s.tutorialStep)&&s.tutorialVersion!==TUTORIAL_VERSION){s.tutorialStep=LEGACY_STEP[s.tutorialStep]??s.tutorialStep;s.tutorialVersion=TUTORIAL_VERSION;}
  if(!TUTORIAL_STEPS[s.tutorialStep]||!Number.isInteger(s.tutorialStep))delete s.tutorialStep;
  return s;
 }
@@ -477,7 +478,7 @@ export function createExpedition(name,{difficulty,skipTutorial=false,swarmSeed=0
  for(const b of state.buildings)if(b.type!=='hq')packBuilding(player,b);
  state.buildings=state.buildings.filter(b=>b.type==='hq');
  establishIsland(state);
- if(!skipTutorial)state.tutorialStep=0;
+ if(!skipTutorial){state.tutorialStep=0;state.tutorialVersion=TUTORIAL_VERSION;}
  updatePower(state);
  return {state,playerId:player.id};
 }
@@ -643,7 +644,7 @@ export function planPaste(s,layout,anchor,playerId){
 export function command(s,playerId,cmd){
  const p=s.players.find(p=>p.id===playerId);if(!p||!cmd||typeof cmd!=='object')return 'Invalid player';p.inventory||={};
  if(cmd.type==='cameraTraining'){
-  if(p!==s.players[0]||s.tutorialStep!==0)return 'Camera training is inactive';
+  if(p!==s.players[0]||s.tutorialStep===undefined)return 'Camera training is inactive';
   s.cameraTrained=true;return null;
  }
  if(cmd.type==='continueAfterVictory'){
@@ -687,7 +688,6 @@ export function command(s,playerId,cmd){
   if(!routeTile(cmd)||cmd.x===core.x&&cmd.z===core.z)return 'Choose a direction away from the lighthouse';
   core.lighthouseAim=Math.atan2(cmd.x-core.x,cmd.z-core.z);
   if(core.islandBeacon)core.lighthouseAuto=false;
-  if(s.tutorialStep===7)s.tutorialAimIssued=true;
   return null;
  }
  if(cmd.type==='finishTutorial'){

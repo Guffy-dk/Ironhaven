@@ -2,6 +2,7 @@ import {StructureInstances} from './structure-instances.js';
 import {CONTENT} from './shared/content.js';
 import {harborEquipment} from './harbor-equipment.js';
 import * as T from './vendor/three.module.js';
+import {HdrGuardShader} from './hdr-guard.js';
 import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -42,7 +43,7 @@ import {quarryTerrainMaterial,quarrySpruce,quarryTexture} from './quarry-texture
 import {createQuarryEffects,quarryActorGeometry,updateQuarryEffects} from './quarry-effects.js';
 import {CoastalHostiles} from './coastal-hostiles.js';
 import {LighthouseFog} from './lighthouse-fog.js';
-import {isInLighthouseBeam,lighthouseBeam,lighthouseHeading} from './shared/lighthouse.js';
+import {isInLighthouseBeam,lighthouseBeam,lighthouseHeading,idleSweep} from './shared/lighthouse.js';
 const actorSkin=new T.MeshStandardMaterial({vertexColors:true,color:0xb5a38d,roughness:.91});
 const actorHead=new T.MeshStandardMaterial({vertexColors:true,color:0xa29382,roughness:.88});
 const easeAngle=(current,target,weight)=>current+Math.atan2(Math.sin(target-current),Math.cos(target-current))*weight;
@@ -347,7 +348,7 @@ export class View{
   this.dust=createQuarryEffects();this.scene.add(this.dust);
   this.coastalWater=new CoastalWater(this.scene,SIZE);
   this.lighthouseLight=new LighthouseLight(this.scene);this.baseLampLights=new BaseLampLights(this.scene);
-  this.composer=new EffectComposer(this.renderer);this.composer.addPass(new RenderPass(this.scene,this.camera));
+  this.composer=new EffectComposer(this.renderer);this.composer.addPass(new RenderPass(this.scene,this.camera));this.hdrGuard=new ShaderPass(HdrGuardShader);this.composer.addPass(this.hdrGuard);
   this.composer.addPass(new UnrealBloomPass(new T.Vector2(innerWidth,innerHeight),.35,.42,2.2));this.composer.addPass(new OutputPass());
   this.colorGrade=new ShaderPass(ColorGradeShader);this.composer.addPass(this.colorGrade);
   this.lighthouseFog=new LighthouseFog(SIZE+24);this.scene.add(this.lighthouseFog.object);
@@ -594,7 +595,8 @@ export class View{
   const position=actor=>motion?.position(actor,this.renderPosition)??actor;
   const quarry=this.style==='quarry';
   const shotsByOrigin=quarry?new Map(s.shots.map(shot=>[key(shot.x,shot.z),shot])):null;
-  const core=s.buildings.find(b=>b.type==='hq'),heading=motion?.lighthouseAngle??lighthouseHeading(core);
+  this.sweepWeight=Math.max(0,Math.min(1,(this.sweepWeight??1)+(s.enemies.length?-dt:dt)*.8));
+  const core=s.buildings.find(b=>b.type==='hq'),heading=(motion?.lighthouseAngle??lighthouseHeading(core))+idleSweep(time,this.sweepWeight);
   const beam=lighthouseBeam(core,heading);
   this.lighthouseFog.sync(beam,time,s.enemies.length?1:0,!this.renderer.shadowMap.enabled);
   this.coastalMist.sync(time,quarry&&!!s.terrain.coast&&this.renderer.shadowMap.enabled);

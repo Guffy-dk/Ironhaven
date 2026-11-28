@@ -24,3 +24,8 @@ export function isInLighthouseBeam(beam,{x,z}){
 }
 
 export const attackBearing=side=>[-Math.PI/2,Math.PI,Math.PI/2,0,Math.PI*.75,Math.PI*.25,-Math.PI*.25,-Math.PI*.75][side]??Math.PI;
+
+// Presentation only: between swarms the beam searches slowly around its aim instead of standing still
+// (playtester, 27 Nov 2026: "the lighthouse stopped rotating"). The simulation's beam never moves with it.
+export const IDLE_SWEEP=.42;
+export const idleSweep=(time,weight=1)=>Math.sin(time*.45)*IDLE_SWEEP*Math.max(0,Math.min(1,weight));

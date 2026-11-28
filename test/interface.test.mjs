@@ -2,6 +2,7 @@
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
+import {panTravel} from '../public/camera-pan.js';
 import {readFile} from 'node:fs/promises';
 import {Window} from 'happy-dom';
 import {build} from 'esbuild';
@@ -110,13 +111,16 @@ test('Industry opens the new machines and the inspector explains physical multi-
   assert.match(h.$('mod-status').textContent,/No community mods/);
  }finally{await h.close();}
 });
-test('WASD pans only the local camera and normalizes diagonal movement',async()=>{
+test('WASD pans only the local camera, accelerates while held and normalizes diagonal movement',async()=>{
  const h=harness();try{
   h.$('start-solo').click();h.frame(1000);
   h.key('w');h.frame(1050);const {x,z}=h.dom.__view.center;
   h.key('a');h.frame(1100);
   assert.ok(h.dom.__view.center.x<x&&h.dom.__view.center.z<z);
-  assert.ok(Math.abs(Math.hypot(h.dom.__view.center.x-x,h.dom.__view.center.z-z)-.5)<1e-8);
+  assert.ok(Math.abs(Math.hypot(h.dom.__view.center.x-x,h.dom.__view.center.z-z)-panTravel({dt:.05,held:.1,zoom:14}))<1e-8);
+  const slow=h.dom.__view.center.x;h.frame(1150);const early=slow-h.dom.__view.center.x;
+  for(let t=1200;t<=2600;t+=50)h.frame(t);const before=h.dom.__view.center.x;h.frame(2650);
+  assert.ok(before-h.dom.__view.center.x>2*early,'holding a key speeds the camera up');
   assert.equal(h.save().players[0].x,undefined);
  }finally{await h.close();}
 });
@@ -166,14 +170,17 @@ test('R rotates the active blueprint without turning a conveyor under the cursor
   assert.equal(state.buildings.find(b=>b.x===3&&b.z===4).dir,1);
  }finally{await h.close();}
 });
-test('normal drag locks to the belt direction, previews turns, and builds only on release',async()=>{
+test('a conveyor drag follows the cursor, turns at corners, backtracks, and builds only on release',async()=>{
  const h=harness();try{
   h.$('start-solo').click();h.tool('belt');
-  h.point('pointerdown',3,4);h.point('pointermove',6,5);
-  assert.equal(h.dom.__view.route.map(c=>`${c.x},${c.z},${c.dir}`).join(';'),'3,4,0;4,4,0;5,4,0;6,4,0');
-  h.point('pointermove',5,5);
-  assert.equal(h.dom.__view.route.length,3);
-  h.key('r');h.point('pointermove',5,7);
+  const route=()=>h.dom.__view.route.map(c=>`${c.x},${c.z},${c.dir}`).join(';');
+  h.point('pointerdown',3,4);h.point('pointermove',6,4);
+  assert.equal(route(),'3,4,0;4,4,0;5,4,0;6,4,0');
+  h.point('pointermove',6,7);
+  assert.equal(route(),'3,4,0;4,4,0;5,4,0;6,4,1;6,5,1;6,6,1;6,7,1','leaving the line turns the belt by itself');
+  h.point('pointermove',5,4);
+  assert.equal(route(),'3,4,0;4,4,0;5,4,0','dragging back removes the corner');
+  h.point('pointermove',5,5);h.point('pointermove',5,7);
   assert.equal(h.dom.__view.route.map(c=>`${c.x},${c.z},${c.dir}`).join(';'),'3,4,0;4,4,0;5,4,1;5,5,1;5,6,1;5,7,1');
   assert.ok(!h.save().buildings.some(b=>b.x===3&&b.z===4));
   h.point('pointerup',5,7);
@@ -339,39 +346,46 @@ test('the inspector explains numbered hub ports',async()=>{
   h.tool('smelter');assert.ok(h.$('port-key').hidden);
  }finally{await h.close();}
 });
-test('field training advances through actual movement, placement and deliveries',async()=>{
+test('field training is five short tasks with real placement, deliveries and the light lesson',async()=>{
  const h=harness(undefined,{tutorial:true});try{
   h.$('start-solo').click();assert.ok(!h.$('tutorial-guide').hidden);assert.equal(h.save().paused,false);assert.ok(h.$('early-wave').disabled);
-  let frameTime=1000,dir=0;
+  assert.equal(TUTORIAL_STEPS.length,5);assert.equal(h.$('tutorial-step').textContent,'1 / 5');
+  let frameTime=1000;
   const ticks=(n=1)=>{for(let i=0;i<n;i++)h.ticks[0]();h.frame(frameTime+=300);};
-  const build=tile=>{
-   if(h.dom.__view.tool)h.key('Escape');h.tool(tile.type);
-   while(tile.dir!==undefined&&dir!==tile.dir){h.key('r');dir=(dir+1)%4;}
-   h.point('pointerdown',tile.x,tile.z);h.point('pointerup',tile.x,tile.z);
-  };
-  const connect=({x,z})=>{
-   h.key('Escape');h.tool('belt');h.point('pointerdown',x,z,true);const core=h.save().buildings.find(b=>b.type==='hq');h.point('pointermove',core.x,core.z,true);h.point('pointerup',core.x,core.z,true);
-  };
-  ticks(5);assert.equal(h.save().tutorialStep,0);
-  h.key('d');h.frame(frameTime+=300);ticks(8);ticks(8);h.release('d');h.frame(frameTime+=300);
-  assert.equal(h.save().tutorialStep,1);
+  // No R presses: a build tool takes the marked direction on a marked tile.
+  const build=tile=>{if(h.dom.__view.tool)h.key('Escape');h.tool(tile.type);h.point('pointermove',tile.x,tile.z);h.point('pointerdown',tile.x,tile.z);h.point('pointerup',tile.x,tile.z);};
+  const connect=({x,z})=>{h.key('Escape');h.tool('belt');h.point('pointerdown',x,z);const core=h.save().buildings.find(b=>b.type==='hq');h.point('pointermove',core.x,core.z);h.point('pointerup',core.x,core.z);};
   assert.match(h.$('tutorial-markers').textContent,/Iron drill/);
-  for(const index of [1,2,4,6]){
+  for(const index of [0,1]){
    assert.equal(h.save().tutorialStep,index);
    for(const tile of TUTORIAL_STEPS[index].tiles)build(tile);
-   ticks();
-   if(index===2||index===4){
-    assert.equal(h.save().tutorialStep,index+1);
-    connect(TUTORIAL_STEPS[index+1].markers[0]);ticks(400);
-   }
+   for(const tile of TUTORIAL_STEPS[index].tiles)assert.ok(h.save().buildings.some(b=>b.x===tile.x&&b.z===tile.z&&b.type===tile.type&&(tile.dir===undefined||b.dir===tile.dir)),`${tile.type} placed facing the marker`);
+   ticks();assert.equal(h.save().tutorialStep,index,'the task waits for the delivery');
+   assert.match(h.$('tutorial-markers').textContent,/lighthouse/);
+   connect(TUTORIAL_STEPS[index].route[0]);ticks(400);
   }
-  const trained=h.save();assert.ok(trained.produced.plate>0&&trained.produced.gear>0);
-  assert.equal(trained.tutorialStep,7);assert.ok(h.$('tutorial-finish').hidden);
-  for(const target of [{x:14,z:0},{x:14,z:-6},{x:4,z:-11}]){h.key('l');h.point('pointerdown',target.x,target.z);ticks(160);}
+  assert.equal(h.save().tutorialStep,2);
+  for(const tile of TUTORIAL_STEPS[2].tiles)build(tile);ticks();
+  assert.equal(h.save().tutorialStep,3);ticks();
+  const trained=h.save();assert.ok(trained.produced.plate>0&&trained.produced.gear>0);assert.ok(h.$('tutorial-finish').hidden);
+  h.key('l');h.point('pointerdown',14,-6);ticks(160);
   assert.equal(h.save().tutorialStep,TUTORIAL_STEPS.length-1);assert.ok(!h.$('tutorial-finish').hidden);
   h.$('tutorial-finish').click();const finished=h.save();
   assert.equal(finished.tutorialStep,undefined);assert.ok(h.$('tutorial-guide').hidden);
   assert.equal(finished.nextWave-finished.time,120);
+ }finally{await h.close();}
+});
+test('build cards can be dragged from the build bar and dropped on the map',async()=>{
+ const h=harness();try{
+  h.$('start-solo').click();h.frame(1000);
+  const card=h.$('hotbar').querySelector('[data-type="smelter"]')||(h.key('z'),h.$('hotbar').querySelector('[data-type="smelter"]'));
+  const count=h.save().buildings.length;
+  card.dispatchEvent(new h.dom.PointerEvent('pointerdown',{clientX:10,clientY:10,button:0,bubbles:true}));
+  const world=h.$('world');h.dom.document.elementFromPoint=()=>world;
+  h.dom.dispatchEvent(new h.dom.PointerEvent('pointermove',{clientX:6,clientY:-3,bubbles:true}));
+  h.dom.dispatchEvent(new h.dom.PointerEvent('pointerup',{clientX:6,clientY:-3,bubbles:true}));
+  const placed=h.save().buildings;assert.equal(placed.length,count+1);
+  assert.ok(placed.some(b=>b.type==='smelter'&&b.x===6&&b.z===-3),'dropped where the pointer was released');
  }finally{await h.close();}
 });
 test('skipping training gives the full kit and restoring a training save keeps its task',async()=>{
@@ -387,7 +401,7 @@ test('skipping training gives the full kit and restoring a training save keeps i
  }finally{await resumed.close();}
  const training=starterWorld();training.state.tutorialStep=2;
  const resumedTraining=harness(training,{tutorial:true});try{
-  resumedTraining.$('resume').click();assert.equal(resumedTraining.$('tutorial-title').textContent,'Feed the smelter');
+  resumedTraining.$('resume').click();assert.equal(resumedTraining.$('tutorial-title').textContent,'Iron to the lighthouse','an old eleven-step save resumes at the matching short task');
   resumedTraining.$('tutorial-skip').click();assert.equal(resumedTraining.save().tutorialStep,undefined);
   assert.equal(resumedTraining.save().buildings.length,training.state.buildings.length);
  }finally{await resumedTraining.close();}
@@ -450,7 +464,7 @@ test('pan and zoom preferences affect real camera inputs, persist and leave the 
   h.$('start-solo').click();const before=h.save();h.frame(1000);
   h.$('pan-speed').value='200';h.$('pan-speed').dispatchEvent(new h.dom.Event('input'));
   h.$('zoom-speed').value='50';h.$('zoom-speed').dispatchEvent(new h.dom.Event('input'));
-  const x=h.dom.__view.center.x;h.key('d');h.frame(1050);h.release('d');assert.ok(Math.abs(h.dom.__view.center.x-x-1)<1e-9);
+  const x=h.dom.__view.center.x;h.key('d');h.frame(1050);h.release('d');assert.ok(Math.abs(h.dom.__view.center.x-x-panTravel({dt:.05,held:.05,zoom:14,preference:2}))<1e-9);
   h.$('world').dispatchEvent(new h.dom.WheelEvent('wheel',{deltaY:100}));assert.equal(h.dom.__view.lastZoomDelta,.75);
   h.$('zoom-in').click();assert.equal(h.dom.__view.lastZoomDelta,-1);
   savedPreferences=JSON.parse(h.dom.localStorage.getItem('ironhaven.preferences.v1'));assert.deepEqual(h.save(),before);
