@@ -29,11 +29,33 @@ test('the HUD uses the approved 0.22 theme colours',async()=>{
 test('the HUD has the approved 0.22 layout and reads only the colony view',async()=>{
  const hud=await read('godot/scripts/Hud.cs');
  for(const part of ['BuildTopBar','BuildWarning','BuildSwarms','BuildInspector','BuildMap','BuildLightTools','BuildToolbar','UpdateBadges'])assert.match(hud,new RegExp(`void ${part}\\(`),part);
- for(const label of ['POWER · GEN / LOAD','STORAGE · ALL ITEMS','SELECTED BUILDING','SWARMS','Call swarm','Aim light (L)','DETAILS & SETTINGS'])assert.ok(hud.includes(label),label);
+ // The inspector's old "SELECTED BUILDING" header was replaced by the redesign's medallion and name (owner, 28 Nov 2026).
+ for(const label of ['POWER · GEN / LOAD','STORAGE · ALL ITEMS','SWARMS','Call swarm','Aim light (L)','Details & settings'])assert.ok(hud.includes(label),label);
  assert.match(hud,/Camera\.Zoom < 45/,'level badges at play zoom, as in 0.22');
  assert.doesNotMatch(hud,/HarbourSlice|SliceColony/,'the HUD does not reach into the scene');
  const view=await read('godot/scripts/ColonyView.cs');
  for(const tab of ['"N", "Industry"','"J", "Fabrication"','"Z", "Production"','"X", "Defense"','"C", "Power"','"V", "Logistics"'])assert.ok(view.includes(tab),tab);
+});
+
+test('building inspector redesign (owner, 28 Nov 2026: buttons, costs and text were tedious to read)',async()=>{
+ const hud=await read('godot/scripts/Hud.cs');
+ const fill=hud.slice(hud.indexOf('void FillInspector('),hud.indexOf('void BuildMap('));
+ // Identity first: medallion, name, level chip, state pill.
+ assert.match(fill,/Pill\(\$"Level \{b\.Level\} \/ \{b\.MaxLevel\}"/);assert.match(fill,/Describe\(b\.Condition\)/);
+ // The recipe as item stacks with held counts and a live cycle bar; the rate per minute.
+ assert.match(fill,/Stack\(b\.Inputs\[i\]\.Item, b\.Inputs\[i\]\.Count, b\.Inputs\[i\]\.Held\)/);assert.match(fill,/b\.PerMinute/);assert.match(fill,/cycleMeter = Meter/);
+ // Costs as rows: icon, name, amount needed, and either what you have or how many more you need, in red when short.
+ assert.match(fill,/ItemNames\.GetValueOrDefault\(item, item\)/);assert.match(fill,/need \{need - have\} more/);assert.match(fill,/of \{have\}/);assert.match(fill,/short_ \? Danger/);
+ // One primary button that says why it is unavailable; secondary actions name their keys; Dismantle is marked as dangerous.
+ assert.match(fill,/Disabled = !affordable/);assert.match(fill,/NOT ENOUGH MATERIALS/);
+ for(const [label,key] of [['Rotate','R'],['Move','M'],['Dismantle','Q']])assert.match(fill,new RegExp(`ActionButton\\("${label}", "${key}"`));
+ assert.match(fill,/ActionButton\("Dismantle", "Q", true\)/);
+ assert.doesNotMatch(fill,/L\([^)]*mono[^)]*\)/,'prose and numbers use the proportional face; mono is only for key caps');
+ // The cycle bar updates without rebuilding the panel every frame.
+ assert.match(hud,/cycleMeter\.Value = sel\.Cycle/);
+ // English text everywhere: decimal points whatever the player's locale.
+ const slice=await read('godot/scripts/HarbourSlice.cs');
+ for(const src of [hud,slice])assert.match(src,/CultureInfo\.CurrentCulture = System\.Globalization\.CultureInfo\.InvariantCulture/);
 });
 
 test('screenshots go through the player camera with the HUD on',async()=>{

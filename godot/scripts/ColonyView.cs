@@ -7,8 +7,22 @@ namespace Ironhaven;
 public class ColonyView
 {
 	public record Resource(string Id, string Name, int Amount, int RatePerMinute);
+	public enum State { Running, Waiting, Blocked, NoPower, Paused }
+	public record Ingredient(string Item, int Count, int Held = 0);
 	public record Building(int Id, string Type, string Name, string Icon, float X, float Z, int Footprint, int Level, int MaxLevel,
-		string Status, string Recipe, int Hp, int MaxHp, Dictionary<string, int> UpgradeCost);
+		string Status, string Recipe, int Hp, int MaxHp, Dictionary<string, int> UpgradeCost)
+	{
+		public State Condition { get; init; } = State.Running;
+		public string Era { get; init; }
+		public Ingredient[] Inputs { get; init; } = System.Array.Empty<Ingredient>();
+		public Ingredient Output { get; init; }
+		public float Seconds { get; init; }
+		public float Speed { get; init; } = 1;
+		public float Cycle { get; init; }
+		public string Benefit { get; init; }
+		public bool Rotates { get; init; } = true;
+		public float PerMinute => Seconds > 0 && Output != null ? Output.Count * 60f / Seconds * Speed : 0;
+	}
 
 	public List<Resource> Resources = new();
 	public int PowerGenerated, PowerLoad, StorageUsed, StorageCapacity;

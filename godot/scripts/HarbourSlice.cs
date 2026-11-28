@@ -18,8 +18,11 @@ public partial class HarbourSlice : Node3D
 
 	public override void _Ready()
 	{
+		// English game text: decimal points whatever the system locale (set before any text is formatted).
+		System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+		System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
 		var args = OS.GetCmdlineUserArgs();
-		dusk = Array.Exists(args, a => a == "--dusk");
+		dusk =Array.Exists(args, a => a == "--dusk");
 		BuildEnvironment();
 		BuildIsland();
 		BuildSea();
@@ -380,12 +383,55 @@ public partial class HarbourSlice : Node3D
 		["lighthouse"] = ("Lighthouse", "hq", 3, "MAIN STORE AND POWER · BEAM FOLLOWS THE ATTACK", "Operational"),
 	};
 
+	// Construction cost of the 3×3/5×5 prototype (0.22 base × footprint factor), used by the 0.22 upgrade formula.
+	static readonly Dictionary<string, Dictionary<string, int>> BaseCost = new()
+	{
+		["drill"] = new() { ["wood"] = 45, ["plate"] = 30 },
+		["smelter"] = new() { ["wood"] = 36, ["plate"] = 36 },
+		["warehouse"] = new() { ["wood"] = 150, ["plate"] = 180 },
+	};
+
+	// The 0.22 upgrade price for an ordinary building at `level` (public/shared/sim.js upgradeCost; carried over as content).
+	static Dictionary<string, int> UpgradeCost(string kind, int level)
+	{
+		var cost = new Dictionary<string, int>();
+		if (kind == "lighthouse")
+		{
+			cost["plate"] = Mathf.CeilToInt(35 * .65f * Mathf.Pow(1.45f, level)) + Mathf.CeilToInt(5 * Mathf.Pow(level, 1.35f));
+			cost["gear"] = Mathf.CeilToInt(5 * .65f * Mathf.Pow(1.45f, level)) + Mathf.CeilToInt(Mathf.Pow(level, 1.25f));
+			if (level >= 3) { cost["steel"] = (level - 2) * 3; cost["circuit"] = (level - 2) * 2; }
+			return cost;
+		}
+		foreach (var (r, n) in BaseCost[kind]) cost[r] = Mathf.Max(1, Mathf.RoundToInt(n * .7f * Mathf.Pow(1.45f, level - 1)));
+		if (level > 1) cost["plate"] = cost.GetValueOrDefault("plate") + level - 1;
+		if (level >= 2) cost["gear"] = Mathf.CeilToInt(Mathf.Pow(level, 1.4f));
+		if (level >= 3) cost["steel"] = Mathf.CeilToInt(Mathf.Pow(level - 2, 1.7f));
+		if (level >= 4) cost["circuit"] = Mathf.CeilToInt(Mathf.Pow(level - 3, 1.6f));
+		if (level >= 6) cost["module"] = Mathf.CeilToInt(Mathf.Pow(level - 5, 1.5f));
+		return cost;
+	}
+
+	// 0.22 speed: extractors and smelters +25% of base per level; a 3×3 machine does the work of four.
+	static float Speed(int level) => (1 + (level - 1) * .25f) * 4;
+
 	void Register(string kind, int level, float x, float z)
 	{
 		var k = Kinds[kind];
-		var cost = new Dictionary<string, int> { ["wood"] = 8 + level * 6, ["plate"] = 9 + level * 7, ["gear"] = level * 2 };
-		if (level >= 2) cost["steel"] = level;
-		colony.Buildings.Add(new ColonyView.Building(nextId++, kind, k.name, k.icon, x, z, k.footprint, level, 11, k.status, k.recipe, 250, 250, cost));
+		var b = new ColonyView.Building(nextId++, kind, k.name, k.icon, x, z, k.footprint, level, 11, k.status, k.recipe, 250 + (level - 1) * 62, 250 + (level - 1) * 62, UpgradeCost(kind, level))
+		{
+			Era = level <= 4 ? "Timber and stone · c. 1905" : level <= 8 ? "Brick and riveted steel · c. 1925" : "Concrete and steel · c. 1945",
+			Rotates = kind != "lighthouse",
+		};
+		b = kind switch
+		{
+			"smelter" => b with { Inputs = new[] { new ColonyView.Ingredient("ore", 1, 3 + level) }, Output = new("plate", 1), Seconds = 1.6f, Speed = Speed(level),
+				Benefit = $"Speed {Speed(level):0.00}× → {Speed(level + 1):0.00}×  ·  {60 / 1.6f * Speed(level):0} → {60 / 1.6f * Speed(level + 1):0} plates / min" },
+			"drill" => b with { Output = new("ore", 1), Seconds = 1.6f, Speed = Speed(level),
+				Benefit = $"Speed {Speed(level):0.00}× → {Speed(level + 1):0.00}×  ·  {60 / 1.6f * Speed(level):0} → {60 / 1.6f * Speed(level + 1):0} ore / min" },
+			"warehouse" => b with { Recipe = $"Holds {200 + (level - 1) * 30} items here; deliveries count in shared storage at once.", Benefit = $"Capacity {200 + (level - 1) * 30} → {200 + level * 30} items", Condition = ColonyView.State.Running },
+			_ => b with { Benefit = $"Power {18 + (level - 1) * 3} → {18 + level * 3} · beam reach +3 tiles" },
+		};
+		colony.Buildings.Add(b);
 	}
 
 	void BuildHud()
@@ -466,6 +512,12 @@ public partial class HarbourSlice : Node3D
 		if (beamPivot != null) beamPivot.RotationDegrees = new Vector3(0, t * 12f, 0);
 		foreach (var w in walkers) w.Step(dt);
 		colony.Countdown = Mathf.PosMod(colony.Countdown - dt, colony.CountdownSpan);
+		// Slice presentation: the selected machine's cycle bar runs at its real cycle time.
+		if (colony.Selected is { Seconds: > 0 } sel)
+		{
+			int i = colony.Buildings.IndexOf(sel);
+			colony.Buildings[i] = sel with { Cycle = Mathf.PosMod(sel.Cycle + dt * sel.Speed / sel.Seconds, 1f) };
+		}
 	}
 
 	async System.Threading.Tasks.Task Capture(string dir)
@@ -480,12 +532,27 @@ public partial class HarbourSlice : Node3D
 			("factory", new Vector3(-16, 0, 2), CameraMath.DefaultZoom),
 			("close", new Vector3(-13.8f, 0, 4.5f), 5.5f),
 		};
+		// Review shots of the inspector: a running smelter, a drill, and the shortage state (stock lowered for this shot only).
+		var inspectorShots = new (string name, string kind, int level, bool shortage)[] { ("inspector-smelter", "smelter", 2, false), ("inspector-drill", "drill", 3, false), ("inspector-shortage", "smelter", 3, true) };
 		foreach (var s in shots)
 		{
 			camera.Snap(new Vector3(s.focus.X, Height(s.focus.X, s.focus.Z), s.focus.Z), s.zoom);
 			for (int f = 0; f < 16; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			var image = GetViewport().GetTexture().GetImage();
 			image.SavePng($"{dir}/{(dusk ? "dusk-" : "")}{s.name}.png");
+			GD.Print($"captured {s.name}");
+		}
+		var stock = new List<ColonyView.Resource>(colony.Resources);
+		foreach (var s in inspectorShots)
+		{
+			var target = colony.Buildings.Find(b => b.Type == s.kind && b.Level == s.level);
+			if (target == null) continue;
+			colony.Resources.Clear();
+			colony.Resources.AddRange(s.shortage ? stock.ConvertAll(r => r.Id is "plate" or "steel" ? r with { Amount = r.Id == "plate" ? 31 : 2 } : r) : stock);
+			Select(target.Id);
+			camera.Snap(new Vector3(target.X - 3, Height(target.X, target.Z), target.Z + 1), 9f);
+			for (int f = 0; f < 20; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			GetViewport().GetTexture().GetImage().SavePng($"{dir}/{s.name}.png");
 			GD.Print($"captured {s.name}");
 		}
 		GetTree().Quit();

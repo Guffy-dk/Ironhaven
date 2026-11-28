@@ -24,16 +24,16 @@ public partial class Hud : CanvasLayer
 	readonly Dictionary<string, Texture2D> icons = new();
 	Control root, badges;
 	HBoxContainer resourceRow, cardRow, tabRow;
-	Label waveLabel, dayLabel, waveTitle, countdown, waveDetail, warningText, inspectorLabel, inspectorTitle, inspectorSummary, recipe, upgradeTitle, coords, autoLight;
-	HBoxContainer upgradePrice;
+	Label waveLabel, dayLabel, waveTitle, countdown, waveDetail, warningText, coords, autoLight;
 	ProgressBar waveFill;
 	PanelContainer warning, inspector;
-	Button upgradeButton;
-	TextureRect inspectorIcon;
 	string shownTab, shownSelection;
 
 	public override void _Ready()
 	{
+		// The game's language is English: numbers use a decimal point whatever the player's system locale is.
+		System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+		System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
 		display = Variation("res://ui/fonts/BigShouldersDisplay-Variable.woff2", 780, 1.1f);
 		text = GD.Load<FontFile>("res://ui/fonts/IBMPlexSansCondensed-Regular.woff2");
 		textMedium = GD.Load<FontFile>("res://ui/fonts/IBMPlexSansCondensed-Medium.woff2");
@@ -256,24 +256,191 @@ public partial class Hud : CanvasLayer
 		col.AddChild(L("▸  COLONY DETAILS", mono, 11, BrassHi));
 	}
 
+	// ---------- building inspector (redesign, owner 28 Nov 2026: "really tedious to look at; buttons, costs, text") ----------
+	// Reading order: what it is (icon, name, level, state) → what it does now (recipe, rate, cycle, health) → what the next
+	// level gives and costs (benefit, cost rows with need / have, one primary button) → secondary actions with their keys.
+	// Prose is proportional type; mono only for keys and small labels; numbers are bold and aligned.
+	VBoxContainer inspectorBody;
+	public static readonly Dictionary<string, string> ItemNames = new()
+	{
+		["wood"] = "Wood", ["plate"] = "Iron plates", ["gear"] = "Gears", ["copper"] = "Copper", ["steel"] = "Steel", ["circuit"] = "Circuits",
+		["module"] = "Components", ["coal"] = "Coal", ["ore"] = "Iron ore", ["copperOre"] = "Copper ore",
+	};
+	static readonly Color Ok = new("#8fc79a");
+
 	void BuildInspector()
 	{
-		inspector = PlatePanel(); inspector.CustomMinimumSize = new Vector2(264, 0);
+		inspector = PlatePanel(12); inspector.CustomMinimumSize = new Vector2(320, 0);
 		root.AddChild(inspector);
-		inspector.AnchorLeft = inspector.AnchorRight = 1; inspector.OffsetLeft = -272; inspector.OffsetRight = -8; inspector.OffsetTop = 72;
-		var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", 7); inspector.AddChild(col);
-		var head = Header("SELECTED BUILDING"); inspectorLabel = (Label)head.GetChild(1); col.AddChild(head);
-		var titleRow = new HBoxContainer(); titleRow.AddThemeConstantOverride("separation", 8);
-		inspectorIcon = Pic(Icon("smelter"), 30, BrassHi); titleRow.AddChild(inspectorIcon);
-		inspectorTitle = L("", display, 32, Ink); titleRow.AddChild(inspectorTitle); col.AddChild(titleRow);
-		inspectorSummary = L("", text, 13, Muted); col.AddChild(inspectorSummary);
-		var well = WellPanel(); recipe = L("", mono, 11, Ink); recipe.AutowrapMode = TextServer.AutowrapMode.WordSmart; recipe.CustomMinimumSize = new Vector2(230, 0); well.AddChild(recipe); col.AddChild(well);
-		upgradeButton = Btn("", 12, true);
-		var up = new VBoxContainer(); up.AddThemeConstantOverride("separation", 3); up.MouseFilter = Control.MouseFilterEnum.Ignore;
-		upgradeTitle = L("", textBold, 13, BrassHi); upgradePrice = new HBoxContainer(); up.AddChild(upgradeTitle); up.AddChild(upgradePrice);
-		var upPanel = new PanelContainer(); var us = Box(PlateHi, Brass, 1, 3); us.SetContentMarginAll(8); upPanel.AddThemeStyleboxOverride("panel", us); upPanel.AddChild(up);
-		col.AddChild(upPanel);
-		col.AddChild(L("▸  DETAILS & SETTINGS", mono, 11, BrassHi));
+		inspector.AnchorLeft = inspector.AnchorRight = 1; inspector.OffsetLeft = -328; inspector.OffsetRight = -8; inspector.OffsetTop = 72;
+		inspectorBody = new VBoxContainer(); inspectorBody.AddThemeConstantOverride("separation", 10);
+		inspector.AddChild(inspectorBody);
+	}
+
+	Label Section(string s)
+	{
+		var l = L(s.ToUpperInvariant(), display, 14, Brass); return l;
+	}
+
+	PanelContainer Pill(string s, Color c, bool filled = false)
+	{
+		var p = new PanelContainer();
+		var st = Box(filled ? c : new Color(c, .14f), new Color(c, filled ? 1 : .55f), 1, 10); st.ContentMarginLeft = st.ContentMarginRight = 9; st.ContentMarginTop = 1; st.ContentMarginBottom = 2;
+		p.AddThemeStyleboxOverride("panel", st);
+		p.AddChild(L(s, textBold, 12, filled ? PlateLo : c));
+		return p;
+	}
+
+	Control KeyCap(string k, Color? ink = null)
+	{
+		var p = new PanelContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+		var s = Box(new Color(0, 0, 0, .35f), new Color(ink ?? Muted, .6f), 1, 3); s.ContentMarginLeft = s.ContentMarginRight = 5; s.ContentMarginTop = 0; s.ContentMarginBottom = 1;
+		p.AddThemeStyleboxOverride("panel", s);
+		p.AddChild(L(k, mono, 11, ink ?? Muted, HorizontalAlignment.Center));
+		return p;
+	}
+
+	// An item with a quantity badge in its lower-right corner, like a stack in an inventory slot.
+	Control Stack(string item, int count, int held = -1)
+	{
+		var slot = new PanelContainer { CustomMinimumSize = new Vector2(46, 46), TooltipText = ItemNames.GetValueOrDefault(item, item) };
+		var s = Box(Well, held >= 0 && held < count ? new Color(Danger, .7f) : new Color(1, 1, 1, .08f), 1, 4); s.SetContentMarginAll(4);
+		slot.AddThemeStyleboxOverride("panel", s);
+		var layer = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
+		var pic = Pic(MaterialIcon(item), 34); pic.Position = new Vector2(2, 1); layer.AddChild(pic);
+		var badge = L(count.ToString(), textBold, 13, Ink, HorizontalAlignment.Right);
+		badge.AddThemeConstantOverride("outline_size", 4); badge.AddThemeColorOverride("font_outline_color", PlateLo);
+		badge.Position = new Vector2(14, 20); badge.Size = new Vector2(24, 18); layer.AddChild(badge);
+		slot.AddChild(layer);
+		if (held < 0) return slot;
+		var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", 2);
+		col.AddChild(slot);
+		col.AddChild(L($"{held} held", text, 11, held < count ? Danger : Dim, HorizontalAlignment.Center));
+		return col;
+	}
+
+	ProgressBar cycleMeter;
+	ProgressBar Meter(float fraction, Color fill, int height = 6)
+	{
+		var bar = new ProgressBar { ShowPercentage = false, MaxValue = 1, Value = Mathf.Clamp(fraction, 0, 1), CustomMinimumSize = new Vector2(0, height), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+		var bg = Box(PlateLo, Edge, 1, 3); bg.SetContentMarginAll(0); var fg = Box(fill, fill.Darkened(.3f), 0, 3); fg.SetContentMarginAll(0);
+		bar.AddThemeStyleboxOverride("background", bg); bar.AddThemeStyleboxOverride("fill", fg);
+		return bar;
+	}
+
+	Button ActionButton(string label, string key, bool danger = false)
+	{
+		var b = new Button { FocusMode = Control.FocusModeEnum.None, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 34) };
+		var normal = Box(PlateHi, danger ? new Color(Danger, .45f) : new Color("#3a4448"), 1, 4); normal.SetContentMarginAll(4);
+		var hover = (StyleBoxFlat)normal.Duplicate(); hover.BgColor = new Color("#313d42");
+		b.AddThemeStyleboxOverride("normal", normal); b.AddThemeStyleboxOverride("hover", hover); b.AddThemeStyleboxOverride("pressed", hover); b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+		var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.Center }; row.AddThemeConstantOverride("separation", 6);
+		row.AddChild(L(label, textMedium, 13, danger ? Danger : Ink)); row.AddChild(KeyCap(key, danger ? Danger : null));
+		b.AddChild(row); row.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+		return b;
+	}
+
+	static (string text, Color color) Describe(ColonyView.State state) => state switch
+	{
+		ColonyView.State.Running => ("Running", Ok),
+		ColonyView.State.Waiting => ("Waiting for input", Signal),
+		ColonyView.State.Blocked => ("Output blocked", Signal),
+		ColonyView.State.NoPower => ("No power", Danger),
+		_ => ("Paused", Muted),
+	};
+
+	void FillInspector(ColonyView.Building b)
+	{
+		foreach (var c in inspectorBody.GetChildren()) c.QueueFree();
+		var stock = Stock();
+
+		// 1. Identity: medallion, name, level and state.
+		var head = new HBoxContainer(); head.AddThemeConstantOverride("separation", 12);
+		var medal = new PanelContainer { CustomMinimumSize = new Vector2(58, 58), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+		var ms = Box(Well, Brass, 2, 29); ms.SetContentMarginAll(10); medal.AddThemeStyleboxOverride("panel", ms);
+		medal.AddChild(Pic(Icon(b.Icon), 34, BrassHi)); head.AddChild(medal);
+		var id = new VBoxContainer(); id.AddThemeConstantOverride("separation", 2); id.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+		id.AddChild(L(b.Name, display, 30, Ink));
+		var chips = new HBoxContainer(); chips.AddThemeConstantOverride("separation", 6);
+		chips.AddChild(Pill($"Level {b.Level} / {b.MaxLevel}", BrassHi));
+		var (stateText, stateColor) = Describe(b.Condition); chips.AddChild(Pill("●  " + stateText, stateColor));
+		id.AddChild(chips);
+		if (b.Era != null) id.AddChild(L(b.Era, text, 12, Dim));
+		head.AddChild(id);
+		inspectorBody.AddChild(head);
+		inspectorBody.AddChild(new HSeparator());
+
+		// 2. Production: the recipe as item stacks, the rate, the current cycle.
+		if (b.Output != null)
+		{
+			var prod = new HBoxContainer(); prod.AddChild(Section("Production")); prod.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+			prod.AddChild(L($"{b.PerMinute:0}", textBold, 20, Ink)); prod.AddChild(L(" / min", text, 13, Muted));
+			inspectorBody.AddChild(prod);
+			var well = WellPanel(); var recipeRow = new HBoxContainer(); recipeRow.AddThemeConstantOverride("separation", 8); recipeRow.Alignment = BoxContainer.AlignmentMode.Center;
+			for (int i = 0; i < b.Inputs.Length; i++)
+			{
+				if (i > 0) recipeRow.AddChild(L("+", display, 20, Dim));
+				recipeRow.AddChild(Stack(b.Inputs[i].Item, b.Inputs[i].Count, b.Inputs[i].Held));
+			}
+			if (b.Inputs.Length > 0) recipeRow.AddChild(L("→", display, 24, Signal));
+			recipeRow.AddChild(Stack(b.Output.Item, b.Output.Count));
+			var cycle = new VBoxContainer(); cycle.AddThemeConstantOverride("separation", 4); cycle.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+			cycle.AddChild(L($"{b.Seconds / b.Speed:0.0} s per cycle", text, 12, Muted));
+			cycleMeter = Meter(b.Cycle, Signal); cycle.AddChild(cycleMeter);
+			cycle.AddChild(L($"Speed {b.Speed:0.00}×", text, 12, Dim));
+			recipeRow.AddChild(cycle);
+			well.AddChild(recipeRow); inspectorBody.AddChild(well);
+		}
+		else if (!string.IsNullOrEmpty(b.Recipe)) inspectorBody.AddChild(L(b.Recipe, text, 13, Muted));
+
+		// Health.
+		var hp = new HBoxContainer(); hp.AddThemeConstantOverride("separation", 8);
+		hp.AddChild(L("Health", text, 12, Muted)); hp.AddChild(Meter(b.Hp / (float)b.MaxHp, b.Hp < b.MaxHp * .3f ? Danger : Ok, 8));
+		hp.AddChild(L($"{b.Hp} / {b.MaxHp}", textMedium, 12, Ink));
+		inspectorBody.AddChild(hp);
+
+		// 3. Upgrade: what it gives, what it costs (need / have per material), one primary button.
+		if (b.Level < b.MaxLevel && b.UpgradeCost != null)
+		{
+			inspectorBody.AddChild(new HSeparator());
+			var up = new HBoxContainer(); up.AddChild(Section($"Upgrade to level {b.Level + 1}"));
+			inspectorBody.AddChild(up);
+			if (b.Benefit != null) inspectorBody.AddChild(L(b.Benefit, textMedium, 14, Ink));
+			bool affordable = true;
+			var costs = new VBoxContainer(); costs.AddThemeConstantOverride("separation", 3);
+			foreach (var (item, need) in b.UpgradeCost)
+			{
+				int have = stock.GetValueOrDefault(item); bool short_ = have < need; affordable &= !short_;
+				var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 8);
+				row.AddChild(Pic(MaterialIcon(item), 22));
+				row.AddChild(L(ItemNames.GetValueOrDefault(item, item), text, 14, Ink));
+				row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+				row.AddChild(L(need.ToString(), textBold, 15, short_ ? Danger : Ink));
+				row.AddChild(L(short_ ? $"  need {need - have} more" : $"  of {have}", text, 12, short_ ? Danger : Dim));
+				costs.AddChild(row);
+			}
+			inspectorBody.AddChild(costs);
+			var buy = new Button { FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(0, 44), Disabled = !affordable };
+			var on = Box(Signal, Signal.Darkened(.35f), 1, 5); var hover = (StyleBoxFlat)on.Duplicate(); hover.BgColor = Signal.Lightened(.12f);
+			var off = Box(PlateHi, new Color("#3a4448"), 1, 5);
+			buy.AddThemeStyleboxOverride("normal", on); buy.AddThemeStyleboxOverride("hover", hover); buy.AddThemeStyleboxOverride("pressed", on);
+			buy.AddThemeStyleboxOverride("disabled", off); buy.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+			var label = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = Control.MouseFilterEnum.Ignore }; label.AddThemeConstantOverride("separation", 10);
+			label.AddChild(L(affordable ? "UPGRADE" : "NOT ENOUGH MATERIALS", display, 19, affordable ? PlateLo : Dim));
+			label.AddChild(KeyCap("U", affordable ? PlateLo : Dim));
+			buy.AddChild(label); label.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+			inspectorBody.AddChild(buy);
+		}
+		else inspectorBody.AddChild(Pill($"Fully upgraded · level {b.MaxLevel}", BrassHi));
+
+		// 4. Secondary actions with their keys.
+		var actions = new GridContainer { Columns = 2 }; actions.AddThemeConstantOverride("h_separation", 6); actions.AddThemeConstantOverride("v_separation", 6);
+		if (b.Rotates) actions.AddChild(ActionButton("Rotate", "R"));
+		if (b.Output != null) actions.AddChild(ActionButton(b.Condition == ColonyView.State.Paused ? "Resume" : "Pause", "P"));
+		actions.AddChild(ActionButton("Move", "M"));
+		if (b.Type != "lighthouse") actions.AddChild(ActionButton("Dismantle", "Q", true));
+		inspectorBody.AddChild(actions);
+		inspectorBody.AddChild(L("▸  Details & settings", textMedium, 13, BrassHi));
 	}
 
 	void BuildMap()
@@ -365,6 +532,8 @@ public partial class Hud : CanvasLayer
 	public override void _Process(double delta)
 	{
 		UpdateBadges();
+		// The cycle bar moves every frame without rebuilding the inspector.
+		if (cycleMeter != null && IsInstanceValid(cycleMeter) && View.Selected is { } sel) cycleMeter.Value = sel.Cycle;
 		refreshTimer -= delta; if (refreshTimer > 0) return; refreshTimer = .2;
 		Refresh();
 	}
@@ -392,18 +561,9 @@ public partial class Hud : CanvasLayer
 		warning.Visible = View.Attacking || seconds <= 40;
 
 		if (shownTab != View.ActiveTab + View.ActiveTool) { shownTab = View.ActiveTab + View.ActiveTool; RebuildTabs(); RebuildCards(); }
-		var b = View.Selected; string key = b == null ? "" : $"{b.Id}:{b.Level}:{b.Status}";
+		var b = View.Selected; string key = b == null ? "" : $"{b.Id}:{b.Level}:{b.Condition}:{b.Hp}:{string.Join(",", View.Resources.ConvertAll(r => r.Amount))}";
 		inspector.Visible = b != null;
-		if (b != null && key != shownSelection)
-		{
-			shownSelection = key;
-			inspectorTitle.Text = b.Name; inspectorIcon.Texture = Icon(b.Icon);
-			inspectorSummary.Text = $"{b.Status} · Level {b.Level}" + (b.Hp < b.MaxHp ? $" · {b.Hp} HP" : "");
-			recipe.Text = b.Recipe;
-			upgradeTitle.Text = b.Level < b.MaxLevel ? $"Upgrade to {b.Level + 1} / {b.MaxLevel} (U)" : $"Fully upgraded · Level {b.MaxLevel}";
-			foreach (var c in upgradePrice.GetChildren()) c.QueueFree();
-			if (b.UpgradeCost != null) foreach (var c in Price(b.UpgradeCost, Stock()).GetChildren()) { c.GetParent().RemoveChild(c); upgradePrice.AddChild(c); }
-		}
+		if (b != null && key != shownSelection) { cycleMeter = null; shownSelection = key; FillInspector(b); }
 		if (Camera != null) coords.Text = $"{Mathf.RoundToInt(Camera.Focus.X)}, {Mathf.RoundToInt(Camera.Focus.Z)}";
 	}
 
