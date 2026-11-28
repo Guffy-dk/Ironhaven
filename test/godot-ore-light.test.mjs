@@ -25,8 +25,13 @@ test('ore outcrops are dark ironstone weeping rust, not a flat orange tint',asyn
  assert.doesNotMatch(slice,/Surface\("rust", new Color\(0\.58f/,'the old flat rust tint is gone');
  assert.match(slice,/res:\/\/shaders\/iron_rock\.gdshader/);
  for(const p of ['rock_albedo','rock_normal','rust_albedo'])assert.match(slice,new RegExp(`SetShaderParameter\\("${p}"`),p);
- const base=rock.match(/uniform vec3 ironstone : source_color = vec3\(([\d.]+), ([\d.]+), ([\d.]+)\)/).slice(1).map(Number);
- assert.ok(Math.max(...base)<0.25,'ironstone base is dark');
+ // Value separation (first Godot render, 28 Nov 2026): near-black rock vanished into the dark iron ground.
+ const vec=(src,name)=>src.match(new RegExp(`uniform vec3 ${name} : source_color = vec3\\(([\\d.]+), ([\\d.]+), ([\\d.]+)\\)`)).slice(1).map(Number);
+ const lum=([r,g,b])=>0.2126*r+0.7152*g+0.0722*b;
+ const stone=vec(rock,'ironstone'),ground=vec(await read('godot/shaders/terrain.gdshader'),'iron_ground');
+ assert.ok(lum(stone)>lum(ground)*1.5,`outcrops (${lum(stone).toFixed(3)}) stand out from the iron ground (${lum(ground).toFixed(3)})`);
+ assert.ok(Math.max(...stone)<0.4,'ironstone stays a dark stone, not pale granite');
+ assert.ok(ground[0]>ground[2]*1.8&&lum(ground)>0.12,'iron ground is rust-brown earth, not black');
  assert.match(rock,/streak/);assert.match(rock,/world_nrm\.y/,'streaks follow face steepness');
  assert.match(rock,/METALLIC = 0\.0/,'rock is not metallic');
  assert.match(rock,/ROUGHNESS = mix\(0\.48, 0\.9, rustiness\)/,'bare stone glossier than rust crust');

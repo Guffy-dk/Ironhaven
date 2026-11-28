@@ -8,10 +8,11 @@ uniform sampler2D rock_albedo : source_color, filter_linear_mipmap_anisotropic, 
 uniform sampler2D rock_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rust_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float scale = 0.9;
-uniform vec3 ironstone : source_color = vec3(0.16, 0.145, 0.14);
-uniform vec3 rust_fresh : source_color = vec3(0.55, 0.22, 0.08);
-uniform vec3 rust_old : source_color = vec3(0.32, 0.14, 0.07);
-uniform float streak_amount = 0.75;
+// Blue-grey ironstone, lighter than the rust-brown ground so the outcrops separate by value and hue.
+uniform vec3 ironstone : source_color = vec3(0.3, 0.29, 0.3);
+uniform vec3 rust_fresh : source_color = vec3(0.64, 0.28, 0.1);
+uniform vec3 rust_old : source_color = vec3(0.36, 0.16, 0.08);
+uniform float streak_amount = 0.9;
 varying vec3 world_pos;
 varying vec3 world_nrm;
 

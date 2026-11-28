@@ -34,6 +34,7 @@ public static class IslandShape
 		float dx = (x - OreX) / OreHalfX, dz = (z - OreZ) / OreHalfZ;
 		float d = MathF.Sqrt(dx * dx + dz * dz);
 		float ragged = 0.28f * (Noise(x * 0.22f + 40, z * 0.22f - 9) - 0.5f) + 0.14f * (Noise(x * 0.61f - 3, z * 0.61f + 17) - 0.5f);
-		return Smooth(1.1f, 0.85f, d + ragged);
+		// Core, plus a faint uneven halo of iron grit washed into the turf (the first render read as a burnt patch).
+		return MathF.Max(Smooth(1.1f, 0.85f, d + ragged), 0.35f * Smooth(1.35f, 1.0f, d + ragged * 1.6f));
 	}
 }

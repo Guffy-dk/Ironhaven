@@ -6,7 +6,8 @@
 import bpy, bmesh, math, os, sys
 
 argv = sys.argv[sys.argv.index('--') + 1:]
-CACHE, OUT = argv[0], argv[1]
+# Absolute: Blender does not resolve relative image paths against the shell's working directory on Windows.
+CACHE, OUT = os.path.abspath(argv[0]), os.path.abspath(argv[1])
 os.makedirs(OUT, exist_ok=True)
 
 def reset():

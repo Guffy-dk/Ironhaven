@@ -172,7 +172,7 @@ public partial class HarbourSlice : Node3D
 			float x = IslandShape.OreX + rng.RandfRange(-9, 9), z = IslandShape.OreZ + rng.RandfRange(-12, 12), stain = IslandShape.OreStain(x, z);
 			if (Mathf.Abs(x + 26) < 1.6f || rng.Randf() > stain) continue;
 			// Big half-buried slabs in the core, smaller broken pieces towards the rim.
-			outcrops.Add(Placed(x, z, rng.RandfRange(0.3f, 0.45f) + 0.3f * stain, 0.12f + 0.1f * stain));
+			outcrops.Add(Placed(x, z, rng.RandfRange(0.4f, 0.6f) + 0.45f * stain, 0.1f + 0.08f * stain));
 		}
 		for (int k = 0; k < 200 && pebbles.Count < 90; k++)
 		{

@@ -14,8 +14,9 @@ uniform sampler2D rust_albedo : source_color, filter_linear_mipmap_anisotropic, 
 uniform float tile = 6.0;
 // Iron ground (UV2.x = IslandShape.OreStain): dark weathered ironstone grit with rust mottling and
 // standing-water sheen, so the deposit is one readable place that bleeds into the turf.
-uniform vec3 iron_ground : source_color = vec3(0.13, 0.11, 0.1);
-uniform vec3 iron_rust : source_color = vec3(0.42, 0.17, 0.07);
+// Rust-brown earth, not black: the first render read as burnt ground and swallowed the dark outcrops.
+uniform vec3 iron_ground : source_color = vec3(0.21, 0.135, 0.095);
+uniform vec3 iron_rust : source_color = vec3(0.46, 0.2, 0.085);
 uniform vec3 summer_tint : source_color = vec3(0.86, 1.0, 0.78);
 varying vec3 world;
 void vertex(){ world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }

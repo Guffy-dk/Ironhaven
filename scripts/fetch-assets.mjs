@@ -3,6 +3,7 @@
 import {createHash} from 'node:crypto';
 import {mkdir,readFile,writeFile,stat} from 'node:fs/promises';
 import {dirname,join} from 'node:path';
+import {pathToFileURL} from 'node:url';
 
 export const CACHE='assets-cache';
 const md5=bytes=>createHash('md5').update(bytes).digest('hex');
@@ -34,6 +35,7 @@ export async function fetchAssets({log=console.log}={}){
  return {files:files.length,downloaded};
 }
 
-if(import.meta.url===`file://${process.argv[1]}`){
+// pathToFileURL, not a hand-built `file://` string: on Windows the argv path has a drive and backslashes.
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const result=await fetchAssets();console.log(`assets ready: ${result.files} files, ${result.downloaded} downloaded`);
 }
