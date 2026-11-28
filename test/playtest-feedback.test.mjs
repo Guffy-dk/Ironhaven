@@ -65,3 +65,9 @@ test('non-finite pixels are removed before bloom so they cannot become a flicker
  const beam=await readFile('public/lighthouse-light.js','utf8');
  assert.match(beam,/pow\(clamp\(1\.-vUv\.y,0\.,1\.\),\.65\)/,'the beam never takes pow of a negative number');
 });
+
+test('a drawn conveyor that is blocked falls back to the automatic route around the obstacle',async()=>{
+ const app=await readFile('public/app.js','utf8');
+ assert.match(app,/if\(drag&&routePlan\?\.error&&tool==='belt'\)\{const auto=planRoute\(state,tool,drag\[0\],end,dir\)/);
+ assert.match(app,/gesture\.auto\?\{type:'buildRow',building:tool,start:points\[0\],end,dir\}/);
+});

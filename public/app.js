@@ -482,6 +482,9 @@ function refreshRoute(){
   lastRouteKey=signature;
   const single=(!drag||drag.length===1)&&start.x===end.x&&start.z===end.z;
   routePlan=single?null:drag?planBeltDrag(state,[...drag,end],dir):planRoute(state,tool,start,end,dir);
+  // A drawn conveyor that runs into something falls back to the automatic route around it.
+  rowGesture.auto=false;
+  if(drag&&routePlan?.error&&tool==='belt'){const auto=planRoute(state,tool,drag[0],end,dir);if(!auto.error){routePlan=auto;rowGesture.auto=true;}}
  }
  if(!routePlan){view.previewRoute([]);return false;}
  const grid=buildingGrid(state.buildings),fresh=routePlan.cells.filter(c=>!grid.has(key(c.x,c.z))).length,packed=Math.min(fresh,inventoryCount(state,playerId,tool)),craft=fresh-packed;
@@ -499,7 +502,7 @@ function commitRoute(){
  const end=points?dragEndpoint(start,hover):hover;
  if((!points||points.length===1)&&start.x===end.x&&start.z===end.z){
   if(!gesture.moved)buildAt(gesture.down);
- }else if(execute({type:'buildRow',building:tool,start,end,dir,...(points?{points:[...points,end]}:{})})!==false){
+ }else if(execute(gesture.auto?{type:'buildRow',building:tool,start:points[0],end,dir}:{type:'buildRow',building:tool,start,end,dir,...(points?{points:[...points,end]}:{})})!==false){
   rowAnchor={...end,type:tool};tone(700,.06,.02,'triangle');
  }
  updateHover();
