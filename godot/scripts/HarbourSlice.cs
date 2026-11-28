@@ -205,7 +205,8 @@ public partial class HarbourSlice : Node3D
 				"smelter" => m.InZ > 0 ? 90 : -90,
 				_ => m.Z < 6 ? 0 : 180,
 			};
-			Model($"{m.Kind}-{m.Level}", new Vector3(m.X, 0, m.Z), yaw);
+			var node = Model($"{m.Kind}-{m.Level}", new Vector3(m.X, 0, m.Z), yaw);
+			AttachEffects(node);
 			Register(m.Kind, m.Level, m.X, m.Z);
 		}
 		foreach (var b in FactoryLayout.Belts)
@@ -216,6 +217,55 @@ public partial class HarbourSlice : Node3D
 			AddBelt(new Vector3(b.X0, 0, b.Z0) - dir * .5f, new Vector3(b.X1, 0, b.Z1) + dir * .5f, plates ? 2.6f : 3.4f,
 				plates ? new Color(0.7f, 0.72f, 0.74f) : new Color(0.75f, 0.45f, 0.33f), plates);
 		}
+	}
+
+	// ---------- machine effects (presentation only; they never feed the simulation) ----------
+	readonly List<(OmniLight3D light, float phase)> furnaces = new();
+	static ParticleProcessMaterial smokeProcess;
+	static QuadMesh smokeQuad;
+
+	// Blender exports named empties: smoke-* at each stack top, furnace-glow at the furnace mouth.
+	void AttachEffects(Node node)
+	{
+		foreach (var child in node.FindChildren("smoke-*", "", true, false)) if (child is Node3D at) at.AddChild(Smoke());
+		foreach (var child in node.FindChildren("furnace-glow", "", true, false))
+			if (child is Node3D at)
+			{
+				var light = new OmniLight3D { LightColor = new Color(1f, .45f, .12f), LightEnergy = dusk ? 3.5f : 1.4f, OmniRange = 3.2f, ShadowEnabled = false };
+				at.AddChild(light); furnaces.Add((light, (float)rng.Randf() * 10));
+			}
+	}
+
+	// Coal smoke: soft lit puffs that rise, widen, drift downwind and thin out. GPU particles, so many stacks stay cheap.
+	GpuParticles3D Smoke()
+	{
+		if (smokeProcess == null)
+		{
+			var ramp = new Gradient(); ramp.SetColor(0, new Color(.16f, .15f, .14f, .0f)); ramp.SetColor(1, new Color(.55f, .55f, .56f, 0f));
+			ramp.AddPoint(.08f, new Color(.2f, .19f, .18f, .55f)); ramp.AddPoint(.5f, new Color(.42f, .41f, .41f, .3f));
+			var grow = new Curve(); grow.AddPoint(new Vector2(0, .25f)); grow.AddPoint(new Vector2(1, 1f));
+			smokeProcess = new ParticleProcessMaterial
+			{
+				Direction = new Vector3(.25f, 1, .05f), Spread = 12, InitialVelocityMin = .7f, InitialVelocityMax = 1.1f,
+				Gravity = new Vector3(.35f, .05f, .08f), DampingMin = .2f, DampingMax = .4f,
+				ScaleMin = .9f, ScaleMax = 1.4f, ScaleCurve = new CurveTexture { Curve = grow },
+				ColorRamp = new GradientTexture1D { Gradient = ramp },
+				AngleMin = 0, AngleMax = 360, AngularVelocityMin = -12, AngularVelocityMax = 12,
+			};
+			var puff = new Gradient(); puff.SetColor(0, new Color(1, 1, 1, 1)); puff.SetColor(1, new Color(1, 1, 1, 0));
+			var tex = new GradientTexture2D { Gradient = puff, Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(.5f, .5f), FillTo = new Vector2(1, .5f), Width = 64, Height = 64 };
+			smokeQuad = new QuadMesh
+			{
+				Size = new Vector2(1.2f, 1.2f),
+				Material = new StandardMaterial3D
+				{
+					AlbedoTexture = tex, VertexColorUseAsAlbedo = true, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+					BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles, BillboardKeepScale = true, Roughness = 1,
+					DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+				},
+			};
+		}
+		return new GpuParticles3D { Amount = 18, Lifetime = 6, Preprocess = 6, ProcessMaterial = smokeProcess, DrawPass1 = smokeQuad, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityAabb = new Aabb(new Vector3(-6, -1, -6), new Vector3(16, 14, 12)) };
 	}
 
 	bool FootprintTaken(float x, float z, float margin)
@@ -444,7 +494,7 @@ public partial class HarbourSlice : Node3D
 		});
 		colony.PowerGenerated = 96; colony.PowerLoad = 71; colony.StorageUsed = 1066; colony.StorageCapacity = 1560;
 		colony.Wave = 4; colony.Day = 3; colony.Countdown = 74; colony.SwarmSide = "North";
-		colony.SelectedId = colony.Buildings.Find(b => b.Type == "smelter" && b.Level == 2)?.Id;
+		colony.SelectedId = colony.Buildings.Find(b => b.Type == "smelter" && b.Level == 5)?.Id;
 		hud = new Hud { View = colony, Camera = camera, Minimap = MinimapTexture() };
 		AddChild(hud);
 		selectionRing = new MeshInstance3D
@@ -512,6 +562,9 @@ public partial class HarbourSlice : Node3D
 		if (beamPivot != null) beamPivot.RotationDegrees = new Vector3(0, t * 12f, 0);
 		foreach (var w in walkers) w.Step(dt);
 		colony.Countdown = Mathf.PosMod(colony.Countdown - dt, colony.CountdownSpan);
+		// Furnace mouths breathe: a slow swell with a quick flicker on top.
+		foreach (var (light, phase) in furnaces)
+			light.LightEnergy = (dusk ? 3.5f : 1.4f) * (.8f + .15f * Mathf.Sin(t * 1.3f + phase) + .08f * Mathf.Sin(t * 9.7f + phase * 3));
 		// Slice presentation: the selected machine's cycle bar runs at its real cycle time.
 		if (colony.Selected is { Seconds: > 0 } sel)
 		{
@@ -533,7 +586,7 @@ public partial class HarbourSlice : Node3D
 			("close", new Vector3(-13.8f, 0, 4.5f), 5.5f),
 		};
 		// Review shots of the inspector: a running smelter, a drill, and the shortage state (stock lowered for this shot only).
-		var inspectorShots = new (string name, string kind, int level, bool shortage)[] { ("inspector-smelter", "smelter", 2, false), ("inspector-drill", "drill", 3, false), ("inspector-shortage", "smelter", 3, true) };
+		var inspectorShots = new (string name, string kind, int level, bool shortage)[] { ("inspector-smelter", "smelter", 5, false), ("inspector-drill", "drill", 3, false), ("inspector-shortage", "smelter", 9, true) };
 		foreach (var s in shots)
 		{
 			camera.Snap(new Vector3(s.focus.X, Height(s.focus.X, s.focus.Z), s.focus.Z), s.zoom);

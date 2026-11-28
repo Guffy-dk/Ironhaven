@@ -13,7 +13,7 @@ os.makedirs(OUT, exist_ok=True)
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
-def texture_material(name, surface, tint=(1, 1, 1, 1), scale=1.0, rough=None, metal=None):
+def texture_material(name, surface, tint=(1, 1, 1, 1), scale=1.0, rough=None, metal=None, saturation=1.0):
     mat = bpy.data.materials.new(name); mat.use_nodes = True
     nt = mat.node_tree; bsdf = nt.nodes['Principled BSDF']
     base = os.path.join(CACHE, 'textures', surface)
@@ -26,7 +26,12 @@ def texture_material(name, surface, tint=(1, 1, 1, 1), scale=1.0, rough=None, me
         nt.links.new(mapping.outputs['Vector'], node.inputs['Vector']); return node
     col = image('color.jpg', True)
     mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'; mix.blend_type = 'MULTIPLY'; mix.inputs['Factor'].default_value = 1
-    nt.links.new(col.outputs['Color'], mix.inputs['A']); mix.inputs['B'].default_value = tint
+    source = col.outputs['Color']
+    if saturation != 1.0:
+        # Strip a scan's own colour cast (e.g. rust-orange stains on concrete) before tinting.
+        hsv = nt.nodes.new('ShaderNodeHueSaturation'); hsv.inputs['Saturation'].default_value = saturation
+        nt.links.new(source, hsv.inputs['Color']); source = hsv.outputs['Color']
+    nt.links.new(source, mix.inputs['A']); mix.inputs['B'].default_value = tint
     nt.links.new(mix.outputs['Result'], bsdf.inputs['Base Color'])
     arm = image('arm.jpg', False); sep = nt.nodes.new('ShaderNodeSeparateColor')
     nt.links.new(arm.outputs['Color'], sep.inputs['Color'])
@@ -197,17 +202,149 @@ def materials():
         'timber': texture_material('tarred-timber', 'timber', (0.5, 0.42, 0.34, 1), 1.4),
         'steel': texture_material('painted-steel', 'steel-plate', (0.32, 0.36, 0.37, 1), 1.2),
         'rust': texture_material('rusted-iron', 'rust', scale=1.2),
+        # Era smelter (ART_BIBLE v1.1): rusted corrugated iron, soot, coal and glassy slag.
+        'rusttin': texture_material('rusted-corrugated', 'corrugated-iron', (0.46, 0.3, 0.22, 1), 1.0, metal=0),
+        'soot': flat_material('soot', (0.02, 0.018, 0.016, 1), .95),
+        # 1940s poured concrete: neutral grey, the scan's rust stains desaturated away.
+        'cast': texture_material('cast-concrete', 'concrete', (0.62, 0.62, 0.6, 1), .7, saturation=.12),
+        'mouthdark': flat_material('furnace-throat', (0.03, 0.012, 0.006, 1), .8, 0, ((1.0, .28, .05, 1), 1.6)),
+        'coal': flat_material('coal-heap', (0.03, 0.03, 0.032, 1), .45),
+        'slag': flat_material('glassy-slag', (0.06, 0.05, 0.045, 1), .22),
         'concrete': texture_material('lime-render', 'concrete', (0.58, 0.57, 0.54, 1), .8),
         'redrender': flat_material('red-render', (0.5, 0.06, 0.04, 1), .6),
         'glass': flat_material('window-glass', (0.05, 0.07, 0.08, 1), .05, .2),
         'lit': flat_material('lamplit-glass', (0.08, 0.07, 0.05, 1), .1, 0, ((1.0, .62, .3, 1), .7)),
-        'furnace': flat_material('furnace-glow', (0.2, 0.05, 0.01, 1), .6, 0, ((1.0, .32, .06, 1), 4)),
+        # Deep orange, not white: a furnace seen through its door, not a lit screen.
+        'furnace': flat_material('furnace-glow', (0.2, 0.05, 0.01, 1), .6, 0, ((1.0, .3, .05, 1), 2.2)),
         'lamp': flat_material('lantern', (1, .93, .78, 1), .2, 0, ((1, .9, .65, 1), 8)),
     }
 
+def era_of(level):
+    # ART_BIBLE v1.1 (owner-approved 28 Nov 2026): level = era + count. Eras: 1-4 timber and stone (c. 1905),
+    # 5-8 brick and riveted steel (c. 1925), 9-11 concrete and steel (c. 1945). The count of the type's
+    # dominant element (smelter: stacks) is the level within the era.
+    return (1, level) if level <= 4 else (2, level - 4) if level <= 8 else (3, level - 8)
+
+def tapered(name, base, top_w, height, loc, mat):
+    # A square stack that narrows toward the top, as masonry stacks were built.
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(loc[0], loc[1], loc[2] + height / 2))
+    o = bpy.context.object; o.name = name; o.scale = (base, base, height); bpy.ops.object.transform_apply(scale=True)
+    me = o.data; bm = bmesh.new(); bm.from_mesh(me)
+    for v in bm.verts:
+        if v.co.z > 0: v.co.x *= top_w / base; v.co.y *= top_w / base
+    bm.to_mesh(me); bm.free(); uv_box(o); o.data.materials.append(mat); return bevel(o, .02)
+
+def heap(name, at, r, h, mat, seed=3):
+    # Irregular dumped heap (slag, coal, ore): a flattened, jittered sphere sunk into the ground.
+    import random; random.seed(seed)
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=1, location=(at[0], at[1], 0))
+    o = bpy.context.object; o.name = name
+    for v in o.data.vertices:
+        k = 1 + random.uniform(-.18, .18); v.co.x *= r * k; v.co.y *= r * k * random.uniform(.8, 1.1); v.co.z = max(-.05, v.co.z) * h * k
+    uv_box(o, 1.5); o.data.materials.append(mat); return o
+
+def anchor(name, loc):
+    # An empty the game finds by name to attach smoke, glow or moving parts (presentation only).
+    e = bpy.data.objects.new(name, None); e.location = loc; bpy.context.collection.objects.link(e); return e
+
+def smelter_stack(prefix, x, y, base, height, era, m):
+    tapered(f'{prefix}', base, base * .72, height, (x, y, .3), m['brick'] if era < 3 else m['cast'])
+    for k, f in enumerate((.18, .5, .8)):
+        bbox(f'{prefix}-band{k}', (base * (1 - f * .28) + .06, base * (1 - f * .28) + .06, .07), (x, y, .3 + height * f), m['rust'] if era == 1 else m['steel'], w=.01)
+    top = .3 + height
+    bbox(f'{prefix}-crown', (base * .8, base * .8, .14), (x, y, top + .04), m['brick'] if era < 3 else m['cast'], w=.02)
+    box(f'{prefix}-soot', (base * .74, base * .74, .02), (x, y, top + .12), m['soot'])
+    if era >= 2:  # iron ladder up the stack
+        for s in (-1, 1): box(f'{prefix}-rail{s}', (.025, .025, height * .9), (x + s * .1, y + base * .4 + .06, .3 + height * .47), m['steel'])
+        for r in range(int(height / .35)): box(f'{prefix}-rung{r}', (.2, .02, .02), (x, y + base * .4 + .06, .5 + r * .35), m['steel'])
+    if era == 3:  # service platform near the top
+        bbox(f'{prefix}-deck', (base + .5, base + .5, .05), (x, y, top - .9), m['plate'], w=.01)
+        for sx in (-1, 1):
+            for sy in (-1, 1): box(f'{prefix}-post{sx}{sy}', (.03, .03, .35), (x + sx * (base / 2 + .22), y + sy * (base / 2 + .22), top - .7), m['steel'])
+    anchor(f'smoke-{prefix}', (x, y, top + .2))
+
 def smelter(level=1):
-    # Brick smelting house (3x3 tiles): charcoal slate roof, corbelled stack, glowing furnace mouth, ore hopper.
-    # Level 2 adds a furnace annex; level 3 a second stack and a covered ore gantry.
+    # Smelter (3x3 tiles = 9 m). Era sets the build and materials; the number of stacks is the level within the era
+    # (1-4, 1-4, 1-3). Ore enters by the hopper over the -x side (the ore belt); plates leave by the chute on +x.
+    reset(); m = materials()
+    era, count = era_of(level)
+    if era == 1:
+        # Fieldstone plinth, rubble-stone lower walls, brick above, rusted corrugated roof, timber charging bridge.
+        plinth('plinth', 2.7, 2.3, .3, m['stone'])
+        bbox('lower', (2.4, 2.0, .7), (0, 0, .65), m['stone'], w=.03)
+        bbox('upper', (2.3, 1.9, .9), (0, 0, 1.45), m['brick'], w=.02)
+        for sx in (-1, 1):
+            for sy in (-1, 1): bbox(f'quoin{sx}{sy}', (.18, .18, 1.65), (sx * 1.17, sy * .97, 1.12), m['stone'], w=.03)
+        roof('roof', 2.3, 1.9, 1.9, .7, m['rusttin'], m['timber'], .18, m['brick'])
+        # Timber charging bridge up to the furnace top on the input side, with an ore barrow at the top.
+        for i, z in enumerate((.45, .95, 1.45)):
+            for sy in (-1, 1): bbox(f'trestle{i}{sy}', (.09, .09, z), (-1.25 - i * .12, sy * .32, z / 2), m['timber'], w=.01)
+        bbox('bridge', (1.1, .8, .07), (-1.2, 0, 1.55), m['timber'], rot=(0, .25, 0), w=.01)
+        bbox('barrow', (.3, .22, .16), (-.95, .15, 1.75), m['rust'], w=.01)
+        heap('coalpile', (.9, 1.25), .5, .32, m['coal'], 5)
+    elif era == 2:
+        # Machine brick on a granite plinth, pilasters with iron ties, zinc roof with a vent lantern, riveted skip hoist.
+        plinth('plinth', 2.8, 2.4, .32, m['stone'])
+        bbox('hall', (2.5, 2.1, 1.7), (0, 0, 1.17), m['brick'], w=.02)
+        for i in range(4):
+            for sy in (-1, 1):
+                x = -1.1 + i * .73
+                bbox(f'pilaster{i}{sy}', (.16, .1, 1.72), (x, sy * 1.07, 1.18), m['brick'], w=.02)
+                cylinder(f'tie{i}{sy}', .05, .03, (x, sy * 1.13, 1.7), m['rust'], 8, rot=(math.pi / 2, 0, 0))
+        roof('roof', 2.5, 2.1, 2.02, .62, m['tin'], m['steel'], .2, m['brick'])
+        bbox('lantern', (.5, 1.7, .3), (0, 0, 2.72), m['tin'], w=.02)
+        for sy in (-1, 1): box(f'louvre{sy}', (.52, .02, .2), (0, sy * .86, 2.7), m['steel'])
+        # Riveted steel skip hoist: inclined lattice from the belt side to the furnace top.
+        for sy in (-1, 1):
+            bbox(f'hoist-rail{sy}', (2.0, .06, .1), (-1.2, sy * .25, 1.35), m['steel'], rot=(0, .82, 0), w=.01)
+            for k in range(5): box(f'hoist-brace{sy}{k}', (.04, .04, .32), (-1.85 + k * .32, sy * .25, .55 + k * .42), m['steel'])
+        bbox('skip', (.3, .38, .26), (-1.5, 0, 1.0), m['rust'], rot=(0, .82, 0), w=.01)
+        anchor('skip-path', (-1.5, 0, 1.0))
+        heap('slag', (1.05, 1.3), .62, .45, m['slag'], 7)
+    else:
+        # Concrete hall with a glazing band, electrode furnace on the roof, pipe bridge to a transformer.
+        bbox('base', (2.8, 2.4, .25), (0, 0, .125), m['stone'], w=.02)
+        bbox('hall', (2.6, 2.2, 2.2), (0, 0, 1.35), m['cast'], w=.02)
+        # Formwork joints: the horizontal lifts of a poured wall, readable as concrete at play zoom.
+        for k in range(1, 4):
+            for sy in (-1, 1): box(f'lift{k}{sy}', (2.62, .02, .025), (0, sy * 1.105, .25 + k * .5), m['soot'])
+            for sx in (-1, 1): box(f'liftx{k}{sx}', (.02, 2.22, .025), (sx * 1.305, 0, .25 + k * .5), m['soot'])
+        for sy in (-1, 1):
+            box(f'glazing{sy}', (2.3, .03, .45), (0, sy * 1.1, 1.85), m['lit'] if sy < 0 else m['glass'])
+            for i in range(9): box(f'mullion{sy}{i}', (.03, .05, .47), (-1.15 + i * .2875, sy * 1.11, 1.85), m['steel'])
+        bbox('roofslab', (2.75, 2.35, .12), (0, 0, 2.5), m['cast'], w=.02)
+        bbox('furnace-house', (1.1, 1.0, .55), (.35, 0, 2.83), m['plate'], w=.02)
+        for i, y in enumerate((-.3, 0, .3)):
+            cylinder(f'electrode{i}', .08, .7, (.35, y, 3.35), m['steel'], 12)
+            cylinder(f'clamp{i}', .13, .08, (.35, y, 3.15), m['rust'], 12)
+        for k in range(3): cylinder(f'pipe{k}', .06, 1.4, (-.3, -1.35 + k * .14, 1.3), m['steel'], 10, rot=(0, math.pi / 2, 0))
+        bbox('transformer', (.6, .45, .55), (-.9, -1.3, .45), m['motorgrey'], w=.02)
+        for i in range(5): box(f'fin{i}', (.02, .5, .45), (-1.18 + i * .14, -1.3, .45), m['steel'])
+        for i in range(3): cylinder(f'insulator{i}', .04, .2, (-.75 + i * .1, -1.3, .82), m['slag'], 8)
+        heap('slag', (1.15, 1.35), .55, .32, m['slag'], 9)
+    # Ore hopper over the -x wall (the ore belt) and the plate chute on +x (the plate belt); the furnace mouth glows.
+    bevel(box('hopper', (.6, .6, .4), (-1.55, 0, .95), m['rust']), .02)
+    bbox('chute-in', (.35, .25, .1), (-1.6, 0, .55), m['steel'], rot=(0, .6, 0), w=.01)
+    bbox('chute-out', (.5, .3, .06), (1.5, 0, .4), m['rust'], rot=(0, -.45, 0), w=.01)
+    for s in (-1, 1): bbox(f'chute-cheek{s}', (.5, .03, .12), (1.5, s * .15, .45), m['rust'], rot=(0, -.45, 0), w=.005)
+    # Furnace door: an iron frame, a dark throat and a small hot core, so it glows from inside instead of shining flat.
+    wall = 1.21 if era < 3 else 1.31
+    bbox('mouth-frame', (.1, .72, .62), (wall, -.45, .68), m['rust'], w=.02)
+    box('mouth', (.05, .52, .4), (wall + .03, -.45, .64), m['mouthdark'])
+    box('mouth-core', (.02, .26, .16), (wall + .05, -.45, .56), m['furnace'])
+    anchor('furnace-glow', (1.5, -.45, .7))
+    # Stacks: count = level within the era, spread evenly along the building so each one reads on its own.
+    height = {1: 4.6, 2: 6.8, 3: 9.4}[era]; base = {1: .34, 2: .4, 3: .48}[era]
+    # The row runs along local y (the ridge): smelters are turned so their hopper (-x) faces the ore belt, which puts
+    # local y across the screen of a north-up camera, so every stack stands apart. Along x they would hide each other.
+    span = 1.5 if count > 2 else 1.0
+    ys = [(-span / 2 + i * span / (count - 1)) if count > 1 else 0 for i in range(count)]
+    x = {1: .35, 2: .55, 3: -.6}[era]
+    for i, y in enumerate(ys): smelter_stack(f'stack{i}', x, y, base, height, era, m)
+    export(f'smelter-{level}')
+
+def smelter_v1(level=1):
+    # Superseded 28 Nov 2026 by the era smelter above; kept for reference until the hero test is approved.
     reset(); m = materials()
     plinth('plinth', 2.8, 2.4, .3, m['stone'])
     bbox('hall', (2.5, 2.1, 1.45), (0, 0, 1.02), m['brick'], w=.02)
@@ -479,7 +616,9 @@ def nature():
 
 only = set(argv[2:])
 def levels():
-    for builder in (smelter, drill, warehouse):
+    # Smelters cover all eleven levels (era + stack count); drills and warehouses keep levels 1-3 until their hero pass.
+    for level in range(1, 12): smelter(level)
+    for builder in (drill, warehouse):
         for level in (1, 2, 3): builder(level)
 
 for step in (levels, lighthouse, creatures, nature, fir):

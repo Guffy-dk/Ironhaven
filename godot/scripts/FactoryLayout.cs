@@ -29,11 +29,13 @@ public static class FactoryLayout
 			Machines.Add(new("drill", 1 + (lv + 1) % 3, -24, z, 3, -1, 0)); // chute west onto the collector
 			lv++;
 		}
+		// Hero test (ART_BIBLE v1.1): smelters at levels that show all three eras and low and high counts.
+		int[] north = { 1, 4, 5 }, south = { 8, 9, 11 };
 		int i = 0;
 		foreach (var x in new[] { -21, -17, -13 })
 		{
-			Machines.Add(new("smelter", 1 + i, x, 4, 3, 0, -1, 0, 1));      // ore in from z=6, plates out to z=2
-			Machines.Add(new("smelter", 3 - i, x, 8, 3, 0, 1, 0, -1));      // ore in from z=6, plates out to z=10
+			Machines.Add(new("smelter", north[i], x, 4, 3, 0, -1, 0, 1));   // ore in from z=6, plates out to z=2
+			Machines.Add(new("smelter", south[i], x, 8, 3, 0, 1, 0, -1));   // ore in from z=6, plates out to z=10
 			i++;
 		}
 		Machines.Add(new("warehouse", 1, -6, 2, 5, 0, 0));
