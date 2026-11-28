@@ -207,6 +207,10 @@ def materials():
         'soot': flat_material('soot', (0.02, 0.018, 0.016, 1), .95),
         # 1940s poured concrete: neutral grey, the scan's rust stains desaturated away.
         'cast': texture_material('cast-concrete', 'concrete', (0.62, 0.62, 0.6, 1), .7, saturation=.12),
+        # Period machinery: grey-green paint over red-lead primer (ART_BIBLE palette); dark banded ironstone.
+        'machine': texture_material('machine-green', 'steel-plate', (0.31, 0.35, 0.31, 1), 1.2, metal=0, saturation=.3),
+        'primer': texture_material('red-lead', 'steel-plate', (0.48, 0.2, 0.13, 1), 1.2, metal=0, saturation=.4),
+        'ironstone': texture_material('ironstone', 'terrain-granite', (0.36, 0.33, 0.34, 1), .9, saturation=.35),
         'mouthdark': flat_material('furnace-throat', (0.03, 0.012, 0.006, 1), .8, 0, ((1.0, .28, .05, 1), 1.6)),
         'coal': flat_material('coal-heap', (0.03, 0.03, 0.032, 1), .45),
         'slag': flat_material('glassy-slag', (0.06, 0.05, 0.045, 1), .22),
@@ -379,7 +383,82 @@ def smelter_v1(level=1):
         for sy in (-1, 1): bbox(f'gantry-leg{sy}', (.08, .08, 2.0), (-1.6 + sy * .2, -2.1, 1.0), m['steel'], w=.01)
     export(f'smelter-{level}')
 
+def drill_head(prefix, x, y, era, m):
+    # One rock drill working the bench: a tripod (era I) or a mast (era II-III) with a drill steel into the ore,
+    # and an anchor `bit-*` the game turns and hammers (presentation only).
+    if era == 1:
+        for k, a in enumerate((0, 2.1, 4.2)):
+            bbox(f'{prefix}-leg{k}', (.04, .04, .75), (x + math.cos(a) * .16, y + math.sin(a) * .16, .42), m['timber'], rot=(math.sin(a) * .35, -math.cos(a) * .35, 0), w=.005)
+        cylinder(f'{prefix}-body', .07, .4, (x, y, .62), m['rust'], 12, rot=(0, .35, 0))
+        cylinder(f'{prefix}-hose', .02, .7, (x - .3, y, .45), m['rubber'], 8, rot=(0, 1.2, 0))
+    else:
+        mast = .95 if era == 2 else 1.25
+        bbox(f'{prefix}-mast', (.09, .09, mast), (x, y, .3 + mast / 2), m['machine'], rot=(0, .25, 0), w=.01)
+        bbox(f'{prefix}-feed', (.16, .16, .24), (x + .08, y, .3 + mast * .7), m['machine'], rot=(0, .25, 0), w=.01)
+        cylinder(f'{prefix}-motor', .07, .2, (x + .14, y, .3 + mast * .92), m['primer'], 12, rot=(0, .25, 0))
+    e = anchor(f'bit-{prefix}', (x - .08, y, .28)); return e
+
 def drill(level=1):
+    # Drill (3x3 tiles), ART_BIBLE v1.1: a low plant on a benched cut whose dominant line is the diagonal gallery
+    # rising from the cut to a hopper over the belt on +x. Era sets the build; the number of drill heads is the
+    # level within the era (1-4, 1-4, 1-3). Heads stand in a row along x at the back so each reads on screen.
+    reset(); m = materials()
+    era, count = era_of(level)
+    # The benched cut: dark ironstone ledges and loose blocks; the ore face the drills work.
+    bbox('bench-floor', (2.9, 2.9, .14), (0, 0, .07), m['ironstone'], w=.04)
+    bbox('ledge-back', (2.9, .6, .38), (0, 1.15, .19), m['ironstone'], w=.06)
+    bbox('ledge-west', (.6, 2.3, .26), (-1.15, -.15, .13), m['ironstone'], w=.06)
+    heap('loose-ore', (-.5, -1.0), .45, .22, m['ironstone'], 11)
+    xs = [(-1.0 + i * 1.6 / (count - 1)) if count > 1 else -.3 for i in range(count)]
+    for i, x in enumerate(xs): drill_head(f'head{i}', x, .75, era, m)
+    # The gallery: from a loading point low on -x up to the head over the belt on +x.
+    rise = {1: .9, 2: 1.25, 3: 1.6}[era]; run = 2.6; slope = math.atan2(rise, run)
+    if era == 1:
+        bbox('chute-trough', (run * 1.02, .34, .06), (0, -.35, .35 + rise / 2), m['timber'], rot=(0, -slope, 0), w=.01)
+        for s in (-1, 1): bbox(f'chute-side{s}', (run * 1.02, .03, .14), (0, -.35 + s * .17, .4 + rise / 2), m['timber'], rot=(0, -slope, 0), w=.005)
+        for k in range(4):
+            x = -1.0 + k * .75; h = .35 + rise * (x + 1.3) / run
+            for s in (-1, 1): bbox(f'trestle{k}{s}', (.07, .07, h), (x, -.35 + s * .16, h / 2), m['timber'], w=.005)
+        heap('ore-wagon-load', (-1.0, -.35), .25, .15, m['ironstone'], 13)
+        bbox('wagon', (.55, .4, .22), (-1.0, -.35, .2), m['rust'], w=.01)
+    else:
+        mat = m['machine'] if era == 2 else m['cast']
+        if era == 2:
+            # Steel carriage with a jaw crusher and flywheels at the foot of the gallery.
+            bbox('carriage', (1.0, .8, .25), (-.95, -.35, .3), m['machine'], w=.02)
+            for sx in (-1, 1):
+                for sy in (-1, 1): cylinder(f'wheel{sx}{sy}', .11, .06, (-.95 + sx * .35, -.35 + sy * .42, .14), m['steel'], 14, rot=(math.pi / 2, 0, 0))
+            bbox('crusher', (.6, .55, .5), (-.95, -.35, .68), m['primer'], w=.02)
+            for s in (-1, 1): cylinder(f'flywheel{s}', .26, .05, (-.95, -.35 + s * .32, .7), m['steel'], 20, rot=(math.pi / 2, 0, 0))
+            anchor('flywheel', (-.95, -.35, .7))
+        else:
+            bbox('pad', (2.9, 1.2, .2), (0, -.65, .2), m['cast'], w=.02)
+            bbox('crusher-house', (1.0, 1.0, 1.0), (-.95, -.6, .8), m['cast'], w=.02)
+            roof('crusher-roof', 1.0, 1.0, 1.3, .3, m['tin'], m['steel'], .08)
+            box('crusher-window', (.02, .5, .25), (-.44, -.6, .95), m['lit'])
+        # Inclined gallery: lattice (era II) or a covered, clad tube (era III) up to a head over the belt.
+        if era == 2:
+            for s in (-1, 1): bbox(f'gallery-chord{s}', (run, .05, .08), (.15, -.35 + s * .2, .45 + rise / 2), m['machine'], rot=(0, -slope, 0), w=.01)
+            for k in range(7):
+                x = -1.05 + k * .4; z = .45 + rise * (x + 1.15) / run
+                box(f'gallery-strut{k}', (.04, .42, .04), (x, -.35, z), m['machine'])
+                box(f'gallery-leg{k}', (.05, .05, z), (x, -.35, z / 2), m['machine']) if k % 2 == 0 else None
+            bbox('gallery-belt', (run, .3, .02), (.15, -.35, .5 + rise / 2), m['rubber'], rot=(0, -slope, 0), w=.005)
+        else:
+            bbox('gallery', (run * .9, .5, .45), (.25, -.6, .9 + rise / 2), m['tin'], rot=(0, -slope, 0), w=.02)
+            for k in range(3):
+                x = -.6 + k * .85; z = .9 + rise * (x + 1.0) / run
+                bbox(f'gallery-pier{k}', (.14, .14, z), (x, -.6, z / 2), m['cast'], w=.01)
+        bbox('head-house', (.5, .5, .45), (1.2, -.35 if era == 2 else -.6, .45 + rise + .1), mat, w=.02)
+    # Head bin and discharge chute over the belt tile on +x (the belt side).
+    bbox('bin', (.45, .5, .35), (1.3, 0, .75), m['rust'] if era == 1 else m['machine'], w=.02)
+    bbox('discharge', (.45, .3, .06), (1.55, 0, .5), m['rust'], rot=(0, .5, 0), w=.01)
+    for s in (-1, 1): bbox(f'discharge-cheek{s}', (.45, .03, .12), (1.55, s * .15, .55), m['rust'], rot=(0, .5, 0), w=.005)
+    anchor('dust', (1.55, 0, .45))
+    export(f'drill-{level}')
+
+def drill_v1(level=1):
+    # Superseded 28 Nov 2026 by the era drill above; kept for reference until the hero test is approved.
     # Ore drill rig (3x3 tiles), a low heavy machine sitting on the deposit (owner, 25 Nov 2026: "towers as drills look
     # wrong"): concrete pad, steel skid and deck with handrails, mining-yellow drill housing with motor, gearbox and drill
     # rod into the ground, hydraulic ram, operator cab, and an ore hopper with a chute towards +x (the belt side).
@@ -617,9 +696,8 @@ def nature():
 only = set(argv[2:])
 def levels():
     # Smelters cover all eleven levels (era + stack count); drills and warehouses keep levels 1-3 until their hero pass.
-    for level in range(1, 12): smelter(level)
-    for builder in (drill, warehouse):
-        for level in (1, 2, 3): builder(level)
+    for level in range(1, 12): smelter(level); drill(level)
+    for level in (1, 2, 3): warehouse(level)
 
 for step in (levels, lighthouse, creatures, nature, fir):
     if not only or step.__name__ in only: step()

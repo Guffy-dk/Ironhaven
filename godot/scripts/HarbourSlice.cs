@@ -31,6 +31,41 @@ public partial class HarbourSlice : Node3D
 		BuildHostiles();
 		BuildCamera();
 		BuildHud();
+		// --benchmark[=N]: frame time over 10 s at the default play view with the factory and N rigged Shore Runners
+		// (default 200) walking in. Vsync off, so the number is what the GPU can do, not the monitor's refresh.
+		// --perf-off=a,b: switch features off to find where frame time goes (trees, sdfgi, fog, ssao, glow, shadows).
+		var off = Array.Find(args, a => a.StartsWith("--perf-off="))?.Substring(11).Split(',') ?? Array.Empty<string>();
+		var env = world.Environment;
+		if (Array.IndexOf(off, "sdfgi") >= 0) env.SdfgiEnabled = false;
+		if (Array.IndexOf(off, "fog") >= 0) env.VolumetricFogEnabled = false;
+		if (Array.IndexOf(off, "ssao") >= 0) env.SsaoEnabled = false;
+		if (Array.IndexOf(off, "glow") >= 0) env.GlowEnabled = false;
+		if (Array.IndexOf(off, "shadows") >= 0) sun.ShadowEnabled = false;
+		if (Array.IndexOf(off, "trees") >= 0) foreach (var mm in FindChildren("*", "MultiMeshInstance3D", false, false)) ((Node3D)mm).Visible = false; // all scatter
+		if (Array.IndexOf(off, "hud") >= 0) hud.Visible = false;
+		var bench = Array.Find(args, a => a.StartsWith("--benchmark"));
+		if (bench != null)
+		{
+			int swarm = bench.Contains('=') ? int.Parse(bench[(bench.IndexOf('=') + 1)..]) : 200;
+			for (int i = 0; i < swarm; i++)
+			{
+				float a = i * Mathf.Tau / swarm + rng.RandfRange(-.02f, .02f), r = rng.RandfRange(30, 70);
+				var at = new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r);
+				var node = Model("creature-runner", at, 0, 1f);
+				walkers.Add(new Walker { Node = node, Start = at, Speed = rng.RandfRange(1.3f, 1.9f), Phase = i, Rig = RigOf(node) });
+			}
+			DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+			var zoomArg = Array.Find(args, a => a.StartsWith("--bench-zoom="));
+			if (zoomArg != null) { camera.Snap(camera.Focus, float.Parse(zoomArg[13..], System.Globalization.CultureInfo.InvariantCulture)); camera.PlayerControl = false; }
+			benchmarkFrames = new List<double>(); benchmarkSwarm = swarm;
+		}
+		if (Array.Exists(args, a => a == "--showcase"))
+		{
+			BuildShowcase();
+			// Frame the runner close up through the player camera, HUD on.
+			camera.Snap(new Vector3(ShowcaseAt.X + .3f, Height(ShowcaseAt.X, ShowcaseAt.Z), ShowcaseAt.Z + 1.1f), 2.1f);
+			camera.PlayerControl = false;
+		}
 		var capture = Array.Find(args, a => a.StartsWith("--capture="));
 		if (capture != null) _ = Capture(capture.Substring("--capture=".Length));
 	}
@@ -183,8 +218,10 @@ public partial class HarbourSlice : Node3D
 		{
 			float x = IslandShape.OreX + rng.RandfRange(-9, 9), z = IslandShape.OreZ + rng.RandfRange(-12, 12), stain = IslandShape.OreStain(x, z);
 			if (FootprintTaken(x, z, .6f) || rng.Randf() > stain) continue;
-			// Big half-buried slabs in the core, smaller broken pieces towards the rim.
-			outcrops.Add(Placed(x, z, rng.RandfRange(0.4f, 0.6f) + 0.45f * stain, 0.1f + 0.08f * stain));
+			// Ice-scoured bedrock breaking through the turf: broad, low slabs in the core, smaller broken pieces at the rim.
+			var slab = Placed(x, z, rng.RandfRange(0.5f, 0.75f) + 0.6f * stain, 0.06f + 0.05f * stain);
+			slab.Basis = slab.Basis.Scaled(new Vector3(1.25f, 0.42f, 1.1f));
+			outcrops.Add(slab);
 		}
 		for (int k = 0; k < 200 && pebbles.Count < 90; k++)
 		{
@@ -225,9 +262,21 @@ public partial class HarbourSlice : Node3D
 	static QuadMesh smokeQuad;
 
 	// Blender exports named empties: smoke-* at each stack top, furnace-glow at the furnace mouth.
+	readonly List<(Node3D steel, float phase)> bits = new();
+	static StandardMaterial3D drillSteel;
 	void AttachEffects(Node node)
 	{
 		foreach (var child in node.FindChildren("smoke-*", "", true, false)) if (child is Node3D at) at.AddChild(Smoke());
+		// Drill steels: a hexagonal steel angled into the ore, turning and hammering (presentation only).
+		drillSteel ??= new StandardMaterial3D { AlbedoColor = new Color(.42f, .43f, .44f), Metallic = .8f, Roughness = .35f };
+		foreach (var child in node.FindChildren("bit-*", "", true, false))
+			if (child is Node3D at)
+			{
+				var pivot = new Node3D { RotationDegrees = new Vector3(0, 0, -14) };
+				var steel = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = .025f, BottomRadius = .025f, Height = .7f, RadialSegments = 6 }, MaterialOverride = drillSteel, Position = new Vector3(0, .2f, 0) };
+				pivot.AddChild(steel); at.AddChild(pivot); bits.Add((steel, (float)rng.Randf() * 6));
+			}
+		foreach (var child in node.FindChildren("dust", "", true, false)) if (child is Node3D at) at.AddChild(Dust());
 		foreach (var child in node.FindChildren("furnace-glow", "", true, false))
 			if (child is Node3D at)
 			{
@@ -268,6 +317,21 @@ public partial class HarbourSlice : Node3D
 		return new GpuParticles3D { Amount = 18, Lifetime = 6, Preprocess = 6, ProcessMaterial = smokeProcess, DrawPass1 = smokeQuad, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityAabb = new Aabb(new Vector3(-6, -1, -6), new Vector3(16, 14, 12)) };
 	}
 
+	// Fine rust-brown ore dust where the drill discharges onto the belt: low, short-lived, drifting.
+	static ParticleProcessMaterial dustProcess;
+	GpuParticles3D Dust()
+	{
+		dustProcess ??= new ParticleProcessMaterial
+		{
+			Direction = new Vector3(0, 1, 0), Spread = 60, InitialVelocityMin = .15f, InitialVelocityMax = .35f, Gravity = new Vector3(.1f, -.15f, 0),
+			ScaleMin = .4f, ScaleMax = .8f, Color = new Color(.45f, .28f, .18f, .35f),
+		};
+		if (smokeQuad == null) Smoke().Free(); // builds the shared puff texture and material once
+		var mesh = (QuadMesh)smokeQuad.Duplicate();
+		mesh.Size = new Vector2(.5f, .5f);
+		return new GpuParticles3D { Amount = 10, Lifetime = 1.6f, Preprocess = 2, ProcessMaterial = dustProcess, DrawPass1 = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+	}
+
 	bool FootprintTaken(float x, float z, float margin)
 	{
 		foreach (var m in FactoryLayout.Machines) if (Mathf.Abs(x - m.X) <= m.Size / 2f + margin && Mathf.Abs(z - m.Z) <= m.Size / 2f + margin) return true;
@@ -302,7 +366,31 @@ public partial class HarbourSlice : Node3D
 
 	// Instanced CC0 scenery (Poly Haven, decimated in Blender): every mesh of a model becomes one MultiMesh.
 	// `part` picks one variant out of a multi-variant scan (e.g. fir_tree_01 _b_) and re-centres it.
-	void Scatter(string model, List<Transform3D> where, string part = null, Material material = null)
+	const float CellSize = 32f, FarZoom = 30f;
+	readonly List<(MultiMesh mm, Mesh near, Mesh far)> farSwaps = new();
+	bool farTrees;
+
+	// Keep every `keep`-th quad (two triangles) of the large card surfaces; small surfaces (trunk, bark) stay whole.
+	static ArrayMesh ThinCards(Mesh mesh, int keep)
+	{
+		var thin = new ArrayMesh();
+		for (int s = 0; s < mesh.GetSurfaceCount(); s++)
+		{
+			var arrays = mesh.SurfaceGetArrays(s);
+			var index = (int[])arrays[(int)Mesh.ArrayType.Index];
+			var verts = (Vector3[])arrays[(int)Mesh.ArrayType.Vertex];
+			if (index != null && verts.Length > 8000)
+			{
+				var kept = new List<int>(index.Length / keep + 6);
+				for (int q = 0; q + 5 < index.Length; q += 6) if ((q / 6) % keep == 0) for (int k = 0; k < 6; k++) kept.Add(index[q + k]);
+				arrays[(int)Mesh.ArrayType.Index] = kept.ToArray();
+			}
+			thin.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+			thin.SurfaceSetMaterial(s, mesh.SurfaceGetMaterial(s));
+		}
+		return thin;
+	}
+	void Scatter(string model, List<Transform3D> where, string part = null, Material material = null, float visibleTo = 0)
 	{
 		if (where.Count == 0) return;
 		var scene = GD.Load<PackedScene>($"res://assets/models/{model}.glb").Instantiate<Node3D>();
@@ -312,9 +400,26 @@ public partial class HarbourSlice : Node3D
 			if (part != null && node is MeshInstance3D) local.Origin = new Vector3(0, local.Origin.Y, 0);
 			if (node is MeshInstance3D mi && mi.Mesh != null && (part == null || mi.Name.ToString().Contains(part)))
 			{
-				var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mi.Mesh, InstanceCount = where.Count };
-				for (int i = 0; i < where.Count; i++) mm.SetInstanceTransform(i, where[i] * local);
-				AddChild(new MultiMeshInstance3D { Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.On, MaterialOverride = material });
+				// One MultiMesh per 32×32-tile cell, not one across the island: Godot culls whole MultiMeshes, so only
+				// cells in view (and in the shadow frustum) are drawn. One island-wide MultiMesh cost 44 ms a frame in
+				// trees and their shadows on an RTX 5070 (benchmark, 28 Nov 2026).
+				var cells = new Dictionary<(int, int), List<Transform3D>>();
+				foreach (var t in where)
+				{
+					var key = (Mathf.FloorToInt(t.Origin.X / CellSize), Mathf.FloorToInt(t.Origin.Z / CellSize));
+					if (!cells.TryGetValue(key, out var list)) cells[key] = list = new List<Transform3D>();
+					list.Add(t);
+				}
+				// Needle-card meshes (tens of thousands of vertices) get a thinned far version: at overview zoom a card is
+				// smaller than a pixel, so every fourth card keeps the crown's silhouette and colour for a quarter of the cost.
+				Mesh far = mi.Mesh.GetFaces().Length > 24000 ? ThinCards(mi.Mesh, 4) : null;
+				foreach (var list in cells.Values)
+				{
+					var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mi.Mesh, InstanceCount = list.Count };
+					for (int i = 0; i < list.Count; i++) mm.SetInstanceTransform(i, list[i] * local);
+					AddChild(new MultiMeshInstance3D { Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.On, MaterialOverride = material, VisibilityRangeEnd = visibleTo, VisibilityRangeEndMargin = 20 });
+					if (far != null) farSwaps.Add((mm, mi.Mesh, far));
+				}
 			}
 			foreach (var child in node.GetChildren()) Visit(child, local);
 		}
@@ -408,7 +513,7 @@ public partial class HarbourSlice : Node3D
 			float angle = Mathf.DegToRad(30 + i * 7), start = 58; // the slice shows them closing on the colony, not still on the far coast
 			var at = new Vector3(Mathf.Cos(angle) * start, 0, Mathf.Sin(angle) * start);
 			var node = Model($"creature-{kind}", at, 0, scale);
-			walkers.Add(new Walker { Node = node, Start = at, Speed = speed, Phase = i * 0.7f, Heavy = kind is "walker" or "guard" });
+			walkers.Add(new Walker { Node = node, Start = at, Speed = speed, Phase = i * 0.7f, Heavy = kind is "walker" or "guard", Rig = kind == "runner" ? RigOf(node) : null });
 		}
 	}
 
@@ -561,7 +666,31 @@ public partial class HarbourSlice : Node3D
 			}
 		if (beamPivot != null) beamPivot.RotationDegrees = new Vector3(0, t * 12f, 0);
 		foreach (var w in walkers) w.Step(dt);
+		StepShowcase(dt);
+		// Far trees past FarZoom (with a little hysteresis so it does not flicker at the threshold).
+		bool wantFar = farTrees ? camera.Zoom > FarZoom * .9f : camera.Zoom > FarZoom;
+		if (wantFar != farTrees) { farTrees = wantFar; foreach (var (mm, near, far) in farSwaps) mm.Mesh = wantFar ? far : near; }
+		if (benchmarkFrames != null && ++benchmarkTick > 120)
+		{
+			benchmarkFrames.Add(delta * 1000);
+			if (benchmarkFrames.Count == 1) benchmarkStart = Time.GetTicksMsec();
+			if (Time.GetTicksMsec() - benchmarkStart > 10000)
+			{
+				benchmarkFrames.Sort();
+				double mean = 0; foreach (var f in benchmarkFrames) mean += f; mean /= benchmarkFrames.Count;
+				double low = benchmarkFrames[(int)(benchmarkFrames.Count * .99)];
+				GD.Print($"BENCHMARK {DisplayServer.WindowGetSize().X}x{DisplayServer.WindowGetSize().Y} zoom {camera.Zoom:0} swarm {benchmarkSwarm} frames {benchmarkFrames.Count} " +
+					$"mean {mean:0.00} ms ({1000 / mean:0} fps) 1%-low {low:0.00} ms ({1000 / low:0} fps) adapter {RenderingServer.GetVideoAdapterName()}");
+				GetTree().Quit();
+			}
+		}
 		colony.Countdown = Mathf.PosMod(colony.Countdown - dt, colony.CountdownSpan);
+		// Drill steels turn and hammer: a fast percussion stroke riding on steady rotation.
+		foreach (var (steel, phase) in bits)
+		{
+			steel.Position = new Vector3(0, .2f - .05f * Mathf.Abs(Mathf.Sin(t * 14f + phase)), 0);
+			steel.RotateY(dt * 9f);
+		}
 		// Furnace mouths breathe: a slow swell with a quick flicker on top.
 		foreach (var (light, phase) in furnaces)
 			light.LightEnergy = (dusk ? 3.5f : 1.4f) * (.8f + .15f * Mathf.Sin(t * 1.3f + phase) + .08f * Mathf.Sin(t * 9.7f + phase * 3));
@@ -584,9 +713,10 @@ public partial class HarbourSlice : Node3D
 			("overview", new Vector3(-8, 0, 0), 48),
 			("factory", new Vector3(-16, 0, 2), CameraMath.DefaultZoom),
 			("close", new Vector3(-13.8f, 0, 4.5f), 5.5f),
+			("drills", new Vector3(-26, 0, -10), 8f),
 		};
 		// Review shots of the inspector: a running smelter, a drill, and the shortage state (stock lowered for this shot only).
-		var inspectorShots = new (string name, string kind, int level, bool shortage)[] { ("inspector-smelter", "smelter", 5, false), ("inspector-drill", "drill", 3, false), ("inspector-shortage", "smelter", 9, true) };
+		var inspectorShots = new (string name, string kind, int level, bool shortage)[] { ("inspector-smelter", "smelter", 5, false), ("inspector-drill", "drill", 8, false), ("inspector-shortage", "smelter", 9, true) };
 		foreach (var s in shots)
 		{
 			camera.Snap(new Vector3(s.focus.X, Height(s.focus.X, s.focus.Z), s.focus.Z), s.zoom);
@@ -616,14 +746,63 @@ public partial class HarbourSlice : Node3D
 	class Walker
 	{
 		public Node3D Node; public Vector3 Start; public float Speed, Phase, Travel; public bool Heavy;
+		public AnimationPlayer Rig;      // rigged species (Shore Runner): skeletal walk, attack, hit, death
+		public float StrideLength = .9f; // tiles per walk cycle: playback follows distance covered, so feet do not slide
 		public void Step(float dt)
 		{
 			Travel += Speed * dt;
 			var dir = (-Start).Normalized();
 			var at = Start + dir * Mathf.PosMod(Travel, Start.Length() - 24f);
+			if (Rig != null)
+			{
+				Node.Position = new Vector3(at.X, Height(at.X, at.Z), at.Z);
+				Node.Rotation = new Vector3(0, Mathf.Atan2(dir.X, dir.Z), 0);
+				if (Rig.CurrentAnimation != "walk") Rig.Play("walk");
+				Rig.SpeedScale = Speed / StrideLength * (float)Rig.GetAnimation("walk").Length;
+				return;
+			}
 			float gait = Mathf.Sin(Travel * (Heavy ? 2.2f : 4.5f) + Phase);
 			Node.Position = new Vector3(at.X, Height(at.X, at.Z) + Mathf.Abs(gait) * (Heavy ? 0.12f : 0.06f), at.Z);
 			Node.Rotation = new Vector3(Mathf.Abs(gait) * 0.04f, Mathf.Atan2(dir.X, dir.Z), gait * (Heavy ? 0.06f : 0.04f));
+		}
+	}
+
+	// The rigged model's AnimationPlayer, with the walk set to loop.
+	static AnimationPlayer RigOf(Node node)
+	{
+		var player = node.FindChildren("*", "AnimationPlayer", true, false) is { Count: > 0 } found ? (AnimationPlayer)found[0] : null;
+		if (player != null && player.HasAnimation("walk")) player.GetAnimation("walk").LoopMode = Animation.LoopModeEnum.Linear;
+		return player;
+	}
+
+	// --showcase: one Shore Runner close to the camera runs through its actions for review (stills and the movie
+	// writer). Presentation only. Sequence (seconds): walk 0–3, attack 3–4, walk 4–5.5, hit 5.5–6.2, walk 6.2–8, death 8–10.
+	List<double> benchmarkFrames; int benchmarkTick, benchmarkSwarm; ulong benchmarkStart;
+	Node3D showcaseRunner; AnimationPlayer showcaseRig; float showcaseTime = -1; string showcaseState = "";
+	static readonly Vector3 ShowcaseAt = new(-6, 0, 17);
+	const float ShowcaseYaw = 20f; // walking toward the camera at a slight angle, so legs and body both read
+	void BuildShowcase()
+	{
+		showcaseRunner = Model("creature-runner", ShowcaseAt, ShowcaseYaw, 1.0f);
+		showcaseRig = RigOf(showcaseRunner);
+		showcaseTime = 0;
+	}
+
+	void StepShowcase(float dt)
+	{
+		if (showcaseRig == null || showcaseTime < 0) return;
+		showcaseTime += dt;
+		float t = showcaseTime % 11f;
+		string want = t < 3 ? "walk" : t < 4 ? "attack" : t < 5.5f ? "walk" : t < 6.2f ? "hit" : t < 8 ? "walk" : "death";
+		bool walking = want == "walk";
+		float yaw = Mathf.DegToRad(ShowcaseYaw);
+		if (walking) showcaseRunner.Position += new Vector3(Mathf.Sin(yaw), 0, Mathf.Cos(yaw)) * .35f * dt;
+		if (t < .05f) showcaseRunner.Position = new Vector3(ShowcaseAt.X, Height(ShowcaseAt.X, ShowcaseAt.Z), ShowcaseAt.Z);
+		if (want != showcaseState)
+		{
+			showcaseState = want;
+			showcaseRig.Play(want, .15f);
+			showcaseRig.SpeedScale = walking ? .35f / .9f * (float)showcaseRig.GetAnimation("walk").Length : 1f;
 		}
 	}
 }

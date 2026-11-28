@@ -22,11 +22,13 @@ public static class FactoryLayout
 
 	static FactoryLayout()
 	{
+		// Hero test: drills at levels across all three eras, low and high head counts.
+		int[] west = { 1, 5, 9 }, east = { 4, 8, 11 };
 		int lv = 0;
 		foreach (var z in new[] { -15, -10, -5 })
 		{
-			Machines.Add(new("drill", 1 + lv % 3, -28, z, 3, 1, 0));        // chute east onto the collector
-			Machines.Add(new("drill", 1 + (lv + 1) % 3, -24, z, 3, -1, 0)); // chute west onto the collector
+			Machines.Add(new("drill", west[lv], -28, z, 3, 1, 0));   // discharge east onto the collector
+			Machines.Add(new("drill", east[lv], -24, z, 3, -1, 0));  // discharge west onto the collector
 			lv++;
 		}
 		// Hero test (ART_BIBLE v1.1): smelters at levels that show all three eras and low and high counts.

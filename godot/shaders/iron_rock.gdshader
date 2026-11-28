@@ -10,9 +10,15 @@ uniform sampler2D rust_albedo : source_color, filter_linear_mipmap_anisotropic, 
 uniform float scale = 0.9;
 // Blue-grey ironstone, lighter than the rust-brown ground so the outcrops separate by value and hue.
 uniform vec3 ironstone : source_color = vec3(0.3, 0.29, 0.3);
-uniform vec3 rust_fresh : source_color = vec3(0.64, 0.28, 0.1);
+uniform vec3 rust_fresh : source_color = vec3(0.5, 0.22, 0.1);
 uniform vec3 rust_old : source_color = vec3(0.36, 0.16, 0.08);
-uniform float streak_amount = 0.9;
+uniform float streak_amount = 0.45;
+// Pass 2: pass 1's dense saturated jasper read as orange blotches (the rejected "confetti"); fewer, thinner,
+// darker red layers in a dominant dark magnetite read as stripes at play zoom.
+uniform float band_density = 2.6;      // layers per tile across the bedding
+uniform float band_strength = 0.8;
+uniform vec3 jasper_col : source_color = vec3(0.3, 0.12, 0.09);
+uniform vec3 chert_col : source_color = vec3(0.6, 0.57, 0.53);
 varying vec3 world_pos;
 varying vec3 world_nrm;
 
@@ -38,6 +44,15 @@ void fragment() {
 	float lum = dot(grain, vec3(0.299, 0.587, 0.114));
 	// Base: the granite scan's grain, pushed down to a dark ironstone value with a faint blue-grey sheen.
 	vec3 base = ironstone * (0.55 + 0.9 * lum);
+	// Banded iron formation (ART_BIBLE v1.1, the Sydvaranger ore): thin layers of dark magnetite and red-brown
+	// jasper with pale chert, folded gently and tilted, so the deposit reads as real bedrock ore at play zoom.
+	vec3 bedding = normalize(vec3(0.28, 1.0, 0.16));
+	float fold = 0.35 * sin(world_pos.x * 0.9 + world_pos.z * 0.4) + 0.25 * vnoise(world_pos.xz * 1.7);
+	float layer = dot(world_pos, bedding) * band_density + fold;
+	float jasper = smoothstep(0.66, 0.72, fract(layer)) * (1.0 - smoothstep(0.8, 0.86, fract(layer)));
+	float chert = smoothstep(0.93, 0.98, fract(layer * 0.5 + 0.3));
+	base = mix(base * 0.72, jasper_col * (0.6 + 0.7 * lum), jasper * band_strength);
+	base = mix(base, chert_col * (0.7 + 0.5 * lum), chert * band_strength * 0.7);
 	// Streaks: narrow vertical runs, long in y and thin around the rock, strongest on steep faces.
 	float around = world_pos.x * 3.1 + world_pos.z * 2.3;
 	float runs = smoothstep(0.55, 0.9, vnoise(vec2(around * 2.2, world_pos.y * 0.35)));

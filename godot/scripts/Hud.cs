@@ -27,7 +27,8 @@ public partial class Hud : CanvasLayer
 	Label waveLabel, dayLabel, waveTitle, countdown, waveDetail, warningText, coords, autoLight;
 	ProgressBar waveFill;
 	PanelContainer warning, inspector;
-	string shownTab, shownSelection;
+	string shownTab, shownSelection, resourceSignature;
+	readonly List<(Label amount, Label rate)> resourceLabels = new();
 
 	public override void _Ready()
 	{
@@ -214,8 +215,9 @@ public partial class Hud : CanvasLayer
 		row.AddChild(Pic(icon, 26, tint));
 		var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", -3);
 		var top = new HBoxContainer(); top.AddThemeConstantOverride("separation", 4);
-		top.AddChild(L(amount, textBold, 18, Ink));
-		if (rate != null) top.AddChild(L(rate, mono, 11, rateColor));
+		var amountLabel = L(amount, textBold, 18, Ink); top.AddChild(amountLabel);
+		var rateLabel = L(rate ?? "", mono, 11, rateColor); if (rate != null) top.AddChild(rateLabel);
+		resourceLabels.Add((amountLabel, rateLabel));
 		col.AddChild(top);
 		col.AddChild(L(name, mono, 9, Dim));
 		row.AddChild(col); well.AddChild(row);
@@ -540,14 +542,26 @@ public partial class Hud : CanvasLayer
 
 	public void Refresh()
 	{
-		foreach (var c in resourceRow.GetChildren()) c.QueueFree();
-		foreach (var r in View.Resources)
+		// The top bar is rebuilt only when its set of resources changes; otherwise its labels are updated in place
+		// (rebuilding ten panels five times a second showed up as frame-time spikes in the benchmark).
+		string signature = string.Join(",", View.Resources.ConvertAll(r => r.Id));
+		if (signature != resourceSignature)
 		{
-			string rate = r.RatePerMinute > 0 ? "+" + r.RatePerMinute : r.RatePerMinute < 0 ? "−" + -r.RatePerMinute : "±0";
-			resourceRow.AddChild(ResourceCell(MaterialIcon(r.Id), r.Amount.ToString(), rate, r.RatePerMinute > 0 ? Sea : r.RatePerMinute < 0 ? Danger : Dim, r.Name));
+			resourceSignature = signature; resourceLabels.Clear();
+			foreach (var c in resourceRow.GetChildren()) c.QueueFree();
+			foreach (var r in View.Resources) resourceRow.AddChild(ResourceCell(MaterialIcon(r.Id), "", "", Dim, r.Name));
+			resourceRow.AddChild(ResourceCell(Icon("power"), "", null, Dim, "POWER · GEN / LOAD", Power));
+			resourceRow.AddChild(ResourceCell(Icon("storage"), "", null, Dim, "STORAGE · ALL ITEMS", Muted));
 		}
-		resourceRow.AddChild(ResourceCell(Icon("power"), $"{View.PowerGenerated}/{View.PowerLoad}", null, Dim, "POWER · GEN / LOAD", View.PowerLoad > View.PowerGenerated ? Signal : Power));
-		resourceRow.AddChild(ResourceCell(Icon("storage"), $"{View.StorageUsed}/{View.StorageCapacity}", null, Dim, "STORAGE · ALL ITEMS", Muted));
+		for (int i = 0; i < View.Resources.Count; i++)
+		{
+			var r = View.Resources[i]; var (amount, rate) = resourceLabels[i];
+			amount.Text = r.Amount.ToString();
+			rate.Text = r.RatePerMinute > 0 ? "+" + r.RatePerMinute : r.RatePerMinute < 0 ? "−" + -r.RatePerMinute : "±0";
+			rate.AddThemeColorOverride("font_color", r.RatePerMinute > 0 ? Sea : r.RatePerMinute < 0 ? Danger : Dim);
+		}
+		resourceLabels[^2].amount.Text = $"{View.PowerGenerated}/{View.PowerLoad}";
+		resourceLabels[^1].amount.Text = $"{View.StorageUsed}/{View.StorageCapacity}";
 
 		int seconds = Mathf.Max(0, Mathf.FloorToInt(View.Countdown));
 		waveLabel.Text = View.Paused ? "GAME PAUSED" : View.Attacking ? "PERIMETER CONTACT" : "PREPARE YOUR COLONY";

@@ -54,13 +54,14 @@ test('factory type and level read at a glance (owner, 25 Nov 2026)',async()=>{
  assert.match(drillFn,/m\['mineyellow'\]/,'the drill is a mining-yellow machine');
  assert.doesNotMatch(drillFn,/headframe|sheave/i,'no headframe tower (owner, 25 Nov 2026)');
  // Drill and warehouse keep their 25 Nov level marks until their own hero pass.
- for(const type of ['drill','warehouse']){
+ // Drills moved to era + head count in the hero test (28 Nov 2026); the warehouse keeps its marks until its pass.
+ for(const type of ['warehouse']){
   const fn=fnOf(type);
   assert.match(fn,/level_marks\(|for k in range\(level\)/,`${type} paints its level`);
   assert.match(fn,/if level >= 2:|level - 1/,`${type} grows at level 2`);assert.match(fn,/level >= 3/,`${type} changes at level 3`);
   assert.match(fn,new RegExp(`export\\(f'${type}-\\{level\\}'\\)`));
  }
- assert.match(blender,/for builder in \(drill, warehouse\):\s*\n\s*for level in \(1, 2, 3\): builder\(level\)/);
+ assert.match(blender,/for level in range\(1, 12\): smelter\(level\); drill\(level\)/);
 });
 
 test('smelter: level = era + stack count over all 11 levels (ART_BIBLE v1.1, owner 28 Nov 2026)',async()=>{
