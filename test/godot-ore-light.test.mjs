@@ -11,7 +11,8 @@ const read=p=>readFile(p,'utf8');
 test('the iron deposit is stained into the terrain mesh, not painted on rocks',async()=>{
  const slice=await read('godot/scripts/HarbourSlice.cs'),shape=await read('godot/scripts/IslandShape.cs'),terrain=await read('godot/shaders/terrain.gdshader');
  assert.match(shape,/public static float OreStain\(float x, float z\)/);
- assert.match(slice,/st\.SetUV2\(new Vector2\(IslandShape\.OreStain\(x, z\), 0\)\)/,'every terrain vertex carries the stain');
+ assert.match(slice,/uv2\[v\] = new Vector2\(IslandShape\.OreStain\(x, z\), 0\)/,'every terrain vertex carries the stain');
+ assert.match(slice,/Mesh\.ArrayType\.TexUV2\] = uv2/,'the stain reaches the mesh as UV2');
  assert.match(terrain,/UV2\.x/,'the terrain shader reads the stain');
  assert.match(terrain,/uniform sampler2D rust_albedo/);
  assert.match(slice,/SetShaderParameter\("rust_albedo"/);

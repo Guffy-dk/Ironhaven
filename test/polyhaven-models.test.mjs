@@ -63,6 +63,9 @@ test('factory type and level read at a glance (owner, 25 Nov 2026)',async()=>{
  }
  assert.match(blender,/for k in range\(level\):/,'one painted band per level');
  assert.match(blender,/for level in \(1, 2, 3\): builder\(level\)/);
- const slice=await readFile('godot/scripts/HarbourSlice.cs','utf8');
- for(const model of ['drill-','smelter-','warehouse-1','warehouse-3'])assert.ok(slice.includes(model),model);
+ // The slice places the exported level models from its factory layout (godot/scripts/FactoryLayout.cs).
+ const slice=await readFile('godot/scripts/HarbourSlice.cs','utf8'),layout=await readFile('godot/scripts/FactoryLayout.cs','utf8');
+ assert.match(slice,/Model\(\$"\{m\.Kind\}-\{m\.Level\}"/,'models come from the layout by kind and level');
+ for(const kind of ['drill','smelter','warehouse'])assert.match(layout,new RegExp(`new\\("${kind}", `),kind);
+ assert.match(layout,/1 \+ lv % 3/,'drill levels 1–3 side by side');assert.match(layout,/new\("warehouse", 3,/);
 });
