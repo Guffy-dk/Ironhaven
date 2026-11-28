@@ -71,3 +71,11 @@ test('a drawn conveyor that is blocked falls back to the automatic route around 
  assert.match(app,/if\(drag&&routePlan\?\.error&&tool==='belt'\)\{const auto=planRoute\(state,tool,drag\[0\],end,dir\)/);
  assert.match(app,/gesture\.auto\?\{type:'buildRow',building:tool,start:points\[0\],end,dir\}/);
 });
+
+test('the field-training panel is not placed under the Swarms card',async()=>{
+ const css=await readFile('public/ui-theme.css','utf8');
+ const rule=css.match(/html body\.ih-theme \.tutorial-guide\{([^}]*)\}/);
+ assert.ok(rule,'the themed interface positions the training panel');
+ assert.match(rule[1],/left:16px/);assert.match(rule[1],/transform:none/);
+ assert.ok(css.lastIndexOf('.tutorial-guide{')>css.lastIndexOf('.swarm-hud{'),'it wins over earlier layout rules');
+});
