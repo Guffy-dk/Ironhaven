@@ -1,6 +1,6 @@
-# Ironhaven art bible v1 (Godot) — DRAFT, awaiting owner approval
+# Ironhaven art bible v1.1 (Godot) — APPROVED by the owner 28 Nov 2026, with changes
 
-Written 28 Nov 2026 by Claude Code under the owner's triple-A brief (see SHARED_CONTEXT, 28 Nov). Owner-facing version (Danish, with swatches and frames): https://claude.ai/artifact/HRMkG6RzT7wDFqsnNF82Wg (private to the owner). **Nothing here is approved until the owner says so. Do not build the hero test from it before then.**
+Written 28 Nov 2026 by Claude Code under the owner's triple-A brief (see SHARED_CONTEXT, 28 Nov). Owner-facing version (Danish, with swatches and frames): https://claude.ai/artifact/HRMkG6RzT7wDFqsnNF82Wg (private to the owner). The owner approved the bible on 28 Nov 2026 with three changes, which are folded in below: scale is free (larger maps; Factorio and They Are Billions are the main inspirations), levels must cover all the upgrades (11 levels for buildings, not 3), and every screenshot shown must be exactly what the player sees in game, from the game camera, with the UI.
 
 Thesis: working coastal industry, 1905–1950, seen from a crane. Heavy machinery, wet weather, wear and smoke. Type and level read from silhouette, size and material, never from painted roofs or toy colours.
 
@@ -25,23 +25,24 @@ Games: Anno 1800 (buildings made for a high camera, type readable at once; avoid
 
 ## Camera and scale
 
-- 1 tile = 2 m. 3×3 = 6×6 m, 5×5 = 10×10 m, so height carries readability (smelter stack about 10 / 14 / 18 m at L1/L2/L3).
-- Three distances: overview (120 units, 52°): type from silhouette and mass; play (46, 42°): level and equipment; close (15): materials, wear, animation.
+- **1 tile = 3 m** (owner, 28 Nov: scale is free, Godot can carry larger areas). 3×3 = 9×9 m, 5×5 = 15×15 m: real period works buildings. The island and map may grow toward Factorio and They Are Billions: many tiles, many buildings, large hordes.
+- **The game camera is the player's camera, as in 0.22** (`public/render.js`): orthographic, looking down at 45° from the south (offset 0, 27, 27), zoom given as half the visible height in tiles (default 14, so 28 tiles tall). Every screenshot is taken through it.
+- Three zoom levels: overview (outermost): type from silhouette and mass; default (28 tiles): level and equipment; close (innermost): materials, wear, animation.
 - Detail in three tiers: primary form readable at about 40 px width, secondary equipment at 120 px, tertiary wear only close up. Detail must not add noise to the overview. No depth-of-field or tilt-shift.
 
 ## Readability system
 
 Each type owns one dominant line visible without colour: **drill = diagonal** (inclined conveyor gallery), **smelter = vertical** (stack), **warehouse = horizontal** (long gable).
 
-**Level = construction era + mass** (extends the owner-accepted 25 Nov direction: timber and tar → brick and riveted iron → concrete and steel); painted roof bands are retired:
+**Level = era + count.** Ordinary buildings have 11 levels (`MAX_UPGRADES` 10 in `public/shared/sim.js`), belts 21, turrets 30, so three models are not enough. Each building passes through three eras (timber and tar → brick and riveted iron → concrete and steel, extending the owner-accepted 25 Nov direction), and within an era the player counts the type's dominant element. The era reads from a distance, the count at default zoom, and the exact number on the game's level badge. Painted roof bands are retired.
 
-| Level | Era and material | Drill | Smelter | Warehouse |
+| Levels | Era and material | Drill: drill heads | Smelter: stacks | Warehouse: doors and lanterns |
 | --- | --- | --- | --- | --- |
-| 1 | c. 1905: tarred timber, fieldstone, corrugated iron. Low and small | Timber frame, one pneumatic drill, hand sorting, timber chute into an ore wagon | Stone and brick furnace house, timber charging bridge, short brick stack (~10 m), open furnace mouth | Tarred log barn on a stone plinth, sliding door, timber ramp |
-| 2 | c. 1925: machine brick, riveted steel, zinc. Taller and wider | Steel carriage with two drills, jaw crusher, short inclined conveyor gallery to an ore bin | Brick with steel bands, taller stack (~14 m), steel skip hoist, slag heap | Falu-red timber hall with roof lantern, concrete loading ramp |
-| 3 | c. 1945: concrete, steel frame, fibre cement, glazing bands. Largest and tallest | Concrete pad, enclosed crusher house, long covered conveyor gallery (Sydvaranger) | Concrete hall with glazing band, tall stack (~18 m), pipe bridge, transformer, electrode furnace | Concrete store with rail crane and covered loading |
+| 1–4 | c. 1905: tarred timber, fieldstone, corrugated iron. Low and small | Timber frame with 1–4 pneumatic drills, timber chute into ore wagons | Stone and brick furnace house, timber charging bridge, 1–4 short brick stacks (~15 m) | Tarred log barn on a stone plinth, 1–4 sliding doors, timber ramp |
+| 5–8 | c. 1925: machine brick, riveted steel, zinc. Taller and wider | Steel carriage with 1–4 drills, jaw crusher, inclined conveyor gallery to an ore bin | Brick with steel bands, steel skip hoist, slag heap, 1–4 stacks (~22 m) | Falu-red timber hall with 1–4 roof lanterns, concrete loading ramp |
+| 9–11 | c. 1945: concrete, steel frame, fibre cement, glazing bands. Largest and tallest | Concrete pad, enclosed crusher house, long covered conveyor gallery (Sydvaranger) with 1–3 drills | Concrete hall with glazing band, pipe bridge, transformer, 1–3 tall stacks (~30 m) | Concrete store with 1–3 rail cranes and covered loading |
 
-UI levels stay ordinary numbers; a physical number plate is allowed only as a real painted plate.
+UI levels stay ordinary numbers. Belts (21 levels) and turrets (30 levels) get the same era-plus-count principle later; they are not part of the hero test.
 
 ## Ore
 
@@ -80,12 +81,13 @@ CC0 from Poly Haven and ambientCG, each file recorded in `assets/manifest.json` 
 
 ## Hero test (step 2, after approval)
 
-Smelter L1–3, drill L1, one iron deposit, one monster (Shore Runner), at full quality in the slice. Matched before/after shots (overview, play, close; day and swarm dusk; 1920×1080; Godot on the owner's RTX 5070), a grayscale check and a 400 px overview, a short clip (Godot movie writer) of drill, smelter, belt and the monster's walk, attack, hit and death, and measured frame times. State plainly what is still not good enough and wait for approval.
+The smelter across the three eras (levels 1, 4, 5, 9 and 11, so both era and count can be judged), the drill, one iron deposit and one monster (Shore Runner), at full quality in the slice. **Screenshots are exactly what the player sees: the game camera and angle with the full HUD** (top bar, swarms, inspector, build bar, map), 1920×1080, Godot on the owner's RTX 5070. Blender renders and free camera angles are not evidence. Matched before/after shots (overview, default and close zoom; day and swarm dusk), a grayscale check and a 400 px overview, a short clip (Godot movie writer) of drill, smelter, belt and the monster's walk, attack, hit and death, and measured frame times. State plainly what is still not good enough and wait for approval.
 
-## Decisions requested from the owner
+## Owner decisions, 28 Nov 2026
 
-1. Level as era (timber → brick and steel → concrete) instead of painted roof bands.
-2. The drill as a low, diagonal plant with an inclined conveyor gallery, not a tower and not mining yellow.
-3. Ore as real bedrock (banded iron, malachite, coal seams), with a cut around drills.
-4. Scale 1 tile = 2 m, with height carrying readability (stacks 10 / 14 / 18 m).
-5. The palette above, with no pure white and no toy colours.
+1. Level as era plus count across all 11 levels, instead of painted roof bands (owner: there are many more upgrades than 3).
+2. The drill as a low, diagonal plant with an inclined conveyor gallery, not a tower and not mining yellow. Approved.
+3. Ore as real bedrock (banded iron, malachite, coal seams), with a cut around drills. Approved.
+4. Scale 1 tile = 3 m and a larger map in the spirit of Factorio and They Are Billions (owner: scale is free).
+5. The palette above, with no pure white and no toy colours. Approved.
+6. Evidence is always a screenshot from the game camera with the full UI (owner).
