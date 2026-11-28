@@ -1,0 +1,436 @@
+using Godot;
+using System.Collections.Generic;
+
+namespace Ironhaven;
+
+// The in-game HUD, written for Godot from the approved 0.22 "harbour steel and brass" design (owner, 25 Nov 2026):
+// weathered steel plates with rivets, brass headers, recessed wells, amber signal colour, OFL fonts, material icons.
+// It renders a ColonyView and never touches game state, so screenshots show exactly what the player sees.
+public partial class Hud : CanvasLayer
+{
+	// Theme colours from public/ui-theme.css.
+	public static readonly Color Ink = new("#ebe4d4"), Muted = new("#aeb3ac"), Dim = new("#848b86"),
+		Plate = new("#1b2326"), PlateHi = new("#263034"), PlateLo = new("#12181a"), Well = new("#0d1213"), Edge = new("#050708"),
+		Brass = new("#b88a4c"), BrassHi = new("#e6bb74"), Signal = new("#efa63c"), Sea = new("#8cc4b7"), Danger = new("#ec6b4e"), Power = new("#9fc9e8");
+	static readonly string[] MaterialCells = { "wood", "plate", "gear", "copper", "steel", "circuit", "module", "coal", "ore", "copperOre", "concentrate", "bearing", "aggregate", "firebrick", "coke", "alloy", "resin", "cable", "hull", "hydraulics", "switchgear", "freightFrame", "harborKit" };
+
+	public ColonyView View = new();
+	public GameCamera Camera;
+	public Texture2D Minimap;
+	public System.Action<string> OnTab;
+
+	Font display, text, textMedium, textBold, mono;
+	Texture2D atlas;
+	readonly Dictionary<string, Texture2D> icons = new();
+	Control root, badges;
+	HBoxContainer resourceRow, cardRow, tabRow;
+	Label waveLabel, dayLabel, waveTitle, countdown, waveDetail, warningText, inspectorLabel, inspectorTitle, inspectorSummary, recipe, upgradeTitle, coords, autoLight;
+	HBoxContainer upgradePrice;
+	ProgressBar waveFill;
+	PanelContainer warning, inspector;
+	Button upgradeButton;
+	TextureRect inspectorIcon;
+	string shownTab, shownSelection;
+
+	public override void _Ready()
+	{
+		display = Variation("res://ui/fonts/BigShouldersDisplay-Variable.woff2", 780, 1.1f);
+		text = GD.Load<FontFile>("res://ui/fonts/IBMPlexSansCondensed-Regular.woff2");
+		textMedium = GD.Load<FontFile>("res://ui/fonts/IBMPlexSansCondensed-Medium.woff2");
+		textBold = GD.Load<FontFile>("res://ui/fonts/IBMPlexSansCondensed-SemiBold.woff2");
+		mono = Variation("res://ui/fonts/IBMPlexMono-Medium.woff2", 0, 0.6f);
+		atlas = GD.Load<Texture2D>("res://ui/material-icons.webp");
+		root = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
+		root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+		AddChild(root);
+		badges = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
+		badges.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+		root.AddChild(badges);
+		BuildTopBar(); BuildWarning(); BuildSwarms(); BuildInspector(); BuildMap(); BuildLightTools(); BuildToolbar();
+	}
+
+	FontVariation Variation(string path, int weight, float spacing)
+	{
+		var v = new FontVariation { BaseFont = GD.Load<FontFile>(path), SpacingGlyph = (int)spacing };
+		if (weight > 0) v.VariationOpentype = new Godot.Collections.Dictionary { { TextServerManager.GetPrimaryInterface().NameToTag("wght"), weight } };
+		return v;
+	}
+
+	// ---------- building blocks ----------
+	public Texture2D Icon(string name)
+	{
+		if (!icons.TryGetValue(name, out var t))
+		{
+			string path = $"res://ui/icons/{name}.svg";
+			t = ResourceLoader.Exists(path) ? GD.Load<Texture2D>(path) : GD.Load<Texture2D>("res://ui/icons/hq.svg");
+			icons[name] = t;
+		}
+		return t;
+	}
+
+	public Texture2D MaterialIcon(string item)
+	{
+		int cell = System.Array.IndexOf(MaterialCells, item); if (cell < 0) cell = 23;
+		var size = atlas.GetSize(); float w = size.X / 6f, h = size.Y / 4f;
+		return new AtlasTexture { Atlas = atlas, Region = new Rect2(cell % 6 * w, cell / 6 * h, w, h) };
+	}
+
+	static StyleBoxFlat Box(Color bg, Color border, int borderWidth = 1, int radius = 4, int shadow = 0)
+	{
+		var s = new StyleBoxFlat { BgColor = bg, BorderColor = border, ShadowColor = new Color(0, 0, 0, .5f), ShadowSize = shadow, ShadowOffset = new Vector2(0, 3) };
+		s.SetBorderWidthAll(borderWidth); s.SetCornerRadiusAll(radius); s.SetContentMarginAll(8);
+		return s;
+	}
+
+	// A riveted steel plate: vertical gradient, dark edge, a faint top rim, a rivet in each corner.
+	PanelContainer PlatePanel(int margin = 10)
+	{
+		var gradient = new Gradient(); gradient.SetColor(0, PlateHi); gradient.SetColor(1, PlateLo); gradient.AddPoint(.38f, Plate);
+		var tex = new GradientTexture2D { Gradient = gradient, FillFrom = new Vector2(0, 0), FillTo = new Vector2(0, 1), Width = 4, Height = 64 };
+		var style = new StyleBoxTexture { Texture = tex };
+		style.SetContentMarginAll(margin);
+		var panel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop };
+		panel.AddThemeStyleboxOverride("panel", style);
+		var frame = new Rivets { MouseFilter = Control.MouseFilterEnum.Ignore };
+		panel.AddChild(frame);
+		frame.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+		return panel;
+	}
+
+	partial class Rivets : Control
+	{
+		public override void _Draw()
+		{
+			var r = GetRect(); var size = r.Size;
+			DrawRect(new Rect2(Vector2.Zero, size), Edge, false, 1.5f);
+			DrawLine(new Vector2(2, 1), new Vector2(size.X - 2, 1), new Color(1, .93f, .8f, .08f), 1);
+			foreach (var p in new[] { new Vector2(5, 5), new Vector2(size.X - 5, 5), new Vector2(5, size.Y - 5), new Vector2(size.X - 5, size.Y - 5) })
+			{
+				DrawCircle(p + new Vector2(0, .6f), 2.4f, new Color(0, 0, 0, .55f));
+				DrawCircle(p, 1.7f, new Color("#3b3529"));
+				DrawCircle(p - new Vector2(.3f, .4f), 1f, new Color("#8d8270"));
+			}
+		}
+		public override void _Notification(int what) { if (what == NotificationResized) QueueRedraw(); }
+	}
+
+	PanelContainer WellPanel()
+	{
+		var p = new PanelContainer();
+		var s = Box(Well, new Color(0, 0, 0, .8f), 1, 3); s.SetContentMarginAll(8);
+		p.AddThemeStyleboxOverride("panel", s);
+		return p;
+	}
+
+	Label L(string s, Font f, int size, Color c, HorizontalAlignment align = HorizontalAlignment.Left)
+	{
+		var l = new Label { Text = s, HorizontalAlignment = align, MouseFilter = Control.MouseFilterEnum.Ignore };
+		l.AddThemeFontOverride("font", f); l.AddThemeFontSizeOverride("font_size", size); l.AddThemeColorOverride("font_color", c);
+		return l;
+	}
+
+	Button Btn(string s, int size = 13, bool brass = false)
+	{
+		var b = new Button { Text = s, FocusMode = Control.FocusModeEnum.None };
+		b.AddThemeFontOverride("font", textMedium); b.AddThemeFontSizeOverride("font_size", size);
+		b.AddThemeColorOverride("font_color", brass ? BrassHi : Ink); b.AddThemeColorOverride("font_hover_color", Ink);
+		var normal = Box(PlateHi, brass ? Brass : new Color("#3a4448"), 1, 3); normal.ContentMarginLeft = normal.ContentMarginRight = 10; normal.ContentMarginTop = normal.ContentMarginBottom = 5;
+		var hover = (StyleBoxFlat)normal.Duplicate(); hover.BgColor = new Color("#313d42");
+		var pressed = (StyleBoxFlat)normal.Duplicate(); pressed.BgColor = Well;
+		b.AddThemeStyleboxOverride("normal", normal); b.AddThemeStyleboxOverride("hover", hover); b.AddThemeStyleboxOverride("pressed", pressed);
+		b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+		return b;
+	}
+
+	TextureRect Pic(Texture2D t, int size, Color? tint = null)
+		=> new() { Texture = t, CustomMinimumSize = new Vector2(size, size), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, Modulate = tint ?? Colors.White, MouseFilter = Control.MouseFilterEnum.Ignore };
+
+	HBoxContainer Header(string title, string extra = null)
+	{
+		var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 6);
+		row.AddChild(L("•", display, 16, Signal));
+		row.AddChild(L(title, display, 16, BrassHi));
+		if (extra != null) row.AddChild(L(extra, mono, 12, Dim));
+		row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+		row.AddChild(L("–   ×", mono, 13, Dim));
+		return row;
+	}
+
+	HBoxContainer Price(Dictionary<string, int> cost, Dictionary<string, int> stock)
+	{
+		var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 6);
+		foreach (var (item, n) in cost)
+		{
+			var cell = new HBoxContainer(); cell.AddThemeConstantOverride("separation", 2);
+			cell.AddChild(Pic(MaterialIcon(item), 16));
+			bool missing = stock != null && stock.TryGetValue(item, out var have) && have < n;
+			cell.AddChild(L(n.ToString(), textBold, 12, missing ? Danger : Ink));
+			row.AddChild(cell);
+		}
+		return row;
+	}
+
+	Dictionary<string, int> Stock()
+	{
+		var d = new Dictionary<string, int>(); foreach (var r in View.Resources) d[r.Id] = r.Amount; return d;
+	}
+
+	// ---------- layout ----------
+	void Place(Control c, Control.LayoutPreset preset, Vector2 offset, Vector2? size = null)
+	{
+		root.AddChild(c);
+		c.SetAnchorsPreset(preset);
+		if (size is Vector2 s) c.CustomMinimumSize = s;
+		c.Position = offset;
+	}
+
+	void BuildTopBar()
+	{
+		var bar = PlatePanel(8);
+		root.AddChild(bar);
+		bar.AnchorLeft = 0; bar.AnchorRight = 1; bar.OffsetLeft = 8; bar.OffsetRight = -8; bar.OffsetTop = 6; bar.OffsetBottom = 62;
+		var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 10); bar.AddChild(row);
+		// Brand plate: brass IH mark, name and version.
+		var mark = new PanelContainer(); var ms = Box(Signal.Darkened(.15f), Brass.Darkened(.3f), 1, 3); ms.SetContentMarginAll(4); mark.AddThemeStyleboxOverride("panel", ms);
+		mark.AddChild(L("IH", display, 20, PlateLo, HorizontalAlignment.Center)); mark.CustomMinimumSize = new Vector2(38, 38);
+		row.AddChild(mark);
+		var brand = new VBoxContainer(); brand.AddThemeConstantOverride("separation", -4);
+		brand.AddChild(L("IRONHAVEN", display, 26, Ink));
+		brand.AddChild(L(View.Version, mono, 11, Signal));
+		row.AddChild(brand);
+		row.AddChild(new VSeparator());
+		resourceRow = new HBoxContainer(); resourceRow.AddThemeConstantOverride("separation", 4); resourceRow.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+		row.AddChild(resourceRow);
+		var actions = new HBoxContainer(); actions.AddThemeConstantOverride("separation", 6);
+		var pill = Btn("●  " + View.Connection, 12); pill.AddThemeColorOverride("font_color", Sea); actions.AddChild(pill);
+		actions.AddChild(Btn("♪", 14)); actions.AddChild(Btn("?", 14)); actions.AddChild(Btn("☰", 14));
+		row.AddChild(actions);
+	}
+
+	Control ResourceCell(Texture2D icon, string amount, string rate, Color rateColor, string name, Color? tint = null)
+	{
+		var well = WellPanel(); well.CustomMinimumSize = new Vector2(112, 0); well.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+		var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 6);
+		row.AddChild(Pic(icon, 26, tint));
+		var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", -3);
+		var top = new HBoxContainer(); top.AddThemeConstantOverride("separation", 4);
+		top.AddChild(L(amount, textBold, 18, Ink));
+		if (rate != null) top.AddChild(L(rate, mono, 11, rateColor));
+		col.AddChild(top);
+		col.AddChild(L(name, mono, 9, Dim));
+		row.AddChild(col); well.AddChild(row);
+		return well;
+	}
+
+	void BuildWarning()
+	{
+		warning = new PanelContainer();
+		var s = Box(new Color("#2a1512", .92f), Danger.Darkened(.2f), 1, 3, 6); s.ContentMarginLeft = s.ContentMarginRight = 16; s.ContentMarginTop = s.ContentMarginBottom = 6;
+		warning.AddThemeStyleboxOverride("panel", s);
+		var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 10);
+		row.AddChild(L("↑", display, 20, Danger));
+		warningText = L("", display, 19, Ink); row.AddChild(warningText);
+		warning.AddChild(row);
+		root.AddChild(warning);
+		warning.AnchorLeft = warning.AnchorRight = .5f; warning.OffsetTop = 72;
+		warning.GrowHorizontal = Control.GrowDirection.Both;
+	}
+
+	void BuildSwarms()
+	{
+		var panel = PlatePanel(); panel.CustomMinimumSize = new Vector2(250, 0);
+		Place(panel, Control.LayoutPreset.TopLeft, new Vector2(8, 72));
+		var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", 6); panel.AddChild(col);
+		col.AddChild(Header("SWARMS"));
+		var well = WellPanel(); col.AddChild(well);
+		var w = new VBoxContainer(); w.AddThemeConstantOverride("separation", 4); well.AddChild(w);
+		var top = new HBoxContainer(); waveLabel = L("", mono, 10, Muted); dayLabel = L("", mono, 10, Dim);
+		top.AddChild(waveLabel); top.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); top.AddChild(dayLabel); w.AddChild(top);
+		var mid = new HBoxContainer(); waveTitle = L("", display, 28, Ink); countdown = L("", display, 32, Signal);
+		mid.AddChild(waveTitle); mid.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); mid.AddChild(countdown); w.AddChild(mid);
+		waveFill = new ProgressBar { ShowPercentage = false, CustomMinimumSize = new Vector2(0, 8), MaxValue = 1 };
+		var bg = Box(PlateLo, Edge, 1, 2); bg.SetContentMarginAll(0); var fg = Box(Signal, Signal.Darkened(.3f), 1, 2); fg.SetContentMarginAll(0);
+		waveFill.AddThemeStyleboxOverride("background", bg); waveFill.AddThemeStyleboxOverride("fill", fg); w.AddChild(waveFill);
+		var foot = new HBoxContainer(); waveDetail = L("", mono, 10, Muted);
+		foot.AddChild(waveDetail); foot.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); foot.AddChild(Btn("Call swarm ↗", 11)); w.AddChild(foot);
+		col.AddChild(L("▸  COLONY DETAILS", mono, 11, BrassHi));
+	}
+
+	void BuildInspector()
+	{
+		inspector = PlatePanel(); inspector.CustomMinimumSize = new Vector2(264, 0);
+		root.AddChild(inspector);
+		inspector.AnchorLeft = inspector.AnchorRight = 1; inspector.OffsetLeft = -272; inspector.OffsetRight = -8; inspector.OffsetTop = 72;
+		var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", 7); inspector.AddChild(col);
+		var head = Header("SELECTED BUILDING"); inspectorLabel = (Label)head.GetChild(1); col.AddChild(head);
+		var titleRow = new HBoxContainer(); titleRow.AddThemeConstantOverride("separation", 8);
+		inspectorIcon = Pic(Icon("smelter"), 30, BrassHi); titleRow.AddChild(inspectorIcon);
+		inspectorTitle = L("", display, 32, Ink); titleRow.AddChild(inspectorTitle); col.AddChild(titleRow);
+		inspectorSummary = L("", text, 13, Muted); col.AddChild(inspectorSummary);
+		var well = WellPanel(); recipe = L("", mono, 11, Ink); recipe.AutowrapMode = TextServer.AutowrapMode.WordSmart; recipe.CustomMinimumSize = new Vector2(230, 0); well.AddChild(recipe); col.AddChild(well);
+		upgradeButton = Btn("", 12, true);
+		var up = new VBoxContainer(); up.AddThemeConstantOverride("separation", 3); up.MouseFilter = Control.MouseFilterEnum.Ignore;
+		upgradeTitle = L("", textBold, 13, BrassHi); upgradePrice = new HBoxContainer(); up.AddChild(upgradeTitle); up.AddChild(upgradePrice);
+		var upPanel = new PanelContainer(); var us = Box(PlateHi, Brass, 1, 3); us.SetContentMarginAll(8); upPanel.AddThemeStyleboxOverride("panel", us); upPanel.AddChild(up);
+		col.AddChild(upPanel);
+		col.AddChild(L("▸  DETAILS & SETTINGS", mono, 11, BrassHi));
+	}
+
+	void BuildMap()
+	{
+		var panel = PlatePanel(8);
+		root.AddChild(panel);
+		panel.AnchorLeft = panel.AnchorRight = 1; panel.AnchorTop = panel.AnchorBottom = 1;
+		panel.OffsetLeft = -252; panel.OffsetRight = -8; panel.OffsetTop = -232; panel.OffsetBottom = -8;
+		var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", 5); panel.AddChild(col);
+		var head = Header("MAP", "0, 0"); coords = (Label)head.GetChild(2); col.AddChild(head);
+		var well = WellPanel(); var mapRect = new TextureRect { Texture = Minimap, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, CustomMinimumSize = new Vector2(212, 150) };
+		well.AddChild(mapRect); col.AddChild(well);
+		var legend = new HBoxContainer(); legend.AddThemeConstantOverride("separation", 14);
+		legend.AddChild(L("● COLONY", mono, 10, Sea)); legend.AddChild(L("● SWARM", mono, 10, Danger)); col.AddChild(legend);
+	}
+
+	void BuildLightTools()
+	{
+		var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", 4);
+		root.AddChild(col);
+		col.AnchorTop = col.AnchorBottom = 1; col.OffsetLeft = 8; col.OffsetTop = -126; col.OffsetBottom = -8; col.OffsetRight = 168;
+		var plate = PlatePanel(6); var inner = new VBoxContainer(); inner.AddThemeConstantOverride("separation", 4); plate.AddChild(inner);
+		var auto = Btn("Auto light: ON", 12); autoLight = null; inner.AddChild(auto);
+		inner.AddChild(Btn("Aim light (L)", 12));
+		var zoom = new HBoxContainer(); zoom.AddThemeConstantOverride("separation", 4);
+		var plus = Btn("+", 14); plus.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; plus.Pressed += () => { if (Camera != null) Camera.TargetZoom = CameraMath.WheelZoom(Camera.TargetZoom, -2); };
+		var minus = Btn("−", 14); minus.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; minus.Pressed += () => { if (Camera != null) Camera.TargetZoom = CameraMath.WheelZoom(Camera.TargetZoom, 2); };
+		zoom.AddChild(plus); zoom.AddChild(minus); inner.AddChild(zoom);
+		col.AddChild(plate);
+	}
+
+	void BuildToolbar()
+	{
+		var panel = PlatePanel(8);
+		root.AddChild(panel);
+		panel.AnchorLeft = panel.AnchorRight = .5f; panel.AnchorTop = panel.AnchorBottom = 1;
+		panel.GrowHorizontal = Control.GrowDirection.Both; panel.GrowVertical = Control.GrowDirection.Begin;
+		panel.OffsetBottom = -8;
+		var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", 6); panel.AddChild(col);
+		var head = new HBoxContainer(); head.AddThemeConstantOverride("separation", 4);
+		tabRow = new HBoxContainer(); tabRow.AddThemeConstantOverride("separation", 2); head.AddChild(tabRow);
+		head.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(24, 0) });
+		head.AddChild(Btn("Save", 12)); head.AddChild(Btn("Ⅱ", 12)); head.AddChild(Btn("1×", 12));
+		col.AddChild(head);
+		cardRow = new HBoxContainer(); cardRow.AddThemeConstantOverride("separation", 5); col.AddChild(cardRow);
+	}
+
+	void RebuildTabs()
+	{
+		foreach (var c in tabRow.GetChildren()) c.QueueFree();
+		foreach (var (id, key, label) in BuildCatalog.Tabs)
+		{
+			if (BuildCatalog.Cards[id].Length == 0) continue;
+			bool active = id == View.ActiveTab;
+			var tab = new Button { FocusMode = Control.FocusModeEnum.None, Text = $"{key}   {label.ToUpperInvariant()}" };
+			tab.AddThemeFontOverride("font", display); tab.AddThemeFontSizeOverride("font_size", 16);
+			tab.AddThemeColorOverride("font_color", active ? Signal : Muted); tab.AddThemeColorOverride("font_hover_color", Ink);
+			var s = Box(active ? Well : new Color(0, 0, 0, 0), active ? Brass.Darkened(.2f) : new Color(0, 0, 0, 0), 1, 3); s.ContentMarginLeft = s.ContentMarginRight = 12; s.ContentMarginTop = s.ContentMarginBottom = 3;
+			tab.AddThemeStyleboxOverride("normal", s); tab.AddThemeStyleboxOverride("hover", s); tab.AddThemeStyleboxOverride("pressed", s); tab.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+			tab.Pressed += () => { View.ActiveTab = id; OnTab?.Invoke(id); };
+			tabRow.AddChild(tab);
+		}
+	}
+
+	void RebuildCards()
+	{
+		foreach (var c in cardRow.GetChildren()) c.QueueFree();
+		var stock = Stock(); int n = 0;
+		foreach (var card in BuildCatalog.Cards[View.ActiveTab])
+		{
+			n++;
+			bool active = card.Type == View.ActiveTool;
+			var p = new PanelContainer { CustomMinimumSize = new Vector2(100, 118) };
+			var s = Box(active ? new Color("#1f2a2e") : Well, active ? Signal : new Color(0, 0, 0, .8f), active ? 2 : 1, 3); s.SetContentMarginAll(6);
+			p.AddThemeStyleboxOverride("panel", s);
+			var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", 2); col.Alignment = BoxContainer.AlignmentMode.Center;
+			var top = new HBoxContainer(); top.AddChild(L((n % 10).ToString(), mono, 10, Dim)); top.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); top.AddChild(L("0", mono, 10, Dim));
+			col.AddChild(top);
+			var icon = Pic(Icon(card.Icon), 34, BrassHi); icon.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter; col.AddChild(icon);
+			var name = L(card.Name, textMedium, 12, Ink, HorizontalAlignment.Center); name.AutowrapMode = TextServer.AutowrapMode.WordSmart; name.CustomMinimumSize = new Vector2(88, 0); col.AddChild(name);
+			var price = Price(card.Cost, stock); price.Alignment = BoxContainer.AlignmentMode.Center; col.AddChild(price);
+			p.AddChild(col);
+			cardRow.AddChild(p);
+		}
+	}
+
+	// ---------- refresh ----------
+	double refreshTimer;
+	public override void _Process(double delta)
+	{
+		UpdateBadges();
+		refreshTimer -= delta; if (refreshTimer > 0) return; refreshTimer = .2;
+		Refresh();
+	}
+
+	public void Refresh()
+	{
+		foreach (var c in resourceRow.GetChildren()) c.QueueFree();
+		foreach (var r in View.Resources)
+		{
+			string rate = r.RatePerMinute > 0 ? "+" + r.RatePerMinute : r.RatePerMinute < 0 ? "−" + -r.RatePerMinute : "±0";
+			resourceRow.AddChild(ResourceCell(MaterialIcon(r.Id), r.Amount.ToString(), rate, r.RatePerMinute > 0 ? Sea : r.RatePerMinute < 0 ? Danger : Dim, r.Name));
+		}
+		resourceRow.AddChild(ResourceCell(Icon("power"), $"{View.PowerGenerated}/{View.PowerLoad}", null, Dim, "POWER · GEN / LOAD", View.PowerLoad > View.PowerGenerated ? Signal : Power));
+		resourceRow.AddChild(ResourceCell(Icon("storage"), $"{View.StorageUsed}/{View.StorageCapacity}", null, Dim, "STORAGE · ALL ITEMS", Muted));
+
+		int seconds = Mathf.Max(0, Mathf.FloorToInt(View.Countdown));
+		waveLabel.Text = View.Paused ? "GAME PAUSED" : View.Attacking ? "PERIMETER CONTACT" : "PREPARE YOUR COLONY";
+		dayLabel.Text = $"DAY {View.Day:00}";
+		waveTitle.Text = View.Paused ? "Paused" : View.Attacking ? "Swarm attacking" : "Next swarm";
+		countdown.Text = View.Attacking ? View.HostilesRemaining.ToString() : $"{seconds / 60:00}:{seconds % 60:00}";
+		countdown.AddThemeColorOverride("font_color", View.Attacking || seconds <= 20 ? Danger : Signal);
+		waveFill.Value = View.Attacking ? 1 : Mathf.Clamp(1 - View.Countdown / View.CountdownSpan, 0, 1);
+		waveDetail.Text = $"SWARM {Mathf.Min(View.FinalWave, View.Wave + (View.Attacking ? 0 : 1))} OF {View.FinalWave}";
+		warningText.Text = (View.Attacking ? "SWARM ATTACKING FROM " : "NEXT SWARM FROM ") + View.SwarmSide.ToUpperInvariant();
+		warning.Visible = View.Attacking || seconds <= 40;
+
+		if (shownTab != View.ActiveTab + View.ActiveTool) { shownTab = View.ActiveTab + View.ActiveTool; RebuildTabs(); RebuildCards(); }
+		var b = View.Selected; string key = b == null ? "" : $"{b.Id}:{b.Level}:{b.Status}";
+		inspector.Visible = b != null;
+		if (b != null && key != shownSelection)
+		{
+			shownSelection = key;
+			inspectorTitle.Text = b.Name; inspectorIcon.Texture = Icon(b.Icon);
+			inspectorSummary.Text = $"{b.Status} · Level {b.Level}" + (b.Hp < b.MaxHp ? $" · {b.Hp} HP" : "");
+			recipe.Text = b.Recipe;
+			upgradeTitle.Text = b.Level < b.MaxLevel ? $"Upgrade to {b.Level + 1} / {b.MaxLevel} (U)" : $"Fully upgraded · Level {b.MaxLevel}";
+			foreach (var c in upgradePrice.GetChildren()) c.QueueFree();
+			if (b.UpgradeCost != null) foreach (var c in Price(b.UpgradeCost, Stock()).GetChildren()) { c.GetParent().RemoveChild(c); upgradePrice.AddChild(c); }
+		}
+		if (Camera != null) coords.Text = $"{Mathf.RoundToInt(Camera.Focus.X)}, {Mathf.RoundToInt(Camera.Focus.Z)}";
+	}
+
+	// Level badges float over buildings above level 1 while zoomed in, as in 0.22 (normal UI numbers).
+	readonly Dictionary<int, Label> badgeLabels = new();
+	void UpdateBadges()
+	{
+		if (Camera == null) return;
+		var seen = new HashSet<int>();
+		bool show = Camera.Zoom < 45;
+		foreach (var b in View.Buildings)
+		{
+			if (!show || b.Level <= 1) continue;
+			var world = new Vector3(b.X, 1.2f + b.Footprint * .55f, b.Z);
+			if (Camera.IsPositionBehind(world)) continue;
+			var at = Camera.UnprojectPosition(world);
+			if (!badgeLabels.TryGetValue(b.Id, out var label))
+			{
+				label = L("", textBold, 13, PlateLo, HorizontalAlignment.Center);
+				var s = Box(BrassHi, Brass.Darkened(.4f), 1, 3); s.ContentMarginLeft = s.ContentMarginRight = 5; s.ContentMarginTop = s.ContentMarginBottom = 0;
+				label.AddThemeStyleboxOverride("normal", s);
+				badges.AddChild(label); badgeLabels[b.Id] = label;
+			}
+			label.Text = b.Level.ToString();
+			label.Position = at - new Vector2(label.Size.X / 2, label.Size.Y);
+			label.Visible = true; seen.Add(b.Id);
+		}
+		foreach (var (id, label) in badgeLabels) if (!seen.Contains(id)) label.Visible = false;
+	}
+}

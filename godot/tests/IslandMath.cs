@@ -27,6 +27,18 @@ static class IslandMath
 		}
 		Check(partial > ring / 4, $"the deposit edge fades instead of a hard outline ({partial}/{ring} partial)");
 		Check(maxS - minS > 0.4f, $"the edge is ragged, not a traced ellipse (range {minS:0.00}-{maxS:0.00})");
+		// Game camera (owner, 28 Nov 2026: screenshots must be what the player sees, from the game's own camera).
+		float tilt = CameraMath.TiltDegrees(CameraMath.DefaultZoom);
+		Check(tilt > 42 && tilt < 50, $"default view keeps 0.22's framing, about 45° down ({tilt:0.0}°)");
+		Check(CameraMath.TiltDegrees(CameraMath.MinZoom) < CameraMath.TiltDegrees(CameraMath.MaxZoom), "close up is flatter for depth, far out is steeper for overview");
+		var (ox, oy, oz) = CameraMath.Offset(CameraMath.DefaultZoom);
+		Check(ox == 0 && oy > 0 && oz > 0, "the camera sits south of its focus and looks north");
+		float visible = 2 * CameraMath.Distance(14) * MathF.Tan(CameraMath.FovDegrees * MathF.PI / 360f);
+		Check(MathF.Abs(visible - 28) < .01f, $"default zoom shows 28 tiles of height ({visible:0.00})");
+		Check(CameraMath.PanRampFactor(0) == 1 && MathF.Abs(CameraMath.PanRampFactor(5) - 3) < 1e-4f, "held keys ramp pan speed from 1× to 3×");
+		Check(MathF.Abs(CameraMath.PanTravel(1, 0, 28, false) / CameraMath.PanTravel(1, 0, 14, false) - 2) < 1e-4f, "pan speed scales with zoom, so it feels the same at every zoom");
+		Check(CameraMath.WheelZoom(CameraMath.MinZoom, -5) == CameraMath.MinZoom && CameraMath.WheelZoom(CameraMath.MaxZoom, 5) == CameraMath.MaxZoom, "zoom stays within its limits");
+		Check(MathF.Abs(CameraMath.WheelZoom(10, 1) / 10 - CameraMath.WheelZoom(40, 1) / 40) < 1e-5f, "a wheel notch scales zoom by the same factor everywhere");
 		return failures == 0 ? 0 : 1;
 	}
 }

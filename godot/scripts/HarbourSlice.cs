@@ -13,7 +13,7 @@ public partial class HarbourSlice : Node3D
 	readonly List<Belt> belts = new();
 	readonly List<Walker> walkers = new();
 	readonly RandomNumberGenerator rng = new() { Seed = 417 };
-	WorldEnvironment world; DirectionalLight3D sun; SpotLight3D beam; Node3D beamPivot; Camera3D camera;
+	WorldEnvironment world; DirectionalLight3D sun; SpotLight3D beam; Node3D beamPivot; GameCamera camera;
 	bool dusk;
 
 	public override void _Ready()
@@ -27,6 +27,7 @@ public partial class HarbourSlice : Node3D
 		BuildGroves();
 		BuildHostiles();
 		BuildCamera();
+		BuildHud();
 		var capture = Array.Find(args, a => a.StartsWith("--capture="));
 		if (capture != null) _ = Capture(capture.Substring("--capture=".Length));
 	}
@@ -155,7 +156,7 @@ public partial class HarbourSlice : Node3D
 
 	void BuildFactory()
 	{
-		Model("lighthouse", new Vector3(0, 0, 0), 20);
+		Model("lighthouse", new Vector3(0, 0, 0), 20); Register("lighthouse", 1, 0, 0);
 		var beamHost = new Node3D { Position = new Vector3(0, Height(0, 0) + 7.07f, 0) };
 		AddChild(beamHost); beamPivot = beamHost;
 		beam = new SpotLight3D { LightColor = new Color(1f, 0.92f, 0.72f), LightEnergy = dusk ? 40 : 6, SpotRange = 90, SpotAngle = 14, SpotAttenuation = 0.6f, ShadowEnabled = true, LightVolumetricFogEnergy = dusk ? 6 : 0.6f };
@@ -183,19 +184,24 @@ public partial class HarbourSlice : Node3D
 		Scatter("nature-boulder_01", pebbles, null, ironStone);
 		// Levels 1-3 side by side: type reads from silhouette and roof colour, level from painted roof bands and growth.
 		int lv = 0;
-		foreach (var z in new[] { -13f, -6f, 1f }) { Model($"drill-{1 + lv % 3}", new Vector3(-30, 0, z), 0); Model($"drill-{1 + (lv + 1) % 3}", new Vector3(-22, 0, z), 180); lv++; }
+		foreach (var z in new[] { -13f, -6f, 1f })
+		{
+			Model($"drill-{1 + lv % 3}", new Vector3(-30, 0, z), 0); Register("drill", 1 + lv % 3, -30, z);
+			Model($"drill-{1 + (lv + 1) % 3}", new Vector3(-22, 0, z), 180); Register("drill", 1 + (lv + 1) % 3, -22, z);
+			lv++;
+		}
 		AddBelt(new Vector3(-26, 0, -15), new Vector3(-26, 0, 6), 3.4f, new Color(0.75f, 0.45f, 0.33f));
 		// Smelter column fed from the collector, plates to two warehouses.
 		AddBelt(new Vector3(-26, 0, 6), new Vector3(-12, 0, 6), 3.4f, new Color(0.75f, 0.45f, 0.33f));
 		for (int i = 0; i < 3; i++)
 		{
 			float x = -18 + i * 4.2f;
-			Model($"smelter-{1 + i}", new Vector3(x, 0, 2.2f), 0);
-			Model($"smelter-{3 - i}", new Vector3(x, 0, 9.8f), 180);
+			Model($"smelter-{1 + i}", new Vector3(x, 0, 2.2f), 0); Register("smelter", 1 + i, x, 2.2f);
+			Model($"smelter-{3 - i}", new Vector3(x, 0, 9.8f), 180); Register("smelter", 3 - i, x, 9.8f);
 		}
 		AddBelt(new Vector3(-12, 0, 6), new Vector3(-6, 0, 6), 2.6f, new Color(0.7f, 0.72f, 0.74f), true);
-		Model("warehouse-3", new Vector3(-6.5f, 0, 13.5f), 180);
-		Model("warehouse-1", new Vector3(-6.5f, 0, -1.8f), 0);
+		Model("warehouse-3", new Vector3(-6.5f, 0, 13.5f), 180); Register("warehouse", 3, -6.5f, 13.5f);
+		Model("warehouse-1", new Vector3(-6.5f, 0, -1.8f), 0); Register("warehouse", 1, -6.5f, -1.8f);
 		AddBelt(new Vector3(-6, 0, 6), new Vector3(-6, 0, 10.8f), 2.6f, new Color(0.7f, 0.72f, 0.74f), true);
 	}
 
@@ -333,17 +339,96 @@ public partial class HarbourSlice : Node3D
 
 	void BuildCamera()
 	{
-		// No depth-of-field: far blur on a high camera is the tilt-shift "miniature" look the owner rejected.
-		camera = new Camera3D { Fov = 38, Far = 900 };
+		// The player's camera (no depth-of-field: far blur reads as the rejected tilt-shift miniature).
+		camera = new GameCamera { Bounds = 70 };
 		AddChild(camera);
-		Frame(new Vector3(-14, 0, 4), 58, 40, 200);
+		camera.Snap(new Vector3(-16, Height(-16, 2), 2), CameraMath.DefaultZoom);
 	}
 
-	public void Frame(Vector3 target, float distance, float pitch, float yaw)
+	// ---------- colony state shown by the HUD (slice data, not the simulation) ----------
+	readonly ColonyView colony = new();
+	Hud hud;
+	MeshInstance3D selectionRing;
+	int nextId = 1;
+	static readonly Dictionary<string, (string name, string icon, int footprint, string recipe, string status)> Kinds = new()
 	{
-		var p = Mathf.DegToRad(pitch); var y = Mathf.DegToRad(yaw);
-		camera.Position = target + new Vector3(Mathf.Sin(y) * Mathf.Cos(p), Mathf.Sin(p), Mathf.Cos(y) * Mathf.Cos(p)) * distance;
-		camera.LookAt(target);
+		["smelter"] = ("Smelter", "smelter", 3, "1 IRON ORE → 1 IRON PLATE / 1.6 s\n1 COPPER ORE → 1 COPPER / 2 s", "Running"),
+		["drill"] = ("Iron drill", "drill", 3, "IRON DEPOSIT → IRON ORE / 1.6 s", "Running"),
+		["warehouse"] = ("Warehouse", "storage", 5, "SHARED STORAGE · OPTIONAL OUTPUT TO MACHINES", "Operational"),
+		["lighthouse"] = ("Lighthouse", "hq", 3, "MAIN STORE AND POWER · BEAM FOLLOWS THE ATTACK", "Operational"),
+	};
+
+	void Register(string kind, int level, float x, float z)
+	{
+		var k = Kinds[kind];
+		var cost = new Dictionary<string, int> { ["wood"] = 8 + level * 6, ["plate"] = 9 + level * 7, ["gear"] = level * 2 };
+		if (level >= 2) cost["steel"] = level;
+		colony.Buildings.Add(new ColonyView.Building(nextId++, kind, k.name, k.icon, x, z, k.footprint, level, 11, k.status, k.recipe, 250, 250, cost));
+	}
+
+	void BuildHud()
+	{
+		// Plausible mid-game numbers for the slice; the HUD reads ColonyView only and is wired to the new simulation later.
+		colony.Resources.AddRange(new ColonyView.Resource[]
+		{
+			new("wood", "WOOD", 412, 38), new("plate", "IRON PLATES", 286, 64), new("gear", "GEARS", 74, 12), new("copper", "COPPER", 96, 9),
+			new("steel", "STEEL", 41, 4), new("circuit", "CIRCUITS", 18, 2), new("module", "COMPONENTS", 6, 0), new("coal", "COAL", 133, -6),
+		});
+		colony.PowerGenerated = 96; colony.PowerLoad = 71; colony.StorageUsed = 1066; colony.StorageCapacity = 1560;
+		colony.Wave = 4; colony.Day = 3; colony.Countdown = 74; colony.SwarmSide = "North";
+		colony.SelectedId = colony.Buildings.Find(b => b.Type == "smelter" && b.Level == 2)?.Id;
+		hud = new Hud { View = colony, Camera = camera, Minimap = MinimapTexture() };
+		AddChild(hud);
+		selectionRing = new MeshInstance3D
+		{
+			Mesh = new TorusMesh { InnerRadius = .66f, OuterRadius = .72f, Rings = 48, RingSegments = 4 },
+			MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("#e6bb74"), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = false },
+		};
+		AddChild(selectionRing);
+		Select(colony.SelectedId);
+	}
+
+	void Select(int? id)
+	{
+		colony.SelectedId = id;
+		var b = colony.Selected;
+		selectionRing.Visible = b != null;
+		if (b == null) return;
+		// The ring hugs the footprint: radius about half its diagonal.
+		float r = b.Footprint * .76f;
+		selectionRing.Scale = new Vector3(r, .2f, r);
+		selectionRing.Position = new Vector3(b.X, Height(b.X, b.Z) + .06f, b.Z);
+	}
+
+	public override void _UnhandledInput(InputEvent e)
+	{
+		if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } mb && camera.GroundAt(mb.Position) is Vector3 p)
+		{
+			var hit = colony.Buildings.Find(b => Mathf.Abs(p.X - b.X) <= b.Footprint / 2f && Mathf.Abs(p.Z - b.Z) <= b.Footprint / 2f);
+			Select(hit?.Id);
+		}
+		if (e is InputEventKey { Pressed: true, Keycode: Key.Escape }) Select(null);
+	}
+
+	// Minimap: land and sea from the island maths, deposits, buildings and the lighthouse.
+	ImageTexture MinimapTexture()
+	{
+		const int w = 212, h = 150; const float span = 150f;
+		var img = Image.CreateEmpty(w, h, false, Image.Format.Rgba8);
+		for (int i = 0; i < w; i++)
+		for (int j = 0; j < h; j++)
+		{
+			float x = (i / (float)w - .5f) * span, z = (j / (float)h - .5f) * span * h / w;
+			float y = Height(x, z), ore = IslandShape.OreStain(x, z);
+			var c = y < 0 ? new Color("#17323d") : new Color("#35443d").Lerp(new Color("#5a4a3a"), ore * .8f);
+			img.SetPixel(i, j, c);
+		}
+		foreach (var b in colony.Buildings)
+		{
+			int px = (int)((b.X / span + .5f) * w), pz = (int)((b.Z / (span * h / w) + .5f) * h);
+			for (int a = -1; a <= 1; a++) for (int c = -1; c <= 1; c++) if (px + a >= 0 && px + a < w && pz + c >= 0 && pz + c < h) img.SetPixel(px + a, pz + c, b.Type == "lighthouse" ? new Color("#eeb96e") : new Color("#abd3ae"));
+		}
+		return ImageTexture.CreateFromImage(img);
 	}
 
 	// ---------- animation ----------
@@ -358,20 +443,23 @@ public partial class HarbourSlice : Node3D
 			}
 		if (beamPivot != null) beamPivot.RotationDegrees = new Vector3(0, t * 12f, 0);
 		foreach (var w in walkers) w.Step(dt);
+		colony.Countdown = Mathf.PosMod(colony.Countdown - dt, colony.CountdownSpan);
 	}
 
 	async System.Threading.Tasks.Task Capture(string dir)
 	{
 		DirAccess.MakeDirRecursiveAbsolute(dir);
-		var shots = new (string name, Vector3 target, float distance, float pitch, float yaw)[]
+		// Every shot goes through the player's camera with the HUD on: what the player sees, nothing staged.
+		camera.PlayerControl = false;
+		var shots = new (string name, Vector3 focus, float zoom)[]
 		{
-			("overview", new Vector3(-10, 0, 2), 120, 52, 205),
-			("factory", new Vector3(-17, 0, 4), 46, 42, 200),
-			("lighthouse", new Vector3(0, 3, 0), 26, 22, 120),
+			("overview", new Vector3(-8, 0, 0), 48),
+			("factory", new Vector3(-16, 0, 2), CameraMath.DefaultZoom),
+			("close", new Vector3(-13.8f, 0, 4.5f), 5.5f),
 		};
 		foreach (var s in shots)
 		{
-			Frame(s.target, s.distance, s.pitch, s.yaw);
+			camera.Snap(new Vector3(s.focus.X, Height(s.focus.X, s.focus.Z), s.focus.Z), s.zoom);
 			for (int f = 0; f < 16; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			var image = GetViewport().GetTexture().GetImage();
 			image.SavePng($"{dir}/{(dusk ? "dusk-" : "")}{s.name}.png");
