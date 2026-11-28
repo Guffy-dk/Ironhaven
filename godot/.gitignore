@@ -2,3 +2,5 @@
 assets/
 *.import
 export/
+tests/bin/
+tests/obj/

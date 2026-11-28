@@ -53,7 +53,8 @@ Accepted priorities:
 - Several viable industrial/defense strategies. One fully upgraded turret must not trivialize the game or one-shot every late enemy.
 - A normal **25-swarm campaign** on all difficulties, with a victory screen and an **explicit optional Continue endlessly** choice. Only after that choice does the same colony continue without a fixed final swarm. Preserve victory/rewards and existing worlds. An earlier local candidate called `0.20.2.1` removed the victory stop; that behavior was rejected and is not the accepted baseline.
 - Long-term content matters more than a fixed number of hours. The older wish for 20+ hour sessions is **not a mandatory survival/playtime target** under the latest recorded mandate. Long horizons can still be stress tests.
-- **Windows x64 and Linux x64 for players (owner, 25 Nov 2026).** No macOS and no browser release. No separate Node/server installation required for normal players. Steam is future distribution. Playwright/Chromium tests remain internal tooling.
+- **Windows x64 and Linux x64 for players (owner, 25 Nov 2026).** No macOS and no browser release. No separate Node/server installation required for normal players. Steam is future distribution.
+- **No browser at all (owner, 28 Nov 2026, supersedes "Playwright/Chromium tests remain internal tooling").** The game must not work in, be built for, be tested in or be available in a browser. The owner is tired of work repeatedly being built and tested in a browser and sees the browser-based foundation as the source of many limits on artwork. Do not add new browser tests, Playwright/Chromium captures, standalone-HTML builds or browser-served pages. New visual and gameplay work goes into the native Godot project (`godot/`). How and when to retire the Three.js/Electron 0.22 game and its browser tooling is being agreed with the owner (see the 28 Nov log entry).
 - Future Steam release, Steam Cloud preferences/saves and Steam-friend co-op are desired, **not implemented integrations**.
 
 Rejected or superseded:
@@ -313,8 +314,20 @@ State reconciled 23 November 2026; this is a snapshot, not a scheduler configura
 | Factorio-style mod authoring | Owner request; internal data-stage implementation | Familiar Lua/data workflow, not full API compatibility |
 | Wait before implementation | Owner; expired before clock-verified resumption | Later owner pauses still take precedence |
 | Shared Markdown brain | Owner, current request | Both agents maintain this file through GitHub |
+| No browser: not built, tested or available in one | Owner, 28 Nov 2026 | No new Playwright/Chromium/HTML work; new work in native Godot; retirement plan for the Three.js game pending |
 
 ## 14. Shared work and decision log
+
+### 2026-11-28 — Claude Code — owner: no browser; Godot iron deposit, ironstone rock, AgX, lower sun
+
+- **Owner decision (28 Nov 2026, Danish, paraphrased):** browser testing and building must be removed entirely. The game must not be used, built or available in a browser. It was never meant to work in one, it is irritating that work keeps being built and tested there, and the browser base probably causes many limits on artwork. Recorded in section 3 and the decision register. Claude's answer: 0.22 is Three.js, so even inside Electron it is a web page in Chromium (WebGL2 limits, texture-unit budget, no real GI). Native Godot is the way out. Proposed retirement plan (**proposal, not yet agreed**): (1) stop all new work and browser tests on the Three.js game now; (2) remove Playwright, `check-render-regression.mjs`, browser benchmarks and the standalone HTML output, and make the Electron build refuse to run outside the app; (3) port the simulation and gameplay to Godot; (4) retire Electron once Godot plays a full campaign.
+- **Art (branch `ccr-6dd57fd4-9a8hab`), the next step named in the 25 Nov Godot entry:**
+  - `IslandShape.OreStain`: the iron field has a solid core under the drills and a ragged, noise-broken edge. It is written into every terrain vertex as UV2.x.
+  - `terrain.gdshader`: the stain blends into dark ironstone grit with rust mottles and wet, glossier hollows. The texture grain breaks the edge so turf survives in tufts at the rim. 9 samplers.
+  - New `shaders/iron_rock.gdshader` for the outcrops: near-black triplanar ironstone (granite scan grain), rust streaks running down steep faces, caked rust in hollows, bare stone glossier than the matte crust, non-metallic. This replaces the flat orange `Surface("rust")` tint. Outcrops and pebbles are scattered by stain density: large slabs in the core, broken pieces toward the rim.
+  - Lighting: ACES → **AgX** tone mapping (exposure 1.15 by day, 0.8 at dusk). The day sun drops from 48° to 30°, slightly warmer, so shadows run longer and grazing light picks out rooflines, rock and the wet ground.
+- Tests, no browser: `godot/tests/IslandMath.cs` adds 5 stain checks (full core, every drill on ore, lighthouse, warehouses and smelters off the stain, fading edge, ragged edge); 10/10 pass. `test/godot-ore-light.test.mjs` (3 source checks) and `test/polyhaven-models.test.mjs` pass, 9/9. `dotnet build godot/Ironhaven.csproj` succeeds against Godot.NET.Sdk 4.4.1.
+- **Not verified:** the shaders have not been compiled by Godot, and there are no in-game frames. This Windows machine has no Godot 4.4.1 editor or fetched asset cache, and Blender here is 5.3, not the 4.3 the model script targets. Next: install Godot 4.4.1 .NET, fetch the assets, build the models, capture the overview, factory and lighthouse frames, and review the ore read.
 
 ### 2026-11-25 19:29 Europe/Copenhagen — Codex — reserve-based production restart
 

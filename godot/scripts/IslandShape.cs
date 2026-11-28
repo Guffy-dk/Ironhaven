@@ -22,4 +22,18 @@ public static class IslandShape
 		float colony = Smooth(26f, 14f, r);
 		return -2.2f + (0.25f + hills * (1f - colony * 0.85f) + 2.2f) * shore;
 	}
+
+	// The iron field west of the lighthouse, where the drills stand.
+	public const float OreX = -26f, OreZ = -6f, OreHalfX = 11f, OreHalfZ = 14f;
+
+	// Iron stain on the ground, 0..1: a solid core under the outcrops whose edge is broken by
+	// two octaves of noise, so the deposit reads as one place but bleeds into the turf
+	// instead of ending in a painted ellipse.
+	public static float OreStain(float x, float z)
+	{
+		float dx = (x - OreX) / OreHalfX, dz = (z - OreZ) / OreHalfZ;
+		float d = MathF.Sqrt(dx * dx + dz * dz);
+		float ragged = 0.28f * (Noise(x * 0.22f + 40, z * 0.22f - 9) - 0.5f) + 0.14f * (Noise(x * 0.61f - 3, z * 0.61f + 17) - 0.5f);
+		return Smooth(1.1f, 0.85f, d + ragged);
+	}
 }

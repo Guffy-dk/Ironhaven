@@ -40,8 +40,10 @@ public partial class HarbourSlice : Node3D
 			Sky = new Sky { SkyMaterial = new PanoramaSkyMaterial { Panorama = GD.Load<Texture2D>("res://assets/sky/sky-summer/sky.hdr") } },
 			AmbientLightSource = Godot.Environment.AmbientSource.Sky,
 			ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
-			TonemapMode = Godot.Environment.ToneMapper.Aces,
-			TonemapExposure = dusk ? 0.75f : 1.05f,
+			// AgX rolls highlights off without ACES's saturated orange push, so painted timber, slate and
+			// rust keep their own hues under a low sun.
+			TonemapMode = Godot.Environment.ToneMapper.Agx,
+			TonemapExposure = dusk ? 0.8f : 1.15f,
 			SsaoEnabled = true, SsaoRadius = 1.2f, SsaoIntensity = 1.6f,
 			SdfgiEnabled = true, SdfgiUseOcclusion = true, SdfgiCascades = 4, SdfgiMinCellSize = 0.25f,
 			GlowEnabled = true, GlowIntensity = dusk ? 1.1f : 0.35f, GlowBloom = 0.05f,
@@ -57,10 +59,12 @@ public partial class HarbourSlice : Node3D
 		AddChild(world);
 		sun = new DirectionalLight3D
 		{
-			LightColor = dusk ? new Color(1f, 0.62f, 0.42f) : new Color(1f, 0.95f, 0.86f),
-			LightEnergy = dusk ? 0.55f : 2.1f,
-			ShadowEnabled = true, DirectionalShadowMaxDistance = 140f, ShadowBlur = 1.4f,
-			RotationDegrees = dusk ? new Vector3(-12, 120, 0) : new Vector3(-48, 135, 0),
+			// A lower, warmer late-morning sun: longer shadows model the rooflines and rock, and grazing
+			// light picks out the wet iron ground. Noon-high light flattened everything into a diorama.
+			LightColor = dusk ? new Color(1f, 0.62f, 0.42f) : new Color(1f, 0.9f, 0.76f),
+			LightEnergy = dusk ? 0.55f : 2.3f,
+			ShadowEnabled = true, DirectionalShadowMaxDistance = 160f, ShadowBlur = 1.2f,
+			RotationDegrees = dusk ? new Vector3(-12, 120, 0) : new Vector3(-30, 128, 0),
 		};
 		AddChild(sun);
 	}
@@ -83,6 +87,7 @@ public partial class HarbourSlice : Node3D
 			float meadow = Mathf.SmoothStep(0.45f, 0.8f, Noise(x * 0.06f - 5, z * 0.06f + 2)) * 0.85f * (1 - sand - gravel);
 			st.SetColor(new Color(meadow, sand, granite, gravel));
 			st.SetUV(new Vector2(x, z));
+			st.SetUV2(new Vector2(IslandShape.OreStain(x, z), 0));
 			st.AddVertex(new Vector3(x, y, z));
 		}
 		for (int i = 0; i < n; i++)
@@ -105,6 +110,7 @@ public partial class HarbourSlice : Node3D
 		mat.SetShaderParameter("grass_normal", GD.Load<Texture2D>(T("terrain-grass", "normal.jpg")));
 		mat.SetShaderParameter("granite_normal", GD.Load<Texture2D>(T("terrain-granite", "normal.jpg")));
 		mat.SetShaderParameter("grass_arm", GD.Load<Texture2D>(T("terrain-grass", "arm.jpg")));
+		mat.SetShaderParameter("rust_albedo", GD.Load<Texture2D>(T("rust", "color.jpg")));
 		AddChild(new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = mat, Name = "Island" });
 	}
 
@@ -138,6 +144,15 @@ public partial class HarbourSlice : Node3D
 		};
 	}
 
+	ShaderMaterial IronRock()
+	{
+		var mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/iron_rock.gdshader") };
+		mat.SetShaderParameter("rock_albedo", GD.Load<Texture2D>("res://assets/textures/terrain-granite/color.jpg"));
+		mat.SetShaderParameter("rock_normal", GD.Load<Texture2D>("res://assets/textures/terrain-granite/normal.jpg"));
+		mat.SetShaderParameter("rust_albedo", GD.Load<Texture2D>("res://assets/textures/rust/color.jpg"));
+		return mat;
+	}
+
 	void BuildFactory()
 	{
 		Model("lighthouse", new Vector3(0, 0, 0), 20);
@@ -148,16 +163,22 @@ public partial class HarbourSlice : Node3D
 		var lantern = new OmniLight3D { LightColor = new Color(1, 0.86f, 0.6f), LightEnergy = dusk ? 4 : 0.6f, OmniRange = 6, Position = Vector3.Zero };
 		beamHost.AddChild(lantern);
 
-		// Iron field west of the lighthouse: scanned rock carrying a rust-red iron stain, so ore reads at a glance.
-		var ironStone = Surface("rust", new Color(0.58f, 0.3f, 0.22f), 0.5f);
+		// Iron field west of the lighthouse: dark ironstone outcrops weeping rust (iron_rock shader) on
+		// iron-stained ground (terrain UV2), so the deposit reads at a glance without flat orange paint.
+		var ironStone = IronRock();
 		var outcrops = new List<Transform3D>(); var pebbles = new List<Transform3D>();
-		for (int k = 0; k < 60; k++)
+		for (int k = 0; k < 160 && outcrops.Count < 60; k++)
 		{
-			float x = -26 + rng.RandfRange(-7, 7), z = -6 + rng.RandfRange(-10, 10);
-			if (Mathf.Abs(x + 26) < 1.6f) continue;
-			outcrops.Add(Placed(x, z, rng.RandfRange(0.35f, 0.7f), 0.15f));
+			float x = IslandShape.OreX + rng.RandfRange(-9, 9), z = IslandShape.OreZ + rng.RandfRange(-12, 12), stain = IslandShape.OreStain(x, z);
+			if (Mathf.Abs(x + 26) < 1.6f || rng.Randf() > stain) continue;
+			// Big half-buried slabs in the core, smaller broken pieces towards the rim.
+			outcrops.Add(Placed(x, z, rng.RandfRange(0.3f, 0.45f) + 0.3f * stain, 0.12f + 0.1f * stain));
 		}
-		for (int k = 0; k < 70; k++) { float x = -26 + rng.RandfRange(-8, 8), z = -6 + rng.RandfRange(-11, 11); if (Mathf.Abs(x + 26) > 1.2f) pebbles.Add(Placed(x, z, rng.RandfRange(0.12f, 0.22f), 0.04f)); }
+		for (int k = 0; k < 200 && pebbles.Count < 90; k++)
+		{
+			float x = IslandShape.OreX + rng.RandfRange(-11, 11), z = IslandShape.OreZ + rng.RandfRange(-14, 14), stain = IslandShape.OreStain(x, z);
+			if (Mathf.Abs(x + 26) > 1.2f && stain > 0.08f && rng.Randf() < 0.4f + stain) pebbles.Add(Placed(x, z, rng.RandfRange(0.1f, 0.2f), 0.04f));
+		}
 		Scatter("nature-boulder_01", outcrops, null, ironStone);
 		Scatter("nature-boulder_01", pebbles, null, ironStone);
 		// Levels 1-3 side by side: type reads from silhouette and roof colour, level from painted roof bands and growth.
