@@ -7,7 +7,8 @@ namespace Ironhaven;
 // perspective lens and a gentle tilt with zoom: flatter close up for depth, steeper far out for an overview.
 public static class CameraMath
 {
-	public const float DefaultZoom = 14f, MinZoom = 3f, MaxZoom = 120f;
+	// MaxZoom shows the whole island (radius 202) on screen for planning large factories.
+	public const float DefaultZoom = 14f, MinZoom = 3f, MaxZoom = 230f;
 	public const float FovDegrees = 30f;                   // long lens: little distortion, real depth and parallax
 	public const float CloseTilt = 38f, FarTilt = 56f;      // degrees below the horizon
 	public const float PanBase = .5f, PanBoost = 3f, PanRamp = 1.1f, PanShift = 1.8f; // from public/camera-pan.js

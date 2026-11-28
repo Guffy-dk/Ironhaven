@@ -1,0 +1,59 @@
+using System.Collections.Generic;
+namespace Ironhaven;
+
+// The slice factory as data (pure, tested). Owner, 28 Nov 2026: machines must visibly hand material onto the belts,
+// not stand far from them. Rule, as in the game: a machine hands over at the tile just outside the middle of its
+// output side, and takes input the same way, so every outlet tile here is a belt tile and every belt ends in a receiver.
+// 1 tile = 1 unit = 3 m. Ore flows north→south down the drill field, east past two rows of smelters; plates leave the
+// smelters on their far side and run east into two warehouses.
+public static class FactoryLayout
+{
+	public record Machine(string Kind, int Level, int X, int Z, int Size, int OutX, int OutZ, int InX = 0, int InZ = 0);
+	public record Belt(int X0, int Z0, int X1, int Z1, string Item);
+
+	public static readonly List<Machine> Machines = new();
+	public static readonly List<Belt> Belts = new()
+	{
+		new(-26, -17, -26, 6, "ore"),   // collector between the two drill rows
+		new(-26, 6, -13, 6, "ore"),     // past the smelter inputs
+		new(-22, 2, -9, 2, "plate"),    // north smelter row → warehouse
+		new(-22, 10, -9, 10, "plate"),  // south smelter row → warehouse
+	};
+
+	static FactoryLayout()
+	{
+		int lv = 0;
+		foreach (var z in new[] { -15, -10, -5 })
+		{
+			Machines.Add(new("drill", 1 + lv % 3, -28, z, 3, 1, 0));        // chute east onto the collector
+			Machines.Add(new("drill", 1 + (lv + 1) % 3, -24, z, 3, -1, 0)); // chute west onto the collector
+			lv++;
+		}
+		int i = 0;
+		foreach (var x in new[] { -21, -17, -13 })
+		{
+			Machines.Add(new("smelter", 1 + i, x, 4, 3, 0, -1, 0, 1));      // ore in from z=6, plates out to z=2
+			Machines.Add(new("smelter", 3 - i, x, 8, 3, 0, 1, 0, -1));      // ore in from z=6, plates out to z=10
+			i++;
+		}
+		Machines.Add(new("warehouse", 1, -6, 2, 5, 0, 0));
+		Machines.Add(new("warehouse", 3, -6, 10, 5, 0, 0));
+		Machines.Add(new("lighthouse", 1, 0, 0, 3, 0, 0));
+	}
+
+	public static (int x, int z) Edge(Machine m, int dx, int dz) { int r = (m.Size - 1) / 2; return (m.X + dx * (r + 1), m.Z + dz * (r + 1)); }
+
+	public static bool Occupies(Machine m, int x, int z) { int r = (m.Size - 1) / 2; return System.Math.Abs(x - m.X) <= r && System.Math.Abs(z - m.Z) <= r; }
+
+	public static IEnumerable<(int x, int z)> Tiles(Belt b)
+	{
+		int dx = System.Math.Sign(b.X1 - b.X0), dz = System.Math.Sign(b.Z1 - b.Z0), n = System.Math.Abs(b.X1 - b.X0) + System.Math.Abs(b.Z1 - b.Z0);
+		for (int k = 0; k <= n; k++) yield return (b.X0 + dx * k, b.Z0 + dz * k);
+	}
+
+	public static bool OnBelt(int x, int z, string item = null)
+	{
+		foreach (var b in Belts) if (item == null || b.Item == item) foreach (var t in Tiles(b)) if (t == (x, z)) return true;
+		return false;
+	}
+}

@@ -3,7 +3,9 @@ namespace Ironhaven;
 // Island height field shared by the renderer and tests (pure maths, no Godot types).
 public static class IslandShape
 {
-	public const float Radius = 64f;
+	// Owner, 28 Nov 2026: ten times the area of the first slice island (radius 64 → 202 tiles, about 400 tiles
+	// or 1.2 km across), so large factories fit and the campaign can be won by building.
+	public const float Radius = 202f;
 	static float Smooth(float from, float to, float x) { float t = Math.Clamp((x - from) / (to - from), 0f, 1f); return t * t * (3 - 2 * t); }
 	public static float Noise(float x, float z)
 	{
@@ -24,7 +26,7 @@ public static class IslandShape
 	}
 
 	// The iron field west of the lighthouse, where the drills stand.
-	public const float OreX = -26f, OreZ = -6f, OreHalfX = 11f, OreHalfZ = 14f;
+	public const float OreX = -26f, OreZ = -9f, OreHalfX = 11f, OreHalfZ = 14f;
 
 	// Iron stain on the ground, 0..1: a solid core under the outcrops whose edge is broken by
 	// two octaves of noise, so the deposit reads as one place but bleeds into the turf

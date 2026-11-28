@@ -7,7 +7,12 @@ static class IslandMath
 	static int Main()
 	{
 		Check(IslandShape.Height(0, 0) > 0.1f, "the lighthouse stands on dry land");
-		Check(IslandShape.Height(90, 0) < -1f && IslandShape.Height(0, -90) < -1f, "beyond the shore is sea");
+		float beyond = IslandShape.Radius * 1.4f;
+		Check(IslandShape.Height(beyond, 0) < -1f && IslandShape.Height(0, -beyond) < -1f, "beyond the shore is sea");
+		// Owner, 28 Nov 2026: ten times the first slice island's area, so large factories fit.
+		int land = 0; for (float x = -IslandShape.Radius * 1.3f; x <= IslandShape.Radius * 1.3f; x += 2) for (float z = -IslandShape.Radius * 1.3f; z <= IslandShape.Radius * 1.3f; z += 2) if (IslandShape.Height(x, z) > 0) land += 4;
+		float firstSlice = MathF.PI * 64 * 64;
+		Check(land > firstSlice * 9 && land < firstSlice * 12, $"the island has about ten times the first slice's land ({land} tiles, {land / firstSlice:0.0}×)");
 		float maxColony = 0; for (float x = -14; x <= 14; x++) for (float z = -14; z <= 14; z++) maxColony = MathF.Max(maxColony, MathF.Abs(IslandShape.Height(x, z) - IslandShape.Height(0, 0)));
 		Check(maxColony < 0.4f, "the colony floor is nearly level for building");
 		bool smooth = true; for (float x = -60; x < 60; x += .5f) if (MathF.Abs(IslandShape.Height(x + .5f, 10) - IslandShape.Height(x, 10)) > .8f) smooth = false;
@@ -15,9 +20,30 @@ static class IslandMath
 		Check(IslandShape.Height(1.5f, 2.5f) == IslandShape.Height(1.5f, 2.5f), "deterministic");
 		// Ore deposit blended into the terrain (owner, 25 Nov 2026: ore must read, and not look dull or painted on).
 		Check(IslandShape.OreStain(IslandShape.OreX, IslandShape.OreZ) > 0.99f, "the iron field is fully stained at its centre");
-		bool underDrills = true; foreach (var z in new[] { -13f, -6f, 1f }) foreach (var x in new[] { -30f, -22f }) if (IslandShape.OreStain(x, z) < 0.9f) underDrills = false;
-		Check(underDrills, "every drill in the slice stands on stained ore ground");
-		Check(IslandShape.OreStain(0, 0) == 0 && IslandShape.OreStain(-6.5f, 13.5f) == 0 && IslandShape.OreStain(-12, 6) < 0.05f, "the lighthouse, warehouses and smelters stay off the stain");
+		var drills = FactoryLayout.Machines.FindAll(m => m.Kind == "drill");
+		Check(drills.Count == 6 && drills.TrueForAll(m => IslandShape.OreStain(m.X, m.Z) > 0.9f), "every drill in the slice stands on stained ore ground");
+		Check(FactoryLayout.Machines.FindAll(m => m.Kind is "warehouse" or "lighthouse").TrueForAll(m => IslandShape.OreStain(m.X, m.Z) < 0.05f), "the lighthouse and warehouses stay off the stain");
+
+		// Owner, 28 Nov 2026: machines must visibly hand material onto the belts, not stand far from them.
+		foreach (var m in FactoryLayout.Machines.FindAll(m => m.OutX != 0 || m.OutZ != 0))
+		{
+			var (outX, outZ) = FactoryLayout.Edge(m, m.OutX, m.OutZ);
+			Check(FactoryLayout.OnBelt(outX, outZ), $"{m.Kind} at {m.X},{m.Z} hands over onto a belt tile right outside its wall ({outX},{outZ})");
+			if (m.InX != 0 || m.InZ != 0) { var (ix, iz) = FactoryLayout.Edge(m, m.InX, m.InZ); Check(FactoryLayout.OnBelt(ix, iz, "ore"), $"{m.Kind} at {m.X},{m.Z} takes ore from the belt at its wall ({ix},{iz})"); }
+		}
+		foreach (var b in FactoryLayout.Belts)
+		{
+			int dx = Math.Sign(b.X1 - b.X0), dz = Math.Sign(b.Z1 - b.Z0), nx = b.X1 + dx, nz = b.Z1 + dz;
+			bool fed = FactoryLayout.Machines.Exists(m => FactoryLayout.Occupies(m, nx, nz)) || FactoryLayout.OnBelt(nx, nz)
+				|| FactoryLayout.Belts.Exists(o => o != b && (o.X0, o.Z0) == (b.X1, b.Z1)) // turns a corner into the next belt
+				|| FactoryLayout.Machines.Exists(m => m.Kind == "smelter" && FactoryLayout.Edge(m, m.InX, m.InZ) == (b.X1, b.Z1));
+			Check(fed, $"the {b.Item} belt ending at {b.X1},{b.Z1} runs into a receiver");
+			foreach (var (tx, tz) in FactoryLayout.Tiles(b)) if (FactoryLayout.Machines.Exists(m => FactoryLayout.Occupies(m, tx, tz))) Check(false, $"belt tile {tx},{tz} is free of buildings");
+		}
+		var all = FactoryLayout.Machines; bool overlap = false;
+		for (int a = 0; a < all.Count; a++) for (int c = a + 1; c < all.Count; c++)
+			if (Math.Abs(all[a].X - all[c].X) * 2 < all[a].Size + all[c].Size && Math.Abs(all[a].Z - all[c].Z) * 2 < all[a].Size + all[c].Size) overlap = true;
+		Check(!overlap, "no two buildings overlap");
 		int partial = 0, ring = 0; float minS = 1, maxS = 0;
 		for (int k = 0; k < 360; k++)
 		{
