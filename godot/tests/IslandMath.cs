@@ -29,7 +29,8 @@ static class IslandMath
 		{
 			var (outX, outZ) = FactoryLayout.Edge(m, m.OutX, m.OutZ);
 			Check(FactoryLayout.OnBelt(outX, outZ), $"{m.Kind} at {m.X},{m.Z} hands over onto a belt tile right outside its wall ({outX},{outZ})");
-			if (m.InX != 0 || m.InZ != 0) { var (ix, iz) = FactoryLayout.Edge(m, m.InX, m.InZ); Check(FactoryLayout.OnBelt(ix, iz, "ore"), $"{m.Kind} at {m.X},{m.Z} takes ore from the belt at its wall ({ix},{iz})"); }
+			string input = m.Kind == "assembler" ? "plate" : "ore";
+			if (m.InX != 0 || m.InZ != 0) { var (ix, iz) = FactoryLayout.Edge(m, m.InX, m.InZ); Check(FactoryLayout.OnBelt(ix, iz, input), $"{m.Kind} at {m.X},{m.Z} takes {input} from the belt at its wall ({ix},{iz})"); }
 		}
 		foreach (var b in FactoryLayout.Belts)
 		{
@@ -101,6 +102,7 @@ static class IslandMath
 		Check(agrees, "the hover readout and the grid use the same ore tiles");
 		int oreTiles = 0; for (int x = -80; x < 30; x++) for (int z = -60; z < 40; z++) if (Deposits.IsOreTile(x, z)) oreTiles++;
 		Check(oreTiles > 150 && oreTiles < 500, $"the iron field covers {oreTiles} tiles, the visibly iron ground, not a halo in the turf");
+		SimChecks.Run(Check);
 		return failures == 0 ? 0 : 1;
 	}
 }

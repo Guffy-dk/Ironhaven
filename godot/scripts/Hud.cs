@@ -18,6 +18,8 @@ public partial class Hud : CanvasLayer
 	public GameCamera Camera;
 	public Texture2D Minimap;
 	public System.Action<string> OnTab, OnTool;
+	// Inspector commands for the selected building: "upgrade", "rotate", "pause", "dismantle".
+	public System.Action<string> OnAction;
 
 	Font display, text, textMedium, textBold, mono;
 	Texture2D atlas;
@@ -431,16 +433,17 @@ public partial class Hud : CanvasLayer
 			label.AddChild(L(affordable ? "UPGRADE" : "NOT ENOUGH MATERIALS", display, 19, affordable ? PlateLo : Dim));
 			label.AddChild(KeyCap("U", affordable ? PlateLo : Dim));
 			buy.AddChild(label); label.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+			buy.Pressed += () => OnAction?.Invoke("upgrade");
 			inspectorBody.AddChild(buy);
 		}
 		else inspectorBody.AddChild(Pill($"Fully upgraded · level {b.MaxLevel}", BrassHi));
 
 		// 4. Secondary actions with their keys.
 		var actions = new GridContainer { Columns = 2 }; actions.AddThemeConstantOverride("h_separation", 6); actions.AddThemeConstantOverride("v_separation", 6);
-		if (b.Rotates) actions.AddChild(ActionButton("Rotate", "R"));
-		if (b.Output != null) actions.AddChild(ActionButton(b.Condition == ColonyView.State.Paused ? "Resume" : "Pause", "P"));
-		actions.AddChild(ActionButton("Move", "M"));
-		if (b.Type != "lighthouse") actions.AddChild(ActionButton("Dismantle", "Q", true));
+		void Action(Button button, string id) { button.Pressed += () => OnAction?.Invoke(id); actions.AddChild(button); }
+		if (b.Rotates) Action(ActionButton("Rotate", "R"), "rotate");
+		if (b.Output != null) Action(ActionButton(b.Condition == ColonyView.State.Paused ? "Resume" : "Pause", "P"), "pause");
+		if (b.Type != "lighthouse") Action(ActionButton("Dismantle", "Q", true), "dismantle");
 		inspectorBody.AddChild(actions);
 		inspectorBody.AddChild(L("▸  Details & settings", textMedium, 13, BrassHi));
 	}
@@ -483,6 +486,18 @@ public partial class Hud : CanvasLayer
 
 	// Placement readout beside the cursor while a build card is active: what is being placed, its footprint, how many
 	// of its tiles lie on ore (for drills), and what blocks it.
+	Label notice;
+	void UpdateNotice()
+	{
+		if (notice == null)
+		{
+			notice = L("", textBold, 16, Danger, HorizontalAlignment.Center);
+			notice.AddThemeConstantOverride("outline_size", 6); notice.AddThemeColorOverride("font_outline_color", PlateLo);
+			root.AddChild(notice); notice.SetAnchorsPreset(Control.LayoutPreset.CenterTop); notice.Position = new Vector2(-300, 74); notice.Size = new Vector2(600, 24);
+		}
+		notice.Text = View.Notice ?? ""; notice.Visible = View.Notice != null;
+	}
+
 	PanelContainer placeTip;
 	Label placeName, placeOre, placeState;
 	void BuildPlaceTip()
@@ -505,7 +520,8 @@ public partial class Hud : CanvasLayer
 		placeOre.Visible = f.NeedsOre && f.Blocked == null;
 		placeOre.Text = $"Iron ore under it: {f.OreTiles} / {f.Tiles} tiles";
 		placeOre.AddThemeColorOverride("font_color", f.OreTiles == f.Tiles ? Sea : f.OreTiles > 0 ? Signal : Danger);
-		placeState.Text = f.Blocked ?? (f.NeedsOre && f.OreTiles == 0 ? "No ore here" : f.NeedsOre && f.OreTiles < f.Tiles ? "Fits · part of it stands off the ore" : "Fits") + "   ·   Esc / right click to cancel";
+		string how = View.ActiveTool == "belt" ? "Drag to lay a row" : "Click to build · R rotate";
+		placeState.Text = f.Blocked ?? (f.NeedsOre && f.OreTiles == 0 ? "No ore here" : f.NeedsOre && f.OreTiles < f.Tiles ? "Fits · part of it stands off the ore" : "Fits") + $"   ·   {how} · Esc cancels";
 		placeState.AddThemeColorOverride("font_color", f.Ok ? Muted : Danger);
 		var world = new Vector3(f.X + f.Size / 2f, 0, f.Z + f.Size / 2f);
 		if (Camera.IsPositionBehind(world)) { placeTip.Visible = false; return; }
@@ -603,7 +619,7 @@ public partial class Hud : CanvasLayer
 	double refreshTimer;
 	public override void _Process(double delta)
 	{
-		UpdateBadges(); UpdateDepositTip(); UpdatePlaceTip();
+		UpdateBadges(); UpdateDepositTip(); UpdatePlaceTip(); UpdateNotice();
 		// The cycle bar moves every frame without rebuilding the inspector.
 		if (cycleMeter != null && IsInstanceValid(cycleMeter) && View.Selected is { } sel) cycleMeter.Value = sel.Cycle;
 		refreshTimer -= delta; if (refreshTimer > 0) return; refreshTimer = .2;

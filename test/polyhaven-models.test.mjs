@@ -79,7 +79,9 @@ test('smelter: level = era + stack count over all 11 levels (ART_BIBLE v1.1, own
  assert.match(effects,/FindChildren\("smoke-\*"/);assert.match(effects,/GpuParticles3D Smoke\(\)/);assert.match(effects,/FindChildren\("furnace-glow"/);
  // The slice places the exported level models from its factory layout (godot/scripts/FactoryLayout.cs).
  const slice=await readFile('godot/scripts/HarbourSlice.cs','utf8'),layout=await readFile('godot/scripts/FactoryLayout.cs','utf8');
- assert.match(slice,/Model\(\$"\{m\.Kind\}-\{m\.Level\}"/,'models come from the layout by kind and level');
+ const view=await readFile('godot/scripts/SimView.cs','utf8'),simSrc=await readFile('godot/scripts/ColonySim.cs','utf8');
+ assert.match(view,/Model\(\$"\{b\.Kind\.Id\}-\{b\.Level\}"/,'models come from the simulation by kind and level');
+ assert.match(simSrc,/public void SeedFromLayout\(\)/,'the simulation starts from the layout');
  for(const kind of ['drill','smelter','warehouse'])assert.match(layout,new RegExp(`new\\("${kind}", `),kind);
  assert.match(layout,/int\[\] west = \{ 1, 5, 9 \}, east = \{ 4, 8, 11 \}/,'drills across all three eras, low and high head counts');
  assert.match(layout,/int\[\] north = \{ 1, 4, 5 \}, south = \{ 8, 9, 11 \}/,'smelters across all three eras');for(const lv of [4,7,10])assert.match(layout,new RegExp(`new\\("warehouse", ${lv},`),`warehouse level ${lv}`);
@@ -102,7 +104,7 @@ test('warehouse: level = era + count over all 11 levels, a long horizontal gable
  // Plates come in on the −x wall, where the plate belts end; the slice keeps warehouses facing the camera.
  for(const part of ['intake-chute','intake-table','intake-house'])assert.ok(fn.includes(`'${part}'`),part);
  assert.match(fn,/export\(f'warehouse-\{level\}'\)/);
- assert.match(await readFile('godot/scripts/HarbourSlice.cs','utf8'),/_ => 0,/);
+ assert.match(await readFile('godot/scripts/SimView.cs','utf8'),/"warehouse" or "lighthouse" => 0,/,'warehouses face the camera');
 });
 
 test('lighthouse: yellowed lime render with one red-lead day mark, not candy stripes (ART_BIBLE palette)',async()=>{
@@ -134,7 +136,7 @@ test('types read apart without clicking: assembler sawtooth roof and type badges
  assert.match(fn,/'intake-hatch'/);assert.match(fn,/export\(f'assembler-\{level\}'\)/);
  assert.match(blender,/warehouse\(level\); assembler\(level\)/,'all eleven assembler levels are built');
  const layout=await readFile('godot/scripts/FactoryLayout.cs','utf8'),slice=await readFile('godot/scripts/HarbourSlice.cs','utf8');
- assert.match(layout,/Machines\.Add\(new\("assembler", shop\[k\]/);assert.match(slice,/\["assembler"\] = \("Assembler", "assembler", 3,/);
+ assert.match(layout,/Machines\.Add\(new\("assembler", shop\[k\]/);assert.match(await readFile('godot/scripts/ColonySim.cs','utf8'),/\["assembler"\] = new\("assembler", "Assembler", "assembler", Role\.Machine, 3,/);
  // Every building carries a badge with its type pictogram (the build card's icon), plus its level when zoomed in.
  const hud=await readFile('godot/scripts/Hud.cs','utf8');
  assert.match(hud,/row\.AddChild\(Pic\(Icon\(b\.Icon\), 16, PlateLo\)\)/);

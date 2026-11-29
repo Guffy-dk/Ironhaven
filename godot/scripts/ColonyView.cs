@@ -40,6 +40,8 @@ public class ColonyView
 	public float HoverX, HoverZ;
 	// While a build card is active: the snapped footprint under the cursor and whether it fits.
 	public Deposits.Fit Placement;
+	// A short message after a command that could not be carried out ("Need 12 more wood").
+	public string Notice;
 }
 
 // Build-bar content: one card per building, grouped as in 0.22 (Z/X/C/V/N/J), extended by the new game later.
@@ -86,7 +88,7 @@ public static class BuildCatalog
 		["logistics"] = new Card[]
 		{
 			new("belt", "Conveyor", "belt", C(("wood", 1))),
-			new("storage", "Warehouse", "storage", C(("wood", 150), ("plate", 180))),
+			new("warehouse", "Warehouse", "storage", C(("wood", 150), ("plate", 180))),
 			new("splitter", "Dispatch hub", "splitter", C(("wood", 2), ("plate", 6), ("gear", 2))),
 		},
 		["industry"] = System.Array.Empty<Card>(),

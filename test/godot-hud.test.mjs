@@ -48,7 +48,9 @@ test('building inspector redesign (owner, 28 Nov 2026: buttons, costs and text w
  assert.match(fill,/ItemNames\.GetValueOrDefault\(item, item\)/);assert.match(fill,/need \{need - have\} more/);assert.match(fill,/of \{have\}/);assert.match(fill,/short_ \? Danger/);
  // One primary button that says why it is unavailable; secondary actions name their keys; Dismantle is marked as dangerous.
  assert.match(fill,/Disabled = !affordable/);assert.match(fill,/NOT ENOUGH MATERIALS/);
- for(const [label,key] of [['Rotate','R'],['Move','M'],['Dismantle','Q']])assert.match(fill,new RegExp(`ActionButton\\("${label}", "${key}"`));
+ // Move comes with a later step; the buttons act through OnAction (ColonySim commands).
+ for(const [label,key] of [['Rotate','R'],['Dismantle','Q']])assert.match(fill,new RegExp(`ActionButton\\("${label}", "${key}"`));
+ assert.match(fill,/buy\.Pressed \+= \(\) => OnAction\?\.Invoke\("upgrade"\)/);
  assert.match(fill,/ActionButton\("Dismantle", "Q", true\)/);
  assert.doesNotMatch(fill,/L\([^)]*mono[^)]*\)/,'prose and numbers use the proportional face; mono is only for key caps');
  // The cycle bar updates without rebuilding the panel every frame.

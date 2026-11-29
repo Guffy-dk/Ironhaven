@@ -604,6 +604,42 @@ def assembler(level=1):
         cylinder(f'crate{k}-gear', .12, .05, (L / 2 + .25, y, z + .14), m['steel'], 12)
     export(f'assembler-{level}')
 
+def log_pile(prefix, x, y, m, length=1.0, r=.09):
+    # Three barked logs stacked two and one, lying along y toward the saw.
+    for k, (dx, dz) in enumerate(((-r, r), (r, r), (0, r * 2.7))):
+        cylinder(f'{prefix}-log{k}', r, length, (x + dx, y, dz), m['timber'], 10, rot=(math.pi / 2, 0, 0))
+        cylinder(f'{prefix}-end{k}', r * .82, .02, (x + dx, y - length / 2 - .005, dz), m['pine'], 10, rot=(math.pi / 2, 0, 0))
+
+def sawmill(level=1):
+    # Sawmill (3x3 tiles): an open saw shed over a carriage and circular saw, a log deck in front and a sawdust heap.
+    # Its dominant mark is the open-fronted shed with logs laid toward it. Level = era + count of log piles on the deck
+    # (1-4, 1-4, 1-3). Sawn wood leaves by a chute on +x (the outlet); with nothing there it goes to shared storage.
+    reset(); m = materials()
+    era, count = era_of(level)
+    post, cover = (m['tar'], m['rusttin']) if era == 1 else (m['redboard'], m['tin']) if era == 2 else (m['cast2'], m['fibre'])
+    if era == 3: bbox('pad', (2.9, 2.9, .1), (0, 0, .05), m['cast2'], w=.02)
+    else: plinth('plinth', 2.2, 1.5, .2, m['stone'])
+    # The shed: open toward the camera (-y), walls behind and at the ends, a roof on posts.
+    h = {1: 1.15, 2: 1.35, 3: 1.5}[era]
+    bbox('back-wall', (2.1, .1, h), (0, .7, .2 + h / 2), m['red'] if era == 2 else post, w=.01)
+    for s in (-1, 1): bbox(f'end-wall{s}', (.1, 1.4, h), (s * 1.05, 0, .2 + h / 2), m['red'] if era == 2 else post, w=.01)
+    for i, x in enumerate((-1.05, 0, 1.05)): bbox(f'post{i}', (.1, .1, h), (x, -.7, .2 + h / 2), post, w=.01)
+    along_x(lambda: roof('roof', 1.7, 2.3, .2 + h, .5, cover, m['tar'] if era == 1 else m['oldtrim'], .18))
+    # The saw: a carriage on rails with a log on it, and the round blade.
+    for s in (-1, 1): box(f'rail{s}', (2.0, .04, .04), (0, -.1 + s * .18, .24), m['blackiron'])
+    bbox('carriage', (.7, .4, .1), (-.4, -.1, .3), m['timber'], w=.01)
+    cylinder('carriage-log', .11, 1.0, (-.4, -.1, .45), m['timber'], 10, rot=(0, math.pi / 2, 0))
+    cylinder('blade', .32, .015, (.35, -.1, .5), m['steel'], 28, rot=(math.pi / 2, 0, 0))
+    bbox('saw-frame', (.5, .5, .25), (.35, .15, .32), m['machine'] if era > 1 else m['timber'], w=.01)
+    if era >= 2: cylinder('engine-flywheel', .3, .07, (.85, .45, .55), m['blackiron'], 24, rot=(math.pi / 2, 0, 0))
+    # Log deck in front: one pile per level within the era.
+    for i, x in enumerate(spaced(count, 2.4)): log_pile(f'pile{i}', x, -1.05, m, length=.8)
+    heap('sawdust', (1.15, .9), .32, .2, m['pine'], 9)
+    # Outlet chute on +x for sawn boards.
+    bbox('chute', (.5, .3, .05), (1.3, -.1, .3), m['timber'], rot=(0, .35, 0), w=.01)
+    for k in range(3): bbox(f'boards{k}', (.45, .2, .03), (1.0, .35, .25 + k * .04), m['pine'], w=.005)
+    export(f'sawmill-{level}')
+
 def lighthouse():
     # Stone lighthouse with a keeper's house (ART_BIBLE: no clean red and white; whites are yellowed lime render, and a
     # single red-lead day mark under the gallery). The lantern centre stays at 7.07, where the game hangs its beam.
@@ -761,11 +797,11 @@ only = set(argv[2:])
 def levels():
     # Every building with levels covers all eleven (era + count): smelter stacks, drill heads, warehouse doors,
     # lanterns and cranes, assembler roof bays.
-    for level in range(1, 12): smelter(level); drill(level); warehouse(level); assembler(level)
+    for level in range(1, 12): smelter(level); drill(level); warehouse(level); assembler(level); sawmill(level)
 
 def shops():
-    # Assemblers only, for a quick art iteration (levels builds them too).
-    for level in range(1, 12): assembler(level)
+    # Assemblers and sawmills only, for a quick art iteration (levels builds them too).
+    for level in range(1, 12): assembler(level); sawmill(level)
 
 for step in (levels, shops, lighthouse, creatures, nature, fir):
     if (not only and step is not shops) or step.__name__ in only: step()

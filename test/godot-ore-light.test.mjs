@@ -64,8 +64,7 @@ test('iron ore is plain to see and named on hover (owner, 29 Nov 2026)',async()=
  // Loose broken ore litters the field, and the ore belts carry the same lumps in the same material.
  assert.match(bedrock,/public static ArrayMesh OreLump\(int seed\)/);assert.match(bedrock,/SetSmoothGroup\(uint\.MaxValue\)/,'faceted broken rock');
  assert.match(slice,/ScatterOreLumps\(\);/);assert.match(slice,/MaterialOverride = IronOre\(\)/);
- assert.match(slice,/Material cargoMat = plates \? Surface\("steel-plate", cargo, 3f\) : IronOre\(\);/,'belt ore matches field ore');
- assert.match(slice,/OreLumpMesh\(\(int\)\(d \* 7\)\)/);
+ assert.match(await read('godot/scripts/SimView.cs'),/cargo\["ore"\] = Make\(OreLumpMesh\(1\), IronOre\(\)\)/,'belt ore (drawn from the simulation) matches field ore');
  // Steel-grey metallic lumps with hematite glitter; red powder stays slight (pass 1 read as red confetti).
  assert.match(ore,/METALLIC = mix\(0\.55, 0\.9, flake\)/);assert.match(ore,/step\(0\.9, hash\(cell\)\)/,'glittering hematite flakes');
  const powder=Number(ore.match(/uniform float powder_amount = ([\d.]+);/)[1]);assert.ok(powder<=.2,`powder ${powder}`);

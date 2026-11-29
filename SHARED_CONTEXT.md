@@ -342,6 +342,67 @@ State reconciled 23 November 2026; this is a snapshot, not a scheduler configura
 - Evidence: `docs/design/hero/ore-final/` (deposit-hover, drills, close, etc.; 1080p through the game camera with the HUD). Tests: `godot/tests` 50/50 (3 new readout checks); Node Godot tests 19/19 (1 new). Benchmark (RTX 5070, 200 runners): default zoom 80 fps mean / 72 fps 1%-low; zoom 48: 82 / 55, unchanged.
 - Open: the deposit is still small on the island-wide minimap. **Proposal:** a Factorio-style resource overlay while placing a drill, for the simulation.
 
+### 2026-11-29 — Claude Code — playable on Windows, step 1: the factory loop on a new C# simulation
+
+- **Owner request (29 Nov 2026):** "Can we now optimise the gameplay so it is playable in Windows?"
+  - Until now the Godot game was a showcase: nothing was built on click, and the HUD numbers were invented.
+  - Plan given to the owner (proposal, in steps):
+    1. the factory loop (this entry);
+    2. swarms, defence, light slowing enemies, win and lose;
+    3. upgrade unlocks, save and load, the tutorial;
+    4. a stand-alone Windows `.exe`.
+- **Implemented and verified:**
+  - **`godot/scripts/ColonySim.cs`**, the game simulation written from scratch. It is pure C# with no Godot types.
+    - Fixed 0.05 s steps (20 per second, as 0.22), deterministic. It takes commands: Build, Demolish (80 % refund; never the lighthouse), Rotate, TogglePause, Upgrade (the 0.22 price formula).
+    - Content (0.22 values, footprint-scaled costs):
+      - lighthouse (shared store);
+      - belt (4 items per tile; 0.20 s per tile at level 1 down to 0.05 s at level 21);
+      - iron drill (needs at least one ore tile; one per-tile rule shared with the grid);
+      - smelter (ore → plate, 1.6 s);
+      - assembler (2 plates → gear, 2.4 s);
+      - warehouse (+200 + 30·(level − 1) capacity);
+      - sawmill: 3 wood per 3 s × sqrt(trees within 5 tiles / 6). With nothing at its outlet the wood goes to shared storage. The trees come from the scene's groves, and nothing may be built on a tree tile (as 0.22).
+    - A 3×3 building works ×4. Machines take input from a belt passing their back, or from a belt pointing in, and hand output to the tile outside the middle of their front. Ore travels on belts only.
+    - The starting colony is built from `FactoryLayout`. Its belts are level 11 (40 items/s): at level 1 (20/s) the collector could not carry the six drills (35 ore/s), and the smelters starved in the first in-game run.
+    - Layout changes:
+      - the assemblers now hand their gears onto a belt that runs into the south warehouse;
+      - the steel foundry was removed from the content until it has a model, so it reports "Not in this build yet".
+  - **`godot/scripts/SimView.cs`**, the bridge to the scene. It does not write to the simulation except through commands.
+    - Models, belt tiles (with v0.16-style direction arrows) and cargo follow the simulation's events. Cargo glides between steps (interpolated) and is drawn as MultiMesh: ore lumps, plates, gears, logs.
+    - The HUD's `ColonyView` is filled from the simulation every frame: stock, per-minute delivery rates, storage and capacity, every building's state (Running, Waiting for input, Output blocked, Paused), held inputs, cycle bar, health and upgrade price.
+    - The invented slice numbers are gone. Power and swarms are still fixed placeholders until step 2.
+  - **Playing:**
+    - Pick a card (click or 1–9), then click to build. The card stays active. Belts are dragged into rows facing the drag. R turns the building being placed, or the selected one.
+    - U upgrades, P pauses, Q dismantles; the inspector buttons do the same. The Dismantle card removes what is clicked.
+    - A refused command shows why under the top bar, e.g. "Need 26 more wood", "Trees in the way" or "No trees within 5 tiles".
+    - The placement readout uses the simulation's rules and the price.
+  - **Sawmill model** (`sawmill(level)`, all 11 levels): an open saw shed over a carriage and circular saw. The count is the number of log piles on the deck in front, with eras in tar, Falu red or concrete. Blender step `shops` builds assemblers and sawmills.
+  - **Windows:** `scripts/play.cmd` (double-click) runs `play-godot.ps1`, which builds the C#, imports and opens the game maximised (`-Fullscreen` optional).
+    - The Windows export preset exists, but Godot's export templates are not installed (a one-time download of about 1 GB from Godot's GitHub). **Blocked on the owner's go-ahead for that download.**
+- **Evidence** (`docs/design/play/final/`, 1080p, game camera, HUD on, RTX 5070):
+  - `factory` (after 45 s simulated: +377 plates and +362 gears per minute);
+  - `play-built` (a drill and a belt row into the collector; ore flows);
+  - `play-click` (real mouse events through Godot's input built a smelter and a 7-tile belt row facing east);
+  - `play-sawmill` (wood 70 → 199 in 30 s);
+  - inspectors with live state.
+  - A normal (non-capture) run of 900 frames has no script errors.
+- **Tests:**
+  - `godot/tests` 97/97, of which 34 are new `SimChecks`:
+    - the factory stores plates and gears by itself; determinism;
+    - placement, cost, shortage and tree rules; a player-built drill → belt → smelter → warehouse chain;
+    - a new drill joins the collector;
+    - belt capacity: a level 1 belt out-carries a level 11 drill, and the starting collector carries the field;
+    - sawmill, upgrade, refund, the lighthouse kept, rotate and pause.
+  - Node 27/27: the new `test/godot-play.test.mjs`; five source checks moved with the code.
+- **Benchmark** (default zoom, 200 runners): 81 fps mean / 75 fps 1%-low.
+- **Not done / not verified:**
+  - Played by hand in an open window? No: the mouse path was driven by injected events, not a person.
+  - Not yet in the game: swarms and combat, power, steel and the other catalog machines, upgrade unlocks by swarm, save and load, the tutorial, Move, dispatch hubs.
+  - Visual gaps:
+    - the decorative ore lumps and outcrops of the starting layout are not cleared under newly placed buildings;
+    - tree crowns overhang buildings at grove edges;
+    - the belt has one look at every level.
+
 ### 2026-11-29 — Owner approves the hero test; Claude Code extends the art (warehouse, lighthouse, assembler) and makes types readable without clicking
 
 - **Owner decision (29 Nov 2026):** "Kør på" ("go ahead"), replying to the question whether the grid fit and whether the hero test was approved so the art could be extended to the other buildings. The hero-test gate is lifted; the art pass proceeds building by building under ART_BIBLE v1.1.

@@ -10,7 +10,6 @@ namespace Ironhaven;
 public partial class HarbourSlice : Node3D
 {
 	public const float IslandRadius = IslandShape.Radius;
-	readonly List<Belt> belts = new();
 	readonly List<Walker> walkers = new();
 	readonly RandomNumberGenerator rng = new() { Seed = 417 };
 	WorldEnvironment world; DirectionalLight3D sun; SpotLight3D beam; Node3D beamPivot; GameCamera camera;
@@ -186,7 +185,7 @@ public partial class HarbourSlice : Node3D
 	void UpdatePlacement(float x, float z)
 	{
 		if (colony.ActiveTool is not string kind) return;
-		var fit = Deposits.Check(kind, x, z);
+		var fit = SimFit(kind, x, z);
 		colony.Placement = fit;
 		float r = fit.Size / 2f;
 		terrainMat.SetShaderParameter("cursor", new Vector2(fit.X, fit.Z));
@@ -204,6 +203,7 @@ public partial class HarbourSlice : Node3D
 		if (ghost != null)
 		{
 			ghost.Position = new Vector3(fit.X, Height(fit.X, fit.Z), fit.Z);
+			ghost.RotationDegrees = new Vector3(0, YawFor(kind, placeDir), 0);
 			foreach (var mi in ghost.FindChildren("*", "MeshInstance3D", true, false)) ((MeshInstance3D)mi).MaterialOverride = fit.Ok ? ghostOk : ghostBad;
 		}
 	}
@@ -333,30 +333,9 @@ public partial class HarbourSlice : Node3D
 		// Machines stand against the belts (FactoryLayout): drill chutes and smelter hoppers sit over the belt tile,
 		// plates leave on the far side. Model yaw turns each model's authored outlet (drill +x) or hopper (smelter −x)
 		// toward its belt.
-		foreach (var m in FactoryLayout.Machines)
-		{
-			if (m.Kind == "lighthouse") { Register(m.Kind, m.Level, m.X, m.Z); continue; }
-			float yaw = m.Kind switch
-			{
-				"drill" => m.OutX > 0 ? 0 : 180,
-				"smelter" => m.InZ > 0 ? 90 : -90,
-				// Warehouses keep their doors, dock and cranes to the camera (south) and their intake on −x, where the plate belts end.
-				// Assemblers turn their intake (model −y, south) to the belt; north of it they face the camera with their glazing.
-				"assembler" => m.InZ < 0 ? 180 : 0,
-				_ => 0,
-			};
-			var node = Model($"{m.Kind}-{m.Level}", new Vector3(m.X, 0, m.Z), yaw);
-			AttachEffects(node);
-			Register(m.Kind, m.Level, m.X, m.Z);
-		}
-		foreach (var b in FactoryLayout.Belts)
-		{
-			bool plates = b.Item == "plate";
-			// The drawn belt runs from the first tile's centre to just past the last, so cargo reaches the receiver's edge.
-			var dir = new Vector3(Mathf.Sign(b.X1 - b.X0), 0, Mathf.Sign(b.Z1 - b.Z0));
-			AddBelt(new Vector3(b.X0, 0, b.Z0) - dir * .5f, new Vector3(b.X1, 0, b.Z1) + dir * .5f, plates ? 2.6f : 3.4f,
-				plates ? new Color(0.7f, 0.72f, 0.74f) : new Color(0.75f, 0.45f, 0.33f), plates);
-		}
+		// The starting factory is built by the simulation from FactoryLayout; models, belt tiles and cargo follow its
+		// events (SimView.cs). Yaw turns each model's outlet (drill, smelter +x) or intake (assembler +z) to its belt.
+		BuildSim();
 	}
 
 	// ---------- machine effects (presentation only; they never feed the simulation) ----------
@@ -441,31 +420,6 @@ public partial class HarbourSlice : Node3D
 		foreach (var b in FactoryLayout.Belts)
 			if (x >= Mathf.Min(b.X0, b.X1) - .5f - margin && x <= Mathf.Max(b.X0, b.X1) + .5f + margin && z >= Mathf.Min(b.Z0, b.Z1) - .5f - margin && z <= Mathf.Max(b.Z0, b.Z1) + .5f + margin) return true;
 		return false;
-	}
-
-	void AddBelt(Vector3 from, Vector3 to, float speed, Color cargo, bool plates = false)
-	{
-		var dir = (to - from); float length = dir.Length(); var mid = (from + to) / 2;
-		float yaw = Mathf.Atan2(dir.X, dir.Z);
-		var frame = new Node3D { Position = new Vector3(mid.X, Height(mid.X, mid.Z) + 0.2f, mid.Z), Rotation = new Vector3(0, yaw, 0) };
-		AddChild(frame);
-		var rubber = new StandardMaterial3D { AlbedoColor = new Color(0.08f, 0.08f, 0.09f), Roughness = 0.9f };
-		var steel = Surface("steel-plate", new Color(0.45f, 0.5f, 0.52f), 1.5f);
-		frame.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.62f, 0.06f, length) }, MaterialOverride = rubber });
-		foreach (var s in new[] { -0.36f, 0.36f })
-			frame.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.08f, 0.18f, length) }, MaterialOverride = steel, Position = new Vector3(s, 0.02f, 0) });
-		for (float d = -length / 2 + 0.5f; d < length / 2; d += 1.2f)
-			frame.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.9f, 0.1f, 0.1f) }, MaterialOverride = steel, Position = new Vector3(0, -0.18f, d) });
-		// Ore cargo is the same broken ore that lies in the field (same lumps, same material), so the belt plainly carries iron ore.
-		Material cargoMat = plates ? Surface("steel-plate", cargo, 3f) : IronOre();
-		var belt = new Belt { Frame = frame, Length = length, Speed = speed };
-		for (float d = 0; d < length; d += 0.55f)
-		{
-			var item = new MeshInstance3D { Mesh = plates ? new BoxMesh { Size = new Vector3(0.36f, 0.05f, 0.36f) } : OreLumpMesh((int)(d * 7)), MaterialOverride = cargoMat };
-			if (!plates) { item.Scale = Vector3.One * rng.RandfRange(.32f, .4f); item.RotationDegrees = new Vector3(0, rng.RandfRange(0, 360), 0); }
-			frame.AddChild(item); belt.Items.Add(item); belt.Offsets.Add(d);
-		}
-		belts.Add(belt);
 	}
 
 	// Instanced CC0 scenery (Poly Haven, decimated in Blender): every mesh of a model becomes one MultiMesh.
@@ -571,6 +525,9 @@ public partial class HarbourSlice : Node3D
 			else if (rng.Randf() < 0.004f) boulders.Add(Placed(x, z, rng.RandfRange(0.8f, 1.4f), 0.2f));
 			else if (forest > 0.5f && rng.Randf() < 0.02f) stumps.Add(Placed(x, z, rng.RandfRange(1f, 1.4f)));
 		}
+		// The simulation knows where the trees stand, so sawmills cut what the player sees.
+		var standing = new List<(float, float)>(); foreach (var tr in firs) standing.Add((tr.Origin.X, tr.Origin.Z)); foreach (var tr in pines) standing.Add((tr.Origin.X, tr.Origin.Z));
+		sim.SetTrees(standing);
 		// Scanned spruce (1 unit ≈ 2 m) in three variants, needles baked to alpha cards in Blender; saplings as undergrowth.
 		var variants = new[] { "_a_", "_b_", "_c_" };
 		for (int v = 0; v < 3; v++)
@@ -653,84 +610,14 @@ public partial class HarbourSlice : Node3D
 	readonly ColonyView colony = new();
 	Hud hud;
 	MeshInstance3D selectionRing;
-	int nextId = 1;
-	static readonly Dictionary<string, (string name, string icon, int footprint, string recipe, string status)> Kinds = new()
-	{
-		["smelter"] = ("Smelter", "smelter", 3, "1 IRON ORE → 1 IRON PLATE / 1.6 s\n1 COPPER ORE → 1 COPPER / 2 s", "Running"),
-		["drill"] = ("Iron drill", "drill", 3, "IRON DEPOSIT → IRON ORE / 1.6 s", "Running"),
-		["assembler"] = ("Assembler", "assembler", 3, "2 IRON PLATE → 1 GEAR / 2.4 s", "Running"),
-		["warehouse"] = ("Warehouse", "storage", 5, "SHARED STORAGE · OPTIONAL OUTPUT TO MACHINES", "Operational"),
-		["lighthouse"] = ("Lighthouse", "hq", 3, "MAIN STORE AND POWER · BEAM FOLLOWS THE ATTACK", "Operational"),
-	};
-
-	// Construction cost of the 3×3/5×5 prototype (0.22 base × footprint factor), used by the 0.22 upgrade formula.
-	static readonly Dictionary<string, Dictionary<string, int>> BaseCost = new()
-	{
-		["drill"] = new() { ["wood"] = 45, ["plate"] = 30 },
-		["smelter"] = new() { ["wood"] = 36, ["plate"] = 36 },
-		["warehouse"] = new() { ["wood"] = 150, ["plate"] = 180 },
-		["assembler"] = new() { ["wood"] = 45, ["plate"] = 75 },
-	};
-
-	// The 0.22 upgrade price for an ordinary building at `level` (public/shared/sim.js upgradeCost; carried over as content).
-	static Dictionary<string, int> UpgradeCost(string kind, int level)
-	{
-		var cost = new Dictionary<string, int>();
-		if (kind == "lighthouse")
-		{
-			cost["plate"] = Mathf.CeilToInt(35 * .65f * Mathf.Pow(1.45f, level)) + Mathf.CeilToInt(5 * Mathf.Pow(level, 1.35f));
-			cost["gear"] = Mathf.CeilToInt(5 * .65f * Mathf.Pow(1.45f, level)) + Mathf.CeilToInt(Mathf.Pow(level, 1.25f));
-			if (level >= 3) { cost["steel"] = (level - 2) * 3; cost["circuit"] = (level - 2) * 2; }
-			return cost;
-		}
-		foreach (var (r, n) in BaseCost[kind]) cost[r] = Mathf.Max(1, Mathf.RoundToInt(n * .7f * Mathf.Pow(1.45f, level - 1)));
-		if (level > 1) cost["plate"] = cost.GetValueOrDefault("plate") + level - 1;
-		if (level >= 2) cost["gear"] = Mathf.CeilToInt(Mathf.Pow(level, 1.4f));
-		if (level >= 3) cost["steel"] = Mathf.CeilToInt(Mathf.Pow(level - 2, 1.7f));
-		if (level >= 4) cost["circuit"] = Mathf.CeilToInt(Mathf.Pow(level - 3, 1.6f));
-		if (level >= 6) cost["module"] = Mathf.CeilToInt(Mathf.Pow(level - 5, 1.5f));
-		return cost;
-	}
-
-	// 0.22 speed: extractors and smelters +25% of base per level; a 3×3 machine does the work of four.
-	static float Speed(int level) => (1 + (level - 1) * .25f) * 4;
-	// Other ordinary production (assemblers) +10% of base per level.
-	static float ShopSpeed(int level) => (1 + (level - 1) * .1f) * 4;
-
-	void Register(string kind, int level, float x, float z)
-	{
-		var k = Kinds[kind];
-		var b = new ColonyView.Building(nextId++, kind, k.name, k.icon, x, z, k.footprint, level, 11, k.status, k.recipe, 250 + (level - 1) * 62, 250 + (level - 1) * 62, UpgradeCost(kind, level))
-		{
-			Era = level <= 4 ? "Timber and stone · c. 1905" : level <= 8 ? "Brick and riveted steel · c. 1925" : "Concrete and steel · c. 1945",
-			Rotates = kind != "lighthouse",
-		};
-		b = kind switch
-		{
-			"smelter" => b with { Inputs = new[] { new ColonyView.Ingredient("ore", 1, 3 + level) }, Output = new("plate", 1), Seconds = 1.6f, Speed = Speed(level),
-				Benefit = $"Speed {Speed(level):0.00}× → {Speed(level + 1):0.00}×  ·  {60 / 1.6f * Speed(level):0} → {60 / 1.6f * Speed(level + 1):0} plates / min" },
-			"drill" => b with { Output = new("ore", 1), Seconds = 1.6f, Speed = Speed(level),
-				Benefit = $"Speed {Speed(level):0.00}× → {Speed(level + 1):0.00}×  ·  {60 / 1.6f * Speed(level):0} → {60 / 1.6f * Speed(level + 1):0} ore / min" },
-			"assembler" => b with { Inputs = new[] { new ColonyView.Ingredient("plate", 2, 2 + level) }, Output = new("gear", 1), Seconds = 2.4f, Speed = ShopSpeed(level),
-				Benefit = $"Speed {ShopSpeed(level):0.00}× → {ShopSpeed(level + 1):0.00}×  ·  {60 / 2.4f * ShopSpeed(level):0} → {60 / 2.4f * ShopSpeed(level + 1):0} gears / min" },
-			"warehouse" => b with { Recipe = $"Holds {200 + (level - 1) * 30} items here; deliveries count in shared storage at once.", Benefit = $"Capacity {200 + (level - 1) * 30} → {200 + level * 30} items", Condition = ColonyView.State.Running },
-			_ => b with { Benefit = $"Power {18 + (level - 1) * 3} → {18 + level * 3} · beam reach +3 tiles" },
-		};
-		colony.Buildings.Add(b);
-	}
-
 	void BuildHud()
 	{
-		// Plausible mid-game numbers for the slice; the HUD reads ColonyView only and is wired to the new simulation later.
-		colony.Resources.AddRange(new ColonyView.Resource[]
-		{
-			new("wood", "WOOD", 412, 38), new("plate", "IRON PLATES", 286, 64), new("gear", "GEARS", 74, 12), new("copper", "COPPER", 96, 9),
-			new("steel", "STEEL", 41, 4), new("circuit", "CIRCUITS", 18, 2), new("module", "COMPONENTS", 6, 0), new("coal", "COAL", 133, -6),
-		});
-		colony.PowerGenerated = 96; colony.PowerLoad = 71; colony.StorageUsed = 1066; colony.StorageCapacity = 1560;
-		colony.Wave = 4; colony.Day = 3; colony.Countdown = 74; colony.SwarmSide = "North";
-		colony.SelectedId = colony.Buildings.Find(b => b.Type == "smelter" && b.Level == 5)?.Id;
-		hud = new Hud { View = colony, Camera = camera, Minimap = MinimapTexture(), OnTool = Place };
+		// Resources, storage and buildings come from the simulation (SimView.FillView). Power and swarms are not simulated
+		// yet (next step): their numbers here are fixed placeholders.
+		FillView();
+		colony.PowerGenerated = 96; colony.PowerLoad = 71;
+		colony.Wave = 0; colony.Day = 1; colony.Countdown = 110; colony.SwarmSide = "North";
+		hud = new Hud { View = colony, Camera = camera, Minimap = MinimapTexture(), OnTool = Place, OnAction = Act };
 		AddChild(hud);
 		selectionRing = new MeshInstance3D
 		{
@@ -738,7 +625,7 @@ public partial class HarbourSlice : Node3D
 			MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("#e6bb74"), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = false },
 		};
 		AddChild(selectionRing);
-		Select(colony.SelectedId);
+		Select(null);
 	}
 
 	void Select(int? id)
@@ -769,6 +656,31 @@ public partial class HarbourSlice : Node3D
 		{
 			var hit = colony.Buildings.Find(b => Mathf.Abs(p.X - b.X) <= b.Footprint / 2f && Mathf.Abs(p.Z - b.Z) <= b.Footprint / 2f);
 			Select(hit?.Id);
+		}
+		// Building: a click places the active card; belts are dragged into rows (press, drag, release). Dismantle removes
+		// what is clicked. The build card stays active, so a row of machines is click, click, click.
+		if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } click && colony.ActiveTool is string tool && camera.GroundAt(click.Position) is Vector3 at)
+		{
+			var tile = (Deposits.Tile(at.X), Deposits.Tile(at.Z));
+			if (tool == "belt")
+			{
+				if (click.Pressed) beltFrom = tile;
+				else if (beltFrom is { } from) { BuildBeltRow(from, tile); beltFrom = null; }
+			}
+			else if (click.Pressed && tool == "demolish")
+			{
+				if (sim.At(tile.Item1, tile.Item2) is { } target && !sim.Demolish(target.Id)) Say("The lighthouse cannot be dismantled");
+			}
+			else if (click.Pressed) TryBuild(tool, tile.Item1, tile.Item2);
+			if (!click.Pressed || tool != "belt") UpdatePlacement(at.X, at.Z);
+		}
+		if (e is InputEventKey { Pressed: true, Echo: false } cmd)
+		{
+			// R turns the building being placed, or the selected one; U, P and Q act on the selection, as the inspector shows.
+			if (cmd.Keycode == Key.R) { if (colony.ActiveTool != null) { placeDir = (placeDir + 1) % 4; UpdatePlacement(colony.HoverX, colony.HoverZ); } else Act("rotate"); }
+			if (cmd.Keycode == Key.U) Act("upgrade");
+			if (cmd.Keycode == Key.P) Act("pause");
+			if (cmd.Keycode == Key.Q) Act("dismantle");
 		}
 		if (e is InputEventMouseMotion motion && camera.PlayerControl && camera.GroundAt(motion.Position) is Vector3 g) Hover(g.X, g.Z);
 	}
@@ -808,12 +720,8 @@ public partial class HarbourSlice : Node3D
 	public override void _Process(double delta)
 	{
 		float dt = (float)delta, t = (float)Time.GetTicksMsec() / 1000f;
-		foreach (var b in belts)
-			for (int i = 0; i < b.Items.Count; i++)
-			{
-				b.Offsets[i] = (b.Offsets[i] + b.Speed * dt * 0.25f) % b.Length;
-				b.Items[i].Position = new Vector3(0, 0.15f, b.Offsets[i] - b.Length / 2);
-			}
+		// The simulation advances in fixed steps; cargo is drawn between them (SimView).
+		StepSim(dt);
 		if (beamPivot != null) beamPivot.RotationDegrees = new Vector3(0, t * 12f, 0);
 		// Light slows enemies (owner, 29 Nov 2026): the beam's cone (it turns with beamPivot) and every street lamp.
 		float heading = Mathf.DegToRad(beamPivot?.RotationDegrees.Y ?? 0);
@@ -858,12 +766,6 @@ public partial class HarbourSlice : Node3D
 		// Furnace mouths breathe: a slow swell with a quick flicker on top.
 		foreach (var (light, phase) in furnaces)
 			light.LightEnergy = (dusk ? 3.5f : 1.4f) * (.8f + .15f * Mathf.Sin(t * 1.3f + phase) + .08f * Mathf.Sin(t * 9.7f + phase * 3));
-		// Slice presentation: the selected machine's cycle bar runs at its real cycle time.
-		if (colony.Selected is { Seconds: > 0 } sel)
-		{
-			int i = colony.Buildings.IndexOf(sel);
-			colony.Buildings[i] = sel with { Cycle = Mathf.PosMod(sel.Cycle + dt * sel.Speed / sel.Seconds, 1f) };
-		}
 	}
 
 	async System.Threading.Tasks.Task Capture(string dir)
@@ -871,6 +773,9 @@ public partial class HarbourSlice : Node3D
 		DirAccess.MakeDirRecursiveAbsolute(dir);
 		// Every shot goes through the player's camera with the HUD on: what the player sees, nothing staged.
 		camera.PlayerControl = false;
+		// The factory has run for 45 s of simulation, so belts carry cargo and storage has filled (real production).
+		sim.Advance(900);
+		GD.Print($"simulated 45 s: plate {sim.Stock["plate"]}, gear {sim.Stock["gear"]}, wood {sim.Stock["wood"]}");
 		var shots = new (string name, Vector3 focus, float zoom)[]
 		{
 			("island", new Vector3(0, 0, 0), CameraMath.MaxZoom),
@@ -919,25 +824,75 @@ public partial class HarbourSlice : Node3D
 			GetViewport().GetTexture().GetImage().SavePng($"{dir}/{(dusk ? "dusk-" : "")}place-drill-edge.png");
 			var fit = colony.Placement;
 			GD.Print($"captured place-drill-edge (drill at {fit.X},{fit.Z}: {fit.OreTiles}/{fit.Tiles} ore tiles, {(fit.Ok ? "fits" : fit.Blocked)})");
+			// Then build it, with a belt row from its outlet east into the ore collector, and let it run: ore flows in.
+			placeDir = 0;
+			TryBuild("drill", fit.X, fit.Z);
+			var (ox, oz) = ColonySim.Edge(fit.X, fit.Z, 3, 0);
+			BuildBeltRow((ox, oz), (-27, oz));
 			Place(null);
+			for (int f = 0; f < 400; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			camera.Snap(new Vector3(fit.X + 4, Height(fit.X, fit.Z), fit.Z), 8f);
+			for (int f = 0; f < 16; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			GetViewport().GetTexture().GetImage().SavePng($"{dir}/{(dusk ? "dusk-" : "")}play-built.png");
+			var built = sim.Buildings.FindLast(b => b.Kind.Id == "drill");
+			GD.Print($"captured play-built (drill {built.X},{built.Z} level {built.Level}, {sim.Buildings.FindAll(b => b.Kind.Id == "belt").Count} belt tiles, notice {notice ?? "none"}, wood {sim.Stock["wood"]})");
 		}
-		var stock = new List<ColonyView.Resource>(colony.Resources);
+		// The live input path, as a player uses it: real mouse events through Godot's input system pick the smelter card's
+		// tool, click a spot to build, then drag a belt row. The log says what the simulation got.
+		{
+			var spot = new Vector3(-30, 0, 22);
+			camera.Snap(new Vector3(spot.X, Height(spot.X, spot.Z), spot.Z), CameraMath.DefaultZoom);
+			for (int f = 0; f < 8; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Vector2 Screen(float x, float z) => camera.UnprojectPosition(new Vector3(x, Height(x, z), z));
+			void Mouse(Vector2 at, bool? press)
+			{
+				Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+				if (press is bool p) Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = p, Position = at, GlobalPosition = at });
+			}
+			int before = sim.Buildings.Count;
+			Place("smelter"); Mouse(Screen(spot.X, spot.Z), true); Mouse(Screen(spot.X, spot.Z), false);
+			for (int f = 0; f < 4; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Place("belt"); Mouse(Screen(spot.X + 3, spot.Z), true); Mouse(Screen(spot.X + 9, spot.Z), null); Mouse(Screen(spot.X + 9, spot.Z), false);
+			for (int f = 0; f < 4; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			Place(null);
+			for (int f = 0; f < 12; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			GetViewport().GetTexture().GetImage().SavePng($"{dir}/play-click.png");
+			bool smelter = sim.At((int)spot.X, (int)spot.Z) is { Kind.Id: "smelter" };
+			int row = 0; for (int x = (int)spot.X + 3; x <= (int)spot.X + 9; x++) if (sim.At(x, (int)spot.Z) is { Kind.Id: "belt", Dir: 0 }) row++;
+			GD.Print($"captured play-click (mouse built: smelter {(smelter ? "yes" : "no")}, belt row {row}/7 facing east, {sim.Buildings.Count - before} new, notice {notice ?? "none"})");
+		}
+		// Wood: a sawmill at the edge of the nearest grove, then 30 s of play; the log says what it cut.
+		{
+			(int x, int z) best = (0, 0); int most = 0;
+			for (int r = 20; r < 70 && most < 12; r += 2)
+				for (int a = 0; a < 48; a++)
+				{
+					int x = Mathf.RoundToInt(Mathf.Cos(a * Mathf.Tau / 48) * r), z = Mathf.RoundToInt(Mathf.Sin(a * Mathf.Tau / 48) * r);
+					if (sim.Blocker("sawmill", x, z) == null && sim.TreesNear(x, z) > most) { most = sim.TreesNear(x, z); best = (x, z); }
+				}
+			int wood = sim.Stock["wood"];
+			placeDir = 0; TryBuild("sawmill", best.x, best.z);
+			sim.Advance(20 * 30);
+			camera.Snap(new Vector3(best.x, Height(best.x, best.z), best.z), 8f);
+			for (int f = 0; f < 16; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			GetViewport().GetTexture().GetImage().SavePng($"{dir}/play-sawmill.png");
+			GD.Print($"captured play-sawmill ({best.x},{best.z}, {most} trees in reach, wood {wood} → {sim.Stock["wood"]} after 30 s, notice {notice ?? "none"})");
+		}
 		foreach (var s in inspectorShots)
 		{
 			var target = colony.Buildings.Find(b => b.Type == s.kind && b.Level == s.level);
 			if (target == null) continue;
-			colony.Resources.Clear();
-			colony.Resources.AddRange(s.shortage ? stock.ConvertAll(r => r.Id is "plate" or "steel" ? r with { Amount = r.Id == "plate" ? 31 : 2 } : r) : stock);
+			var saved = new Dictionary<string, int>(sim.Stock);
+			if (s.shortage) { sim.Stock["plate"] = 31; sim.Stock["steel"] = 2; }
 			Select(target.Id);
 			camera.Snap(new Vector3(target.X - 3, Height(target.X, target.Z), target.Z + 1), 9f);
 			for (int f = 0; f < 20; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			GetViewport().GetTexture().GetImage().SavePng($"{dir}/{s.name}.png");
 			GD.Print($"captured {s.name}");
+			foreach (var (item, n) in saved) sim.Stock[item] = n;
 		}
 		GetTree().Quit();
 	}
-
-	class Belt { public Node3D Frame; public float Length, Speed; public List<MeshInstance3D> Items = new(); public List<float> Offsets = new(); }
 
 	class Walker
 	{

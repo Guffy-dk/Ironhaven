@@ -18,6 +18,8 @@ public static class FactoryLayout
 		new(-26, 6, -13, 6, "ore"),     // past the smelter inputs
 		new(-22, 2, -9, 2, "plate"),    // north smelter row → warehouse
 		new(-22, 10, -9, 10, "plate"),  // south smelter row → warehouse
+		new(-21, 14, -6, 14, "gear"),   // assemblers → south warehouse
+		new(-6, 14, -6, 13, "gear"),
 	};
 
 	static FactoryLayout()
@@ -44,7 +46,8 @@ public static class FactoryLayout
 		// one per era (2, 3 and 3 sawtooth roof bays at levels 2, 7 and 11), taking plates from the south plate belt.
 		// South of the smelters, nearest the camera: north of them the stacks hid the roofs (first capture).
 		int[] shop = { 2, 7, 11 };
-		for (int k = 0; k < 3; k++) Machines.Add(new("assembler", shop[k], -21 + k * 5, 12, 3, 0, 0, 0, -1));
+		// Gears leave by the south side onto a belt that runs east and turns north into the south warehouse.
+		for (int k = 0; k < 3; k++) Machines.Add(new("assembler", shop[k], -21 + k * 5, 12, 3, 0, 1, 0, -1));
 		// Warehouses across the three eras (owner approved the hero test, 29 Nov 2026): 4 doors, 3 lanterns, 2 cranes.
 		// The two fed by the plate belts take them in at their west wall; the third stands by the harbour road.
 		Machines.Add(new("warehouse", 4, -6, 2, 5, 0, 0));
