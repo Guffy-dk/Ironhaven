@@ -50,6 +50,15 @@ test('the deposit is ice-scoured banded-iron bedrock (ART_BIBLE v1.1, hero test)
  assert.ok(Math.max(...jasper)<=.35,'jasper is dark red, not orange confetti');assert.match(rock,/caked \* 0\.35/);
 });
 
+test('light slows enemies: the lighthouse beam and street lamps (owner, 29 Nov 2026)',async()=>{
+ const rules=await read('godot/scripts/LightRules.cs'),slice=await read('godot/scripts/HarbourSlice.cs'),ref=await read('docs/godot/GAME_0.22_REFERENCE.md');
+ assert.match(rules,/public const float LitSpeed = \.65f;/);assert.match(rules,/public const float LampRadius = 6f;/);
+ assert.match(slice,/LightRules\.InBeam\(x, z, 0, 0, bx, bz, reach, half\)/,'the turning beam slows what it lights');
+ assert.match(slice,/foreach \(var l in lampSpots\) if \(LightRules\.InLamp\(x, z, l\.X, l\.Z\)\)/,'every street lamp slows what it lights');
+ assert.match(slice,/float speed = Speed \* LightFactor;/);assert.match(slice,/Rig\.SpeedScale = speed \//,'the walk cycle slows with the body, so feet do not slide');
+ assert.match(ref,/Owner rule \(29 Nov 2026\): light slows enemies/);
+});
+
 test('AgX tone mapping and a lower, warmer daylight sun',async()=>{
  const slice=await read('godot/scripts/HarbourSlice.cs');
  assert.match(slice,/ToneMapper\.Agx/);assert.doesNotMatch(slice,/ToneMapper\.Aces/);

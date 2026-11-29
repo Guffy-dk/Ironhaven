@@ -380,6 +380,7 @@ public partial class HarbourSlice : Node3D
 	const float CellSize = 32f, FarZoom = 30f;
 	readonly List<(MultiMesh mm, Mesh near, Mesh far)> farSwaps = new();
 	readonly List<MultiMeshInstance3D> farHidden = new();
+	readonly List<Vector3> lampSpots = new();
 	bool farTrees;
 
 	// Keep every `keep`-th quad (two triangles) of the large card surfaces; small surfaces (trunk, bark) stay whole.
@@ -523,6 +524,7 @@ public partial class HarbourSlice : Node3D
 		var lamps = new List<Transform3D>();
 		foreach (var (x, z) in new[] { (-19f, 0f), (-11f, 0f), (-19f, 12f), (-11f, 12f), (6f, 14f) }) lamps.Add(new Transform3D(Basis.Identity.Scaled(Vector3.One * 0.55f), new Vector3(x, Height(x, z), z)));
 		Scatter("nature-street_lamp_01", lamps);
+		foreach (var l in lamps) lampSpots.Add(l.Origin);
 		// The lamps give real 2700 K light at dusk: warm pools on the yard (ART_BIBLE: lamps and furnaces take over).
 		foreach (var l in lamps)
 			AddChild(new OmniLight3D { Position = l.Origin + new Vector3(0, 2.1f, 0), LightColor = new Color(1f, .72f, .42f), LightEnergy = dusk ? 2.2f : 0, OmniRange = 7, ShadowEnabled = dusk });
@@ -693,7 +695,16 @@ public partial class HarbourSlice : Node3D
 				b.Items[i].Position = new Vector3(0, 0.15f, b.Offsets[i] - b.Length / 2);
 			}
 		if (beamPivot != null) beamPivot.RotationDegrees = new Vector3(0, t * 12f, 0);
-		foreach (var w in walkers) w.Step(dt);
+		// Light slows enemies (owner, 29 Nov 2026): the beam's cone (it turns with beamPivot) and every street lamp.
+		float heading = Mathf.DegToRad(beamPivot?.RotationDegrees.Y ?? 0);
+		float bx = -Mathf.Sin(heading), bz = -Mathf.Cos(heading), reach = beam?.SpotRange ?? 0, half = Mathf.DegToRad(beam?.SpotAngle ?? 0);
+		bool Lit(float x, float z)
+		{
+			if (LightRules.InBeam(x, z, 0, 0, bx, bz, reach, half)) return true;
+			foreach (var l in lampSpots) if (LightRules.InLamp(x, z, l.X, l.Z)) return true;
+			return false;
+		}
+		foreach (var w in walkers) w.Step(dt, Lit);
 		StepShowcase(dt);
 		// Far trees past FarZoom (with a little hysteresis so it does not flicker at the threshold).
 		bool wantFar = farTrees ? camera.Zoom > FarZoom * .9f : camera.Zoom > FarZoom;
@@ -781,9 +792,13 @@ public partial class HarbourSlice : Node3D
 		public Node3D Node; public Vector3 Start; public float Speed, Phase, Travel; public bool Heavy;
 		public AnimationPlayer Rig;      // rigged species (Shore Runner): skeletal walk, attack, hit, death
 		public float StrideLength = .9f; // tiles per walk cycle: playback follows distance covered, so feet do not slide
-		public void Step(float dt)
+		public float LightFactor = 1f;   // owner rule: light slows enemies (LightRules)
+		public void Step(float dt, Func<float, float, bool> lit = null)
 		{
-			Travel += Speed * dt;
+			var here = Node.Position;
+			LightFactor = LightRules.Ease(LightFactor, lit?.Invoke(here.X, here.Z) ?? false, dt);
+			float speed = Speed * LightFactor;
+			Travel += speed * dt;
 			var dir = (-Start).Normalized();
 			var at = Start + dir * Mathf.PosMod(Travel, Start.Length() - 24f);
 			if (Rig != null)
@@ -791,7 +806,7 @@ public partial class HarbourSlice : Node3D
 				Node.Position = new Vector3(at.X, Height(at.X, at.Z), at.Z);
 				Node.Rotation = new Vector3(0, Mathf.Atan2(dir.X, dir.Z), 0);
 				if (Rig.CurrentAnimation != "walk") Rig.Play("walk");
-				Rig.SpeedScale = Speed / StrideLength * (float)Rig.GetAnimation("walk").Length;
+				Rig.SpeedScale = speed / StrideLength * (float)Rig.GetAnimation("walk").Length;
 				return;
 			}
 			float gait = Mathf.Sin(Travel * (Heavy ? 2.2f : 4.5f) + Phase);

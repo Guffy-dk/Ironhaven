@@ -65,6 +65,15 @@ static class IslandMath
 		Check(MathF.Abs(CameraMath.PanTravel(1, 0, 28, false) / CameraMath.PanTravel(1, 0, 14, false) - 2) < 1e-4f, "pan speed scales with zoom, so it feels the same at every zoom");
 		Check(CameraMath.WheelZoom(CameraMath.MinZoom, -5) == CameraMath.MinZoom && CameraMath.WheelZoom(CameraMath.MaxZoom, 5) == CameraMath.MaxZoom, "zoom stays within its limits");
 		Check(MathF.Abs(CameraMath.WheelZoom(10, 1) / 10 - CameraMath.WheelZoom(40, 1) / 40) < 1e-5f, "a wheel notch scales zoom by the same factor everywhere");
+		// Owner, 29 Nov 2026: light slows enemies (lighthouse beam and street lamps).
+		Check(LightRules.InBeam(0, -40, 0, 0, 0, -1, 90, .25f) && !LightRules.InBeam(30, -40, 0, 0, 0, -1, 90, .25f) && !LightRules.InBeam(0, -95, 0, 0, 0, -1, 90, .25f), "the beam lights what is inside its cone and reach only");
+		Check(LightRules.InLamp(3, 4, 0, 0) && !LightRules.InLamp(5, 5, 0, 0), "a street lamp lights a six-tile radius");
+		float f = 1; for (int i = 0; i < 4; i++) f = LightRules.Ease(f, true, .05f);
+		Check(f < 1 && f > LightRules.LitSpeed, $"speed eases down instead of snapping ({f:0.00} after 0.2 s)");
+		for (int i = 0; i < 40; i++) f = LightRules.Ease(f, true, .05f);
+		Check(MathF.Abs(f - LightRules.LitSpeed) < 1e-5f, "lit hostiles settle at the lit speed");
+		for (int i = 0; i < 40; i++) f = LightRules.Ease(f, false, .05f);
+		Check(f == 1, "speed recovers fully in darkness");
 		return failures == 0 ? 0 : 1;
 	}
 }
