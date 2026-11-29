@@ -82,18 +82,20 @@ public partial class HarbourSlice : Node3D
 			// AgX rolls highlights off without ACES's saturated orange push, so painted timber, slate and
 			// rust keep their own hues under a low sun.
 			TonemapMode = Godot.Environment.ToneMapper.Agx,
-			TonemapExposure = dusk ? 0.8f : 1.15f,
+			// Dusk pass 1 (0.8 exposure, sky at 0.35) hid the factory; silhouettes must still read at swarm time.
+			TonemapExposure = dusk ? 1.2f : 1.15f,
 			SsaoEnabled = true, SsaoRadius = 1.2f, SsaoIntensity = 1.6f,
 			SdfgiEnabled = true, SdfgiUseOcclusion = true, SdfgiCascades = 4, SdfgiMinCellSize = 0.25f,
 			GlowEnabled = true, GlowIntensity = dusk ? 1.1f : 0.35f, GlowBloom = 0.05f,
 			VolumetricFogEnabled = true,
-			VolumetricFogDensity = dusk ? 0.022f : 0.004f,
-			VolumetricFogAlbedo = dusk ? new Color(0.62f, 0.66f, 0.72f) : new Color(0.88f, 0.92f, 0.96f),
+			// Dusk fog thinner than pass 1 (0.022 washed the scene out); dark blue-grey so lamps and furnaces stand out.
+			VolumetricFogDensity = dusk ? 0.008f : 0.004f,
+			VolumetricFogAlbedo = dusk ? new Color(0.42f, 0.47f, 0.55f) : new Color(0.88f, 0.92f, 0.96f),
 			VolumetricFogAnisotropy = 0.6f,
 			AdjustmentEnabled = true, AdjustmentSaturation = dusk ? 0.85f : 0.96f, AdjustmentContrast = 1.04f,
 		};
 		env.SkyRotation = new Vector3(0, Mathf.DegToRad(140), 0);
-		if (dusk) env.BackgroundEnergyMultiplier = 0.35f;
+		if (dusk) env.BackgroundEnergyMultiplier = 0.75f;
 		world = new WorldEnvironment { Environment = env };
 		AddChild(world);
 		sun = new DirectionalLight3D
@@ -101,7 +103,7 @@ public partial class HarbourSlice : Node3D
 			// A lower, warmer late-morning sun: longer shadows model the rooflines and rock, and grazing
 			// light picks out the wet iron ground. Noon-high light flattened everything into a diorama.
 			LightColor = dusk ? new Color(1f, 0.62f, 0.42f) : new Color(1f, 0.9f, 0.76f),
-			LightEnergy = dusk ? 0.55f : 2.3f,
+			LightEnergy = dusk ? 1.0f : 2.3f,
 			ShadowEnabled = true, DirectionalShadowMaxDistance = 160f, ShadowBlur = 1.2f,
 			RotationDegrees = dusk ? new Vector3(-12, 120, 0) : new Vector3(-30, 128, 0),
 		};
@@ -502,6 +504,13 @@ public partial class HarbourSlice : Node3D
 		var lamps = new List<Transform3D>();
 		foreach (var (x, z) in new[] { (-19f, 0f), (-11f, 0f), (-19f, 12f), (-11f, 12f), (6f, 14f) }) lamps.Add(new Transform3D(Basis.Identity.Scaled(Vector3.One * 0.55f), new Vector3(x, Height(x, z), z)));
 		Scatter("nature-street_lamp_01", lamps);
+		// The lamps give real 2700 K light at dusk: warm pools on the yard (ART_BIBLE: lamps and furnaces take over).
+		foreach (var l in lamps)
+			AddChild(new OmniLight3D { Position = l.Origin + new Vector3(0, 2.1f, 0), LightColor = new Color(1f, .72f, .42f), LightEnergy = dusk ? 2.2f : 0, OmniRange = 7, ShadowEnabled = dusk });
+		// Work lamps over each drill's discharge, so the drill field reads during a swarm.
+		if (dusk)
+			foreach (var m in FactoryLayout.Machines.FindAll(m => m.Kind == "drill"))
+				AddChild(new OmniLight3D { Position = new Vector3(m.X + m.OutX * 1.2f, Height(m.X, m.Z) + 2.4f, m.Z), LightColor = new Color(1f, .78f, .5f), LightEnergy = 1.6f, OmniRange = 5 });
 	}
 
 	void BuildHostiles()

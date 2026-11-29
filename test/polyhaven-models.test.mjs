@@ -85,5 +85,6 @@ test('smelter: level = era + stack count over all 11 levels (ART_BIBLE v1.1, own
  const slice=await readFile('godot/scripts/HarbourSlice.cs','utf8'),layout=await readFile('godot/scripts/FactoryLayout.cs','utf8');
  assert.match(slice,/Model\(\$"\{m\.Kind\}-\{m\.Level\}"/,'models come from the layout by kind and level');
  for(const kind of ['drill','smelter','warehouse'])assert.match(layout,new RegExp(`new\\("${kind}", `),kind);
- assert.match(layout,/1 \+ lv % 3/,'drill levels 1–3 side by side');assert.match(layout,/new\("warehouse", 3,/);
+ assert.match(layout,/int\[\] west = \{ 1, 5, 9 \}, east = \{ 4, 8, 11 \}/,'drills across all three eras, low and high head counts');
+ assert.match(layout,/int\[\] north = \{ 1, 4, 5 \}, south = \{ 8, 9, 11 \}/,'smelters across all three eras');assert.match(layout,/new\("warehouse", 3,/);
 });
