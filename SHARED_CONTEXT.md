@@ -342,6 +342,15 @@ State reconciled 23 November 2026; this is a snapshot, not a scheduler configura
 - Evidence: `docs/design/hero/ore-final/` (deposit-hover, drills, close, etc.; 1080p through the game camera with the HUD). Tests: `godot/tests` 50/50 (3 new readout checks); Node Godot tests 19/19 (1 new). Benchmark (RTX 5070, 200 runners): default zoom 80 fps mean / 72 fps 1%-low; zoom 48: 82 / 55, unchanged.
 - Open: the deposit is still small on the island-wide minimap. **Proposal:** a Factorio-style resource overlay while placing a drill, for the simulation.
 
+### 2026-11-29 — Claude Code — the max test plays like a player: more production lines, from 227 to 84 minutes
+
+- **Owner (29 Nov 2026):** "The test is to make sure it is possible to make all components and that everything works. Build more factories and production lines in the scripted gameplay if it takes 12 hours to run. That is excessive."
+- **Scripted player** (`Playthrough.cs`, test only; the game rules are unchanged). Timings are simulated minutes to max every type, each change verified by the test:
+  1. **Expansion:** before the climb it lays out 15 extra lines as plain rows, each part touching the next, no belts. Mine lines: drill → smelter → warehouse, five on iron and two on copper. Shop lines: warehouse → machine → warehouse, the machine drawing from the warehouse at its back; six steel, two circuit and one gear line. It finds room itself: mine lines on at least 5 deposit tiles, shop lines on free ground south of the colony, all under the player's placement rules. One iron line found no room on the field. **227 → 148 min.**
+  2. **Line upgrades:** every line machine goes to level 6 (2.25× for mines and smelters, before components are needed). **148 → 119 min.**
+  3. **Stock management:** machines whose product has more than 1500 in storage are paused, and resumed when it drops (smelters always run). Before this, steel, gears and components filled to 8000 while plates ran dry. **119 → 84 min.**
+- **Verified:** all 21 types at max in **84 simulated minutes**, no resource below zero. New checks: at least 12 lines built (15 were), and max within two hours of play. `godot/tests` 174/174 (the whole run about 1 minute), Node 32/32.
+
 ### 2026-11-29 — Claude Code — test: one building of every type to max level
 
 - **Owner (29 Nov 2026):** "The goal is to reach max level on at least one building of each type, since that takes the late-game components." The owner clarified this is a goal for the test.

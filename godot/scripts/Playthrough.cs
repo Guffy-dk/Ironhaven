@@ -138,11 +138,102 @@ public class Playthrough
 		"sawmill", "drill", "smelter", "assembler", "foundry", "copperDrill", "circuitLab", "componentFactory", "coalMine", "generator",
 		"coalGenerator", "warehouse", "lighthouse", "belt", "splitter", "lamp", "turret", "gunTurret", "mortar", "pulseTurret", "wall",
 	};
+	// Expansion (owner, 29 Nov 2026: "build more factories and production lines in the scripted gameplay if it takes
+	// 12 hours"): before the climb, extra lines laid out as simple rows, each part touching the next, no belts needed.
+	//   Mine line:  drill → smelter → warehouse (the drill's front feeds the smelter, the smelter's front the warehouse)
+	//   Shop line:  warehouse → machine → warehouse (the machine draws from the warehouse at its back)
+	public record Line(string Name, (string Kind, int Dx, int Dz)[] Parts, string Deposit);
+	static readonly (string, int, int)[] MineParts = { ("DRILL", 0, 0), ("smelter", 3, 0), ("warehouse", 7, 0) };
+	static (string, int, int)[] Shop(string machine) => new[] { ("warehouse", 0, 0), (machine, 4, 0), ("warehouse", 8, 0) };
+	public static readonly Line[] Expansion =
+	{
+		new("iron line", MineParts, "ore"), new("iron line", MineParts, "ore"), new("iron line", MineParts, "ore"),
+		new("copper line", MineParts, "copperOre"), new("copper line", MineParts, "copperOre"),
+		new("steel line", Shop("foundry"), null), new("steel line", Shop("foundry"), null), new("steel line", Shop("foundry"), null), new("steel line", Shop("foundry"), null),
+		new("circuit line", Shop("circuitLab"), null), new("circuit line", Shop("circuitLab"), null),
+		new("gear line", Shop("assembler"), null),
+		new("iron line", MineParts, "ore"), new("iron line", MineParts, "ore"), new("steel line", Shop("foundry"), null), new("steel line", Shop("foundry"), null),
+	};
+	int expansion; readonly List<Step> pending = new(); readonly List<int> lineMachines = new();
+	public const int Stockpile = 1500; // the player pauses a machine whose product has more than this in storage
+	public const int LineLevel = 6; // lines are upgraded to 6 (2.25× speed for mines and smelters) before components are needed
+	public int LinesBuilt;
+
+	// Find room for a line: mine lines on their deposit (the drill on at least 5 deposit tiles), shop lines on free
+	// ground south of the colony. Every part must pass the same placement rules a player has.
+	List<Step> Place(Line line)
+	{
+		string drill = line.Deposit == "ore" ? "drill" : "copperDrill";
+		IEnumerable<(int x, int z)> Anchors()
+		{
+			if (line.Deposit != null)
+			{
+				float cx = line.Deposit == "ore" ? IslandShape.OreX : IslandShape.CopperX, cz = line.Deposit == "ore" ? IslandShape.OreZ : IslandShape.CopperZ;
+				for (int r = 0; r < 18; r++) for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) if (Math.Max(Math.Abs(dx), Math.Abs(dz)) == r) yield return ((int)cx + dx, (int)cz + dz);
+			}
+			else for (int row = 0; row < 12; row++) for (int col = 0; col < 8; col++) yield return (-60 + col * 13, 24 + row * 6);
+		}
+		foreach (var (x, z) in Anchors())
+		{
+			var steps = new List<Step>(); bool ok = true;
+			foreach (var (kind, dx, dz) in line.Parts)
+			{
+				string k = kind == "DRILL" ? drill : kind;
+				if (Sim.Blocker(k, x + dx, z + dz) != null || Overlaps(k, x + dx, z + dz)) { ok = false; break; }
+				if (kind == "DRILL") { int n = 0; foreach (var (tx, tz) in ColonySim.Footprint(x, z, 3)) if (Deposits.ItemAt(tx, tz) == line.Deposit) n++; if (n < 5) { ok = false; break; } }
+				steps.Add(new Step(k, x + dx, z + dz, 0));
+			}
+			if (ok) return steps;
+		}
+		return null;
+	}
+	// Parts already planned but not yet built hold their ground.
+	bool Overlaps(string kind, int x, int z)
+	{
+		int r = (ColonySim.Kinds[kind].Size - 1) / 2;
+		foreach (var s in pending)
+		{
+			int q = (ColonySim.Kinds[s.Kind].Size - 1) / 2;
+			if (Math.Abs(s.X - x) <= r + q && Math.Abs(s.Z - z) <= r + q) return true;
+		}
+		return false;
+	}
+
+	// One step per check: plan the next line when the last is built, then build its parts as they become affordable.
+	bool Expand()
+	{
+		if (pending.Count == 0)
+		{
+			if (expansion >= Expansion.Length) return false;
+			var steps = Place(Expansion[expansion]);
+			if (steps == null) { Log.Add($"{Sim.Time,7:0}s no room for {Expansion[expansion].Name}"); expansion++; return true; }
+			pending.AddRange(steps); expansion++;
+			Log.Add($"{Sim.Time,7:0}s planning {Expansion[expansion - 1].Name} at {steps[0].X},{steps[0].Z}");
+		}
+		var next = pending[0];
+		var error = Sim.Build(next.Kind, next.X, next.Z, next.Dir);
+		if (error == null) { if (next.Kind != "warehouse") lineMachines.Add(Sim.Buildings[^1].Id); pending.RemoveAt(0); if (pending.Count == 0) { LinesBuilt++; Log.Add($"{Sim.Time,7:0}s line {LinesBuilt} running"); } }
+		else if (!error.StartsWith("Need")) { Log.Add($"{Sim.Time,7:0}s line part {next.Kind} at {next.X},{next.Z}: {error}"); pending.Clear(); }
+		return true;
+	}
+
 	int storeRing;
 	void ClimbToMax()
 	{
 		if (!MaxGoal || Next < Steps.Count) return;
-		// Economy first: the copper street's smelter is the circuits' bottleneck (first max test: copper held at 2/s, the
+		// Pause what is overstocked so its inputs go where they are short (third max test: steel, gears and components
+		// piled up to 8000 while plates ran dry); smelters keep running, plates and copper are the base of everything.
+		foreach (var b in Sim.Buildings)
+			if (b.Kind.Role == ColonySim.Role.Machine && b.Kind.Id != "smelter")
+			{
+				string made = b.Kind.Recipes[0].Output;
+				bool full = Sim.Stock[made] > Stockpile;
+				if (full != b.Paused) Sim.TogglePause(b.Id);
+			}
+		if (Expand()) return;		// Then speed the lines up: every line machine to level 6, cheapest first (second max test: plates were the limit).
+		ColonySim.Building slow = null;
+		foreach (var id in lineMachines) if (Sim.Find(id) is { } m && m.Level < LineLevel && (slow == null || m.Level < slow.Level)) slow = m;
+		if (slow != null) { foreach (var (item, n) in ColonySim.UpgradeCost(slow)) if (n > Sim.Capacity) { MoreStorage(); return; } Sim.Upgrade(slow.Id); return; }		// Economy first: the copper street's smelter is the circuits' bottleneck (first max test: copper held at 2/s, the
 		// component factory took nine simulated hours), so it climbs to max before the types do.
 		if (Sim.At(40, -18) is { Kind.Id: "smelter" } copper && copper.Level < copper.Kind.MaxLevel)
 		{

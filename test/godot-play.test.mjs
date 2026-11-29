@@ -73,4 +73,6 @@ test('the max goal is tested: one building of every type to its top level (owner
  assert.match(play,/public bool MaxGoal;/);assert.match(play,/if \(n > Sim\.Capacity\) \{ MoreStorage\(\); return; \}/,'builds storage when a price exceeds capacity');
  assert.match(checks,/foreach \(var kind in ColonySim\.Kinds\.Keys\) check\(tp\.Maxed\.Contains\(kind\)/,'every type must reach max');
  assert.match(view,/new Playthrough\(sim\) \{ MaxGoal = true \}/,'--autoplay pursues the same goal');
+ assert.match(play,/public static readonly Line\[\] Expansion =/,'extra production lines before the climb');assert.match(play,/bool full = Sim\.Stock\[made\] > Stockpile;/,'overstocked machines are paused');
+ assert.match(checks,/top\.Time < 120 \* 60/,'every type at max within two hours of play');
 });
