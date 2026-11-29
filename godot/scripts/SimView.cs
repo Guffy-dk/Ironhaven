@@ -395,7 +395,7 @@ public partial class HarbourSlice
 	Playthrough autoplay; float autoplayLimit; string autoplayShots; int shotIndex;
 	void StartAutoplay(float seconds, int speed, string shots)
 	{
-		autoplay = new Playthrough(sim); autoplayLimit = seconds; gameSpeed = speed; autoplayShots = shots;
+		autoplay = new Playthrough(sim) { MaxGoal = true }; autoplayLimit = seconds; gameSpeed = speed; autoplayShots = shots;
 		GD.Print($"AUTOPLAY start: {autoplay.Steps.Count} steps, timber yard at {autoplay.Steps[0].X},{autoplay.Steps[0].Z}, speed {speed}×, limit {seconds:0} s real time");
 		if (shots != null) DirAccess.MakeDirRecursiveAbsolute(shots);
 		_ = RunAutoplay();

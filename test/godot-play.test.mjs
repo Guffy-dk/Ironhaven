@@ -68,3 +68,9 @@ test('the preview release builds on a tag push, ships a patcher and points the p
  assert.match(wf,/mkdir -p previews/,'the pointer file is created on main if it is missing');assert.match(wf,/if: \$\{\{ !cancelled\(\) \}\}/);
  const patcher=await read('.github/workflows/release-preview-patcher.yml');assert.match(patcher,/tags: \['preview-patcher-v\*'\]/);assert.match(patcher,/gh release upload "preview-v\$version" release\\Ironhaven-Patcher\.exe --clobber/);
 });
+test('the max goal is tested: one building of every type to its top level (owner, 29 Nov 2026)',async()=>{
+ const play=await read('godot/scripts/Playthrough.cs'),checks=await read('godot/tests/SimChecks.cs'),view=await read('godot/scripts/SimView.cs');
+ assert.match(play,/public bool MaxGoal;/);assert.match(play,/if \(n > Sim\.Capacity\) \{ MoreStorage\(\); return; \}/,'builds storage when a price exceeds capacity');
+ assert.match(checks,/foreach \(var kind in ColonySim\.Kinds\.Keys\) check\(tp\.Maxed\.Contains\(kind\)/,'every type must reach max');
+ assert.match(view,/new Playthrough\(sim\) \{ MaxGoal = true \}/,'--autoplay pursues the same goal');
+});

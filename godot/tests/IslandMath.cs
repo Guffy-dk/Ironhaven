@@ -102,6 +102,7 @@ static class IslandMath
 		Check(agrees, "the hover readout and the grid use the same ore tiles");
 		int oreTiles = 0; for (int x = -80; x < 30; x++) for (int z = -60; z < 40; z++) if (Deposits.IsOreTile(x, z)) oreTiles++;
 		Check(oreTiles > 150 && oreTiles < 500, $"the iron field covers {oreTiles} tiles, the visibly iron ground, not a halo in the turf");
+		MaxCost.Report();
 		SimChecks.Run(Check);
 		return failures == 0 ? 0 : 1;
 	}

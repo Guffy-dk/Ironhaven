@@ -342,6 +342,22 @@ State reconciled 23 November 2026; this is a snapshot, not a scheduler configura
 - Evidence: `docs/design/hero/ore-final/` (deposit-hover, drills, close, etc.; 1080p through the game camera with the HUD). Tests: `godot/tests` 50/50 (3 new readout checks); Node Godot tests 19/19 (1 new). Benchmark (RTX 5070, 200 runners): default zoom 80 fps mean / 72 fps 1%-low; zoom 48: 82 / 55, unchanged.
 - Open: the deposit is still small on the island-wide minimap. **Proposal:** a Factorio-style resource overlay while placing a drill, for the simulation.
 
+### 2026-11-29 — Claude Code — test: one building of every type to max level
+
+- **Owner (29 Nov 2026):** "The goal is to reach max level on at least one building of each type, since that takes the late-game components." The owner clarified this is a goal for the test.
+- **Cost overview** (`godot/tests/MaxCost.cs`, printed by the test run): taking one building of each of the 21 types to its top level costs about 27,800 wood, 84,600 plates, 8,400 gears, 12,000 steel, 5,900 circuits and 820 components. The largest single price is 4,174 plates (component factory to 11), more than the starting per-resource capacity.
+- **Scripted player, max phase** (`Playthrough.MaxGoal`):
+  - After the plan, it climbs one type at a time to max, production first, using the highest-level building of each type.
+  - It builds an extra warehouse whenever a price exceeds capacity.
+  - It first maxes the copper street's smelter: in the first attempt copper held at 2 per second and the component factory took nine simulated hours; pulse turret and barricade never got there in 12 h.
+  - `--autoplay` now pursues the same goal.
+- **Verified (headless test, peaceful):**
+  - All 21 types reach max (belts 21, the rest 11) in 227 simulated minutes, with no resource below zero. The test takes about 80 s.
+  - Order reached: production at 15–28 min, component factory at 143 min, coal and power at 165–188 min, defence by 227 min.
+  - At the end steel is the bottleneck: one foundry feeds a component factory that wants about 11 steel per second.
+- Tests: `godot/tests` 172/172 (22 new: one check per type plus the stock check); Node 32/32. The game code is unchanged, so `preview-v0.2.0` stays the playtest build.
+- **Not tested:** the max climb with swarms on, or by a person; whether 3¾ hours to max everything is the right pace (a balance question for the owner and playtesters).
+
 ### 2026-11-29 — Claude Code — the whole game playable in Godot, tested by a scripted player, released to the patcher
 
 - **Owner request (29 Nov 2026, Danish, summarised):**

@@ -97,6 +97,7 @@ public class Playthrough
 			return; // wait for materials
 		}
 		Defend();
+		ClimbToMax();
 		foreach (var kind in ColonySim.Kinds.Keys)
 		{
 			if (Upgraded.Contains(kind)) continue;
@@ -124,6 +125,54 @@ public class Playthrough
 		ColonySim.Building weakest = null;
 		foreach (var b in Sim.Buildings) if (b.Kind.Role == ColonySim.Role.Turret && b.Level < b.Kind.MaxLevel && (weakest == null || b.Level < weakest.Level)) weakest = b;
 		if (weakest != null) Sim.Upgrade(weakest.Id);
+	}
+	// The max goal (owner, 29 Nov 2026: "reach max level on at least one building of each type, since that takes the
+	// late-game components" - as a test). After the plan, the player takes one building of every type to its top level:
+	// production first so the economy grows, the highest-level building of each type, and an extra warehouse whenever
+	// an upgrade costs more of a resource than storage can hold.
+	public bool MaxGoal;
+	public readonly HashSet<string> Maxed = new();
+	public bool MaxDone => Maxed.Count >= ColonySim.Kinds.Count;
+	static readonly string[] MaxOrder =
+	{
+		"sawmill", "drill", "smelter", "assembler", "foundry", "copperDrill", "circuitLab", "componentFactory", "coalMine", "generator",
+		"coalGenerator", "warehouse", "lighthouse", "belt", "splitter", "lamp", "turret", "gunTurret", "mortar", "pulseTurret", "wall",
+	};
+	int storeRing;
+	void ClimbToMax()
+	{
+		if (!MaxGoal || Next < Steps.Count) return;
+		// Economy first: the copper street's smelter is the circuits' bottleneck (first max test: copper held at 2/s, the
+		// component factory took nine simulated hours), so it climbs to max before the types do.
+		if (Sim.At(40, -18) is { Kind.Id: "smelter" } copper && copper.Level < copper.Kind.MaxLevel)
+		{
+			foreach (var (item, n) in ColonySim.UpgradeCost(copper)) if (n > Sim.Capacity) { MoreStorage(); return; }
+			if (Sim.Upgrade(copper.Id) == null) Log.Add($"{Sim.Time,7:0}s copper smelter → level {copper.Level}");
+			return;
+		}		foreach (var kind in MaxOrder)
+		{
+			if (Maxed.Contains(kind)) continue;
+			ColonySim.Building top = null;
+			foreach (var b in Sim.Buildings) if (b.Kind.Id == kind && (top == null || b.Level > top.Level)) top = b;
+			if (top == null) continue;
+			if (top.Level >= top.Kind.MaxLevel) { Maxed.Add(kind); Log.Add($"{Sim.Time,7:0}s {kind} at max level {top.Level}"); continue; }
+			var cost = ColonySim.UpgradeCost(top);
+			foreach (var (item, n) in cost)
+				if (n > Sim.Capacity) { MoreStorage(); return; }    // storage cannot hold the price yet: build a warehouse first
+			if (Sim.Upgrade(top.Id) == null) Log.Add($"{Sim.Time,7:0}s {kind} → level {top.Level}");
+			return;                                                 // one type at a time, in order: save up for it
+		}
+	}
+	void MoreStorage()
+	{
+		for (int tries = 0; tries < 200; tries++, storeRing++)
+		{
+			// Warehouses in rows south of the harbour yard, 6 tiles apart.
+			int x = -40 + (storeRing % 14) * 6, z = 60 + (storeRing / 14) * 6;
+			if (Sim.Blocker("warehouse", x, z) != null) continue;
+			if (Sim.Build("warehouse", x, z, 0) == null) { Log.Add($"{Sim.Time,7:0}s extra warehouse at {x},{z} (capacity {Sim.Capacity})"); storeRing++; }
+			return;
+		}
 	}
 	// Headless: run until done or the time runs out (simulated seconds).
 	public void Run(float seconds)

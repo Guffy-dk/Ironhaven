@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Ironhaven;
 
 // Checks of the game simulation (ColonySim), headless. Owner, 29 Nov 2026: 60 ticks per second; every building type can
@@ -89,6 +90,17 @@ static class SimChecks
 		foreach (var res in ColonySim.Stored) check(play.Produced.GetValueOrDefault(res) > 0 && play.Consumed.GetValueOrDefault(res) > 0, $"{res} was obtained and used ({play.Produced.GetValueOrDefault(res):0} in, {play.Consumed.GetValueOrDefault(res)} out)");
 		check(p.LowestStock >= 0, $"stock never went below zero (lowest {p.LowestStock})");
 
+		// The max goal: from the same start, one building of every type to its top level (21 for belts, 11 otherwise),
+		// which needs the late-game components. Peaceful, as a test of the economy and the upgrade path.
+		var top = Peaceful(); top.SeedFromLayout(); top.SetTrees(grove);
+		var tp = new Playthrough(top, -40, 41) { MaxGoal = true };
+		for (int s = 0; s < 12 * 3600 && !tp.MaxDone; s++) { top.Advance(ColonySim.TicksPerSecond); tp.Tick(); }
+		var missing = new List<string>(); foreach (var k in ColonySim.Kinds.Keys) if (!tp.Maxed.Contains(k)) missing.Add(k);
+		Console.WriteLine($"     max goal: {tp.Maxed.Count}/{ColonySim.Kinds.Count} types at max after {top.Time / 60:0} min (missing {string.Join(",", missing)}); lowest stock {tp.LowestStock}");
+		foreach (var line in tp.Log) if (line.Contains("at max") || line.Contains("extra warehouse")) Console.WriteLine("       " + line);
+		Console.WriteLine($"       stock: {string.Join(" ", ColonySim.Stored.Select(s => s + ":" + top.Stock[s]))} capacity {top.Capacity}");
+		foreach (var kind in ColonySim.Kinds.Keys) check(tp.Maxed.Contains(kind), $"{kind} reached max level ({ColonySim.Kinds[kind].MaxLevel})");
+		check(tp.LowestStock >= 0, "no resource went below zero on the way to max");
 		// Playable with swarms: the scripted player, attacked from the second minute, survives the first ten swarms.
 		var real = new ColonySim(); real.SeedFromLayout(); real.SetTrees(grove);
 		var rp = new Playthrough(real, -40, 41);
