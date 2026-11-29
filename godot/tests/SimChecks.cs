@@ -112,6 +112,24 @@ static class SimChecks
 		check(!real.Lost && real.Wave >= 10, $"the scripted player survives ten swarms (swarm {real.Wave}, lost {real.Lost}, {real.Buildings.Count} buildings)");
 		rp.Play(16 * ColonySim.IntervalSeconds + 300); // the rest of the campaign, reported (balance information, not a pass condition)
 		Console.WriteLine($"     full campaign: swarm {real.Wave} of {ColonySim.FinalWave}, won {real.Won}, lost {real.Lost}, {real.Buildings.Count} buildings, {real.Time:0} s");
+		// Save and load (owner: every menu button must work): a colony mid-swarm comes back the same.
+		var saved = new ColonySim(); saved.SeedFromLayout(); saved.Advance(60 * 30); saved.CallSwarm(); saved.Advance(60 * 5);
+		string json = null;
+		try { json = saved.Save(); } catch (Exception e) { Console.WriteLine("     save threw " + e.GetType().Name + ": " + e.Message); }
+		check(json != null, "a colony can be saved");
+		if (json != null)
+		{
+			var loaded = new ColonySim(); loaded.Load(json);
+			bool sameStock = true; foreach (var s in ColonySim.Stored) if (loaded.Stock[s] != saved.Stock[s]) sameStock = false;
+			check(loaded.Tick == saved.Tick && loaded.Wave == saved.Wave && loaded.Buildings.Count == saved.Buildings.Count && loaded.Hostiles.Count == saved.Hostiles.Count && sameStock,
+				$"loading restores time, swarm, buildings, hostiles and stock ({loaded.Buildings.Count}/{saved.Buildings.Count} buildings, {loaded.Hostiles.Count}/{saved.Hostiles.Count} hostiles)");
+			int cargo0 = 0, cargo1 = 0; foreach (var b in saved.Buildings) cargo0 += b.Cargo.Count; foreach (var b in loaded.Buildings) cargo1 += b.Cargo.Count;
+			check(cargo0 == cargo1 && cargo0 > 0, $"belt cargo is saved ({cargo1}/{cargo0})");
+			loaded.Advance(60 * 10); check(!loaded.Lost, "a loaded colony keeps running");
+		}
+		var aim = new ColonySim(); aim.SeedFromLayout(); aim.AimBeam(0, 20); aim.Advance(1);
+		check(!aim.BeamAuto && MathF.Abs(aim.BeamHeading - MathF.PI / 2) < 1e-4f, "Aim light holds the beam where it was aimed");
+		aim.SetAutoBeam(true); aim.Advance(1); check(aim.BeamAuto, "Auto light hands the beam back to the swarm side");
 		// Swarms: they land, walk in, are shot, are slowed by light, and the lighthouse can fall.
 		var war = new ColonySim(); war.SeedFromLayout(); war.CallSwarm(); war.Advance(1);
 		check(war.Wave == 1 && war.Hostiles.Count == ColonySim.SwarmSize(1), $"a called swarm lands ({war.Hostiles.Count} hostiles)");

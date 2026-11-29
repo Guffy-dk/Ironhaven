@@ -64,7 +64,7 @@ test('the preview release builds on a tag push, ships a patcher and points the p
  assert.match(wf,/gh release upload "preview-v\$version" release\\Ironhaven-Patcher\.exe/,'the patcher with the preview channel is attached');
  assert.match(wf,/git push origin channel:main/,'previews\/channel.json on main is updated after verification');
  assert.match(wf,/--notes-file godot\/PREVIEW_NOTES\.md/);assert.match(notes,/Godot preview/);
- assert.match(await read('godot/preview-version.json'),/"version":"0\.2\.0"/);
+ assert.match(await read('godot/preview-version.json'),/"version":"0\.2\.\d+"/);
  assert.match(wf,/mkdir -p previews/,'the pointer file is created on main if it is missing');assert.match(wf,/if: \$\{\{ !cancelled\(\) \}\}/);
  const patcher=await read('.github/workflows/release-preview-patcher.yml');assert.match(patcher,/tags: \['preview-patcher-v\*'\]/);assert.match(patcher,/gh release upload "preview-v\$version" release\\Ironhaven-Patcher\.exe --clobber/);
 });
@@ -75,4 +75,14 @@ test('the max goal is tested: one building of every type to its top level (owner
  assert.match(view,/new Playthrough\(sim\) \{ MaxGoal = true \}/,'--autoplay pursues the same goal');
  assert.match(play,/public static readonly Line\[\] Expansion =/,'extra production lines before the climb');assert.match(play,/bool full = Sim\.Stock\[made\] > Stockpile;/,'overstocked machines are paused');
  assert.match(checks,/top\.Time < 120 \* 60/,'every type at max within two hours of play');
+});
+test('every menu and HUD button works (owner, 29 Nov 2026), checked by --uitest through the real GUI',async()=>{
+ const hud=await read('godot/scripts/Hud.cs'),view=await read('godot/scripts/SimView.cs'),slice=await read('godot/scripts/HarbourSlice.cs'),sim=await read('godot/scripts/ColonySim.cs');
+ for(const a of ['resume','save','load','restart','settings','fullscreen','vsync','quality','help','quit'])assert.match(hud,new RegExp(`MenuButton\\("[^"]*", "${a}"`),`menu: ${a}`);
+ for(const a of ['autoLight','aimLight','help','menu','callSwarm','pauseGame','speed'])assert.match(hud,new RegExp(`OnAction\\?\\.Invoke\\("${a}"\\)`),`HUD: ${a}`);
+ assert.doesNotMatch(hud,/Btn\("♪"/,'no dead sound button');assert.doesNotMatch(hud,/COLONY DETAILS|Details & settings|"–   ×"/,'no dead labels dressed as buttons');
+ assert.match(hud,/static void Centre\(Control c\)/,'menus are centred by explicit anchors (the preset left them half off screen)');
+ assert.match(view,/case "save":[\s\S]*sim\.Save\(\)/);assert.match(view,/case "load":[\s\S]*ReloadCurrentScene/);assert.match(view,/cfg\.Save\(SettingsPath\)/,'settings are remembered');
+ assert.match(sim,/public string Save\(\)/);assert.match(sim,/public void Load\(string json\)/);assert.match(sim,/public void AimBeam\(float x, float z\)/);
+ assert.match(slice,/Key\.F1/);assert.match(slice,/cmd\.Keycode == Key\.L/);assert.match(view,/async System\.Threading\.Tasks\.Task UiTestSteps\(\)/,'--uitest clicks every button');
 });

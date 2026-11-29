@@ -45,6 +45,9 @@ public class ColonyView
 	// Victory or defeat, shown across the screen; game speed (1, 2 or 4).
 	public string Banner;
 	public int Speed = 1;
+	// The Esc menu, its settings, and the help screen (owner, 29 Nov 2026: every menu button must work).
+	public bool MenuOpen, SettingsOpen, HelpOpen, HasSave, Fullscreen, VSync = true;
+	public string Quality = "High";
 }
 
 // Build-bar content: one card per building, grouped as in 0.22 (Z/X/C/V/N/J), extended by the new game later.

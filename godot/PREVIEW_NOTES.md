@@ -17,6 +17,10 @@ Install and update it from the Ironhaven patcher (choose **Godot preview**). The
 - Click a building to inspect it: U upgrade, P pause, Q dismantle.
 - WASD or arrows move the camera, the mouse wheel zooms, middle mouse drags.
 - Call swarm brings the next swarm early. Ⅱ pauses; 1× changes speed (1×, 2×, 4×).
+- Esc or ☰: menu with save, load, restart, settings (full screen, VSync, graphics quality) and quit. ? or F1: help.
+- Auto light lets the beam follow the swarm; L aims it at the mouse.
 
-**Not in this preview yet:** saving, multiplayer, the tutorial and moving buildings.
+**New in 0.2.1:** working menu, settings, save and load, help, and beam control.
+
+**Not in this preview yet:** sound, multiplayer, the tutorial and moving buildings.
 Please report anything that breaks, looks wrong or feels slow.

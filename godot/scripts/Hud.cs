@@ -162,7 +162,6 @@ public partial class Hud : CanvasLayer
 		row.AddChild(L(title, display, 16, BrassHi));
 		if (extra != null) row.AddChild(L(extra, mono, 12, Dim));
 		row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-		row.AddChild(L("–   ×", mono, 13, Dim));
 		return row;
 	}
 
@@ -212,8 +211,9 @@ public partial class Hud : CanvasLayer
 		resourceRow = new HBoxContainer(); resourceRow.AddThemeConstantOverride("separation", 4); resourceRow.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
 		row.AddChild(resourceRow);
 		var actions = new HBoxContainer(); actions.AddThemeConstantOverride("separation", 6);
-		var pill = Btn("●  " + View.Connection, 12); pill.AddThemeColorOverride("font_color", Sea); actions.AddChild(pill);
-		actions.AddChild(Btn("♪", 14)); actions.AddChild(Btn("?", 14)); actions.AddChild(Btn("☰", 14));
+		// Help and the menu (the sound and connection buttons come back with sound and multiplayer).
+		var help = Btn("?", 14); help.Pressed += () => OnAction?.Invoke("help"); actions.AddChild(help);
+		var menu = Btn("☰", 14); menu.Pressed += () => OnAction?.Invoke("menu"); actions.AddChild(menu);
 		row.AddChild(actions);
 	}
 
@@ -264,7 +264,6 @@ public partial class Hud : CanvasLayer
 		waveFill.AddThemeStyleboxOverride("background", bg); waveFill.AddThemeStyleboxOverride("fill", fg); w.AddChild(waveFill);
 		var foot = new HBoxContainer(); waveDetail = L("", mono, 10, Muted);
 		foot.AddChild(waveDetail); foot.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); var call = Btn("Call swarm ↗", 11); call.Pressed += () => OnAction?.Invoke("callSwarm"); foot.AddChild(call); w.AddChild(foot);
-		col.AddChild(L("▸  COLONY DETAILS", mono, 11, BrassHi));
 	}
 
 	// ---------- building inspector (redesign, owner 28 Nov 2026: "really tedious to look at; buttons, costs, text") ----------
@@ -452,7 +451,6 @@ public partial class Hud : CanvasLayer
 		if (b.Output != null) Action(ActionButton(b.Condition == ColonyView.State.Paused ? "Resume" : "Pause", "P"), "pause");
 		if (b.Type != "lighthouse") Action(ActionButton("Dismantle", "Q", true), "dismantle");
 		inspectorBody.AddChild(actions);
-		inspectorBody.AddChild(L("▸  Details & settings", textMedium, 13, BrassHi));
 	}
 
 	void BuildMap()
@@ -493,7 +491,68 @@ public partial class Hud : CanvasLayer
 
 	// Placement readout beside the cursor while a build card is active: what is being placed, its footprint, how many
 	// of its tiles lie on ore (for drills), and what blocks it.
-	Button speedButton;
+	Button speedButton, autoLightButton;
+
+	// ---------- Esc menu, settings and help ----------
+	PanelContainer menuPanel, helpPanel; VBoxContainer settingsBox; Button loadButton, displayButton, vsyncButton, qualityButton;
+	Button MenuButton(string label, string action, VBoxContainer into)
+	{
+		var b = Btn(label, 16); b.CustomMinimumSize = new Vector2(300, 40); b.Pressed += () => OnAction?.Invoke(action); into.AddChild(b); return b;
+	}
+	// Explicit anchors in the middle and growth both ways (SetAnchorsPreset(Center) left the menu around the top-left
+	// corner, half off screen: found by the --uitest click test, 29 Nov 2026).
+	static void Centre(Control c)
+	{
+		c.AnchorLeft = c.AnchorRight = c.AnchorTop = c.AnchorBottom = .5f;
+		c.OffsetLeft = c.OffsetRight = c.OffsetTop = c.OffsetBottom = 0;
+		c.GrowHorizontal = c.GrowVertical = Control.GrowDirection.Both;
+	}
+	void BuildMenu()
+	{
+		menuPanel = PlatePanel(18); root.AddChild(menuPanel); menuPanel.Visible = false;
+		Centre(menuPanel);
+		var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", 8); menuPanel.AddChild(col);
+		col.AddChild(L("IRONHAVEN", display, 34, Ink, HorizontalAlignment.Center));
+		col.AddChild(L("Game paused", mono, 12, Muted, HorizontalAlignment.Center));
+		MenuButton("Resume  (Esc)", "resume", col);
+		MenuButton("Save game", "save", col);
+		loadButton = MenuButton("Load game", "load", col);
+		MenuButton("Restart", "restart", col);
+		MenuButton("Settings", "settings", col);
+		settingsBox = new VBoxContainer(); settingsBox.AddThemeConstantOverride("separation", 6); col.AddChild(settingsBox);
+		displayButton = MenuButton("", "fullscreen", settingsBox); vsyncButton = MenuButton("", "vsync", settingsBox); qualityButton = MenuButton("", "quality", settingsBox);
+		MenuButton("Help  (F1)", "help", col);
+		MenuButton("Quit to desktop", "quit", col);
+
+		helpPanel = PlatePanel(18); root.AddChild(helpPanel); helpPanel.Visible = false;
+		Centre(helpPanel);
+		var h = new VBoxContainer(); h.AddThemeConstantOverride("separation", 6); helpPanel.AddChild(h);
+		h.AddChild(L("HOW TO PLAY", display, 28, BrassHi));
+		h.AddChild(L("Build a factory on the island and hold the lighthouse against 25 swarms.", text, 15, Ink));
+		foreach (var line in new[]
+		{
+			"Build bar: Z production · X defence · C power · V logistics · keys 1–9 pick a card",
+			"Click to build · drag to lay a belt row · R rotates · Esc or right click cancels",
+			"Click a building: U upgrade · R rotate · P pause · Q dismantle",
+			"Machines take input from a belt at their back, or from a warehouse their back touches",
+			"Drills need their ore under them; sawmills need trees within 5 tiles",
+			"Generators burn wood or coal from storage; without power everything slows",
+			"Light slows hostiles: Auto light follows the swarm, L aims the beam at the mouse",
+			"Camera: WASD or arrows · mouse wheel zooms · middle mouse drags",
+			"Ⅱ pauses · 1× changes speed · Call swarm brings the next swarm early",
+		}) h.AddChild(L("•  " + line, text, 14, Muted));
+		var close = Btn("Close", 14); close.Pressed += () => OnAction?.Invoke("help"); h.AddChild(close);
+	}
+	void UpdateMenu()
+	{
+		if (menuPanel == null) BuildMenu();
+		menuPanel.Visible = View.MenuOpen && !View.HelpOpen; helpPanel.Visible = View.HelpOpen;
+		settingsBox.Visible = View.SettingsOpen; loadButton.Disabled = !View.HasSave;
+		displayButton.Text = "Display: " + (View.Fullscreen ? "Full screen" : "Window");
+		vsyncButton.Text = "VSync: " + (View.VSync ? "On" : "Off");
+		qualityButton.Text = "Graphics: " + View.Quality;
+		if (autoLightButton != null) autoLightButton.Text = "Auto light: " + (View.AutoLight ? "ON" : "OFF");
+	}
 	Label notice, banner;
 	void UpdateNotice()
 	{
@@ -502,7 +561,7 @@ public partial class Hud : CanvasLayer
 			// Victory or defeat across the middle of the screen.
 			banner = L("", display, 56, BrassHi, HorizontalAlignment.Center);
 			banner.AddThemeConstantOverride("outline_size", 10); banner.AddThemeColorOverride("font_outline_color", PlateLo);
-			root.AddChild(banner); banner.SetAnchorsPreset(Control.LayoutPreset.Center); banner.Position = new Vector2(-500, -60); banner.Size = new Vector2(1000, 120);
+			root.AddChild(banner); Centre(banner); banner.CustomMinimumSize = new Vector2(1000, 120);
 		}
 		banner.Text = View.Banner ?? ""; banner.Visible = View.Banner != null;
 		if (speedButton != null) speedButton.Text = $"{View.Speed}×";
@@ -510,7 +569,7 @@ public partial class Hud : CanvasLayer
 		{
 			notice = L("", textBold, 16, Danger, HorizontalAlignment.Center);
 			notice.AddThemeConstantOverride("outline_size", 6); notice.AddThemeColorOverride("font_outline_color", PlateLo);
-			root.AddChild(notice); notice.SetAnchorsPreset(Control.LayoutPreset.CenterTop); notice.Position = new Vector2(-300, 74); notice.Size = new Vector2(600, 24);
+			root.AddChild(notice); notice.AnchorLeft = notice.AnchorRight = .5f; notice.OffsetTop = 112; notice.GrowHorizontal = Control.GrowDirection.Both; notice.CustomMinimumSize = new Vector2(600, 24);
 		}
 		notice.Text = View.Notice ?? ""; notice.Visible = View.Notice != null;
 	}
@@ -566,8 +625,8 @@ public partial class Hud : CanvasLayer
 		root.AddChild(col);
 		col.AnchorTop = col.AnchorBottom = 1; col.OffsetLeft = 8; col.OffsetTop = -126; col.OffsetBottom = -8; col.OffsetRight = 168;
 		var plate = PlatePanel(6); var inner = new VBoxContainer(); inner.AddThemeConstantOverride("separation", 4); plate.AddChild(inner);
-		var auto = Btn("Auto light: ON", 12); autoLight = null; inner.AddChild(auto);
-		inner.AddChild(Btn("Aim light (L)", 12));
+		autoLightButton = Btn("Auto light: ON", 12); autoLightButton.Pressed += () => OnAction?.Invoke("autoLight"); inner.AddChild(autoLightButton);
+		var aim = Btn("Aim light (L)", 12); aim.Pressed += () => OnAction?.Invoke("aimLight"); inner.AddChild(aim);
 		var zoom = new HBoxContainer(); zoom.AddThemeConstantOverride("separation", 4);
 		var plus = Btn("+", 14); plus.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; plus.Pressed += () => { if (Camera != null) Camera.TargetZoom = CameraMath.WheelZoom(Camera.TargetZoom, -2); };
 		var minus = Btn("−", 14); minus.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; minus.Pressed += () => { if (Camera != null) Camera.TargetZoom = CameraMath.WheelZoom(Camera.TargetZoom, 2); };
@@ -638,7 +697,7 @@ public partial class Hud : CanvasLayer
 	double refreshTimer;
 	public override void _Process(double delta)
 	{
-		UpdateBadges(); UpdateDepositTip(); UpdatePlaceTip(); UpdateNotice();
+		UpdateBadges(); UpdateDepositTip(); UpdatePlaceTip(); UpdateNotice(); UpdateMenu();
 		// The cycle bar moves every frame without rebuilding the inspector.
 		if (cycleMeter != null && IsInstanceValid(cycleMeter) && View.Selected is { } sel) cycleMeter.Value = sel.Cycle;
 		refreshTimer -= delta; if (refreshTimer > 0) return; refreshTimer = .2;

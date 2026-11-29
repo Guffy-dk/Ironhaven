@@ -41,6 +41,9 @@ public partial class HarbourSlice : Node3D
 		if (Array.IndexOf(off, "shadows") >= 0) sun.ShadowEnabled = false;
 		if (Array.IndexOf(off, "trees") >= 0) foreach (var mm in FindChildren("*", "MultiMeshInstance3D", false, false)) ((Node3D)mm).Visible = false; // all scatter
 		if (Array.IndexOf(off, "hud") >= 0) hud.Visible = false;
+		// The player's settings (display, vsync, quality); review captures, benchmarks and autoplay keep their own.
+		bool tooling = Array.Exists(args, a => a.StartsWith("--capture") || a.StartsWith("--benchmark") || a.StartsWith("--autoplay") || a == "--showcase" || a.StartsWith("--uitest"));
+		if (!tooling) LoadSettings();
 		var bench = Array.Find(args, a => a.StartsWith("--benchmark"));
 		if (bench != null)
 		{
@@ -73,6 +76,7 @@ public partial class HarbourSlice : Node3D
 			int speed = int.Parse(Array.Find(args, a => a.StartsWith("--speed="))?.Substring(8) ?? "1");
 			StartAutoplay(limit, speed, Array.Find(args, a => a.StartsWith("--autoplay-shots="))?.Substring(17));
 		}
+		if (Array.Exists(args, a => a is "--uitest" or "--uitest-display")) _ = UiTest();
 		var capture = Array.Find(args, a => a.StartsWith("--capture="));
 		if (capture != null) _ = Capture(capture.Substring("--capture=".Length));
 	}
@@ -674,7 +678,16 @@ public partial class HarbourSlice : Node3D
 			var cards = BuildCatalog.Cards[colony.ActiveTab]; int i = (int)(key.Keycode - Key.Key1);
 			if (i < cards.Length) Place(colony.ActiveTool == cards[i].Type ? null : cards[i].Type);
 		}
-		if (e is InputEventKey { Pressed: true, Keycode: Key.Escape } || e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true })
+		// Esc: cancel the tool, else clear the selection, else open or close the menu. F1: help.
+		if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F1 }) { Act("help"); return; }
+		if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape })
+		{
+			if (colony.HelpOpen) Act("help"); else if (colony.MenuOpen) Act("resume");
+			else if (colony.ActiveTool != null) Place(null); else if (colony.SelectedId != null) Select(null); else Act("menu");
+			return;
+		}
+		if (colony.MenuOpen || colony.HelpOpen) return; // the world waits while the menu or help is open
+		if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true })
 		{
 			if (colony.ActiveTool != null) Place(null); else Select(null);
 		}
@@ -711,6 +724,7 @@ public partial class HarbourSlice : Node3D
 			if (cmd.Keycode == Key.U) Act("upgrade");
 			if (cmd.Keycode == Key.P) Act("pause");
 			if (cmd.Keycode == Key.Q) Act("dismantle");
+			if (cmd.Keycode == Key.L) Act("aimLight");
 		}
 		if (e is InputEventMouseMotion motion && camera.PlayerControl && camera.GroundAt(motion.Position) is Vector3 g) Hover(g.X, g.Z);
 	}

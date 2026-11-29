@@ -113,6 +113,10 @@ public class ColonySim
 	public static readonly float[] SideBearing = { MathF.PI, -MathF.PI / 2, 0, MathF.PI / 2, -MathF.PI / 4, MathF.PI / 4, 3 * MathF.PI / 4, -3 * MathF.PI / 4 };
 	public float PowerSupply, PowerLoad, PowerFactor = 1;
 	public float BeamHeading; // radians, x = cos, z = sin: the lighthouse beam turns toward the swarm side
+	public bool BeamAuto = true; public float BeamManual;
+	// Aim light (L): point the beam at a spot and hold it there; Auto light hands it back to the swarm side.
+	public void AimBeam(float x, float z) { BeamAuto = false; BeamManual = MathF.Atan2(z, x); }
+	public void SetAutoBeam(bool on) { BeamAuto = on; if (!on) BeamManual = BeamHeading; }
 	public const float BeamReach = 90, BeamHalfAngle = 14 * MathF.PI / 180;
 	readonly Random rng = new(417);
 
@@ -486,8 +490,9 @@ public class ColonySim
 
 	void Swarms()
 	{
-		// The beam turns toward the side of the current or next swarm and sweeps across it.
-		BeamHeading = SideBearing[SwarmSide] + .45f * MathF.Sin(Time * .5f);
+		// Auto light: the beam turns toward the side of the current or next swarm and sweeps across it. Otherwise it holds
+		// where the player aimed it.
+		BeamHeading = BeamAuto ? SideBearing[SwarmSide] + .45f * MathF.Sin(Time * .5f) : BeamManual;
 		if (Wave < FinalWave)
 		{
 			Countdown -= Step;
@@ -638,5 +643,61 @@ public class ColonySim
 		Build("generator", 6, -5, 0, free: true);
 		foreach (var (x, z) in new[] { (-34, 6), (-34, -18), (6, -10), (10, 18), (0, -6), (9, 0), (0, 6), (-3, -4) }) Build("turret", x, z, 0, free: true);
 		foreach (var (x, z) in new[] { (-19, 0), (-11, 0), (-18, 13), (-13, 13), (6, 14) }) Build("lamp", x, z, 0, free: true);
+	}
+
+	// ---------- save and load (one slot; owner, 29 Nov 2026: every menu button must work) ----------
+	public class SavedCargo { public string Item; public float Pos; }
+	public class SavedBuilding
+	{
+		public string Kind, OutputItem, Current; public int X, Z, Dir, InDir, Level, Output, Turn, Shots; public float Hp, Progress, Fuel; public bool Working, Paused;
+		public Dictionary<string, int> Held = new(); public List<SavedCargo> Cargo = new();
+	}
+	public class SavedHostile { public int Id, TargetId; public string Species; public float X, Z, Hp, MaxHp, Speed, Damage, Cooldown, Light; public bool CoreHunter; }
+	public class SaveData
+	{
+		public int Version = 1; public long Tick; public int Wave, SwarmSide, WaveSide; public float Countdown, BeamManual; public bool Won, Lost, BeamAuto;
+		public Dictionary<string, int> Stock = new(), Consumed = new(); public Dictionary<string, float> Produced = new();
+		public List<SavedBuilding> Buildings = new(); public List<SavedHostile> Hostiles = new();
+	}
+	static readonly System.Text.Json.JsonSerializerOptions Json = new() { IncludeFields = true };
+
+	public string Save()
+	{
+		var d = new SaveData { Tick = Tick, Wave = Wave, SwarmSide = SwarmSide, WaveSide = WaveSide, Countdown = Countdown, BeamManual = BeamManual, Won = Won, Lost = Lost, BeamAuto = BeamAuto,
+			Stock = new(Stock), Consumed = new(Consumed), Produced = new(Produced) };
+		foreach (var b in Buildings)
+		{
+			var s = new SavedBuilding { Kind = b.Kind.Id, X = b.X, Z = b.Z, Dir = b.Dir, InDir = b.InDir, Level = b.Level, Output = b.Output, OutputItem = b.OutputItem, Current = b.Current?.Output,
+				Turn = b.Turn, Shots = b.Shots, Hp = b.Hp, Progress = b.Progress, Fuel = b.Fuel, Working = b.Working, Paused = b.Paused, Held = new(b.Held) };
+			foreach (var c in b.Cargo) s.Cargo.Add(new SavedCargo { Item = c.Item, Pos = c.Pos });
+			d.Buildings.Add(s);
+		}
+		foreach (var h in Hostiles)
+			d.Hostiles.Add(new SavedHostile { Id = h.Id, TargetId = h.TargetId, Species = h.Species, X = h.X, Z = h.Z, Hp = h.Hp, MaxHp = h.MaxHp, Speed = h.Speed, Damage = h.Damage, Cooldown = h.Cooldown, Light = h.Light, CoreHunter = h.CoreHunter });
+		return System.Text.Json.JsonSerializer.Serialize(d, Json);
+	}
+
+	// Load into a fresh simulation (subscribe to its events first, so the scene builds as it loads).
+	public void Load(string json)
+	{
+		var d = System.Text.Json.JsonSerializer.Deserialize<SaveData>(json, Json);
+		Tick = d.Tick; Wave = d.Wave; SwarmSide = d.SwarmSide; WaveSide = d.WaveSide; Countdown = d.Countdown; BeamManual = d.BeamManual; Won = d.Won; Lost = d.Lost; BeamAuto = d.BeamAuto;
+		foreach (var (k, v) in d.Stock) Stock[k] = v;
+		foreach (var (k, v) in d.Consumed) Consumed[k] = v;
+		foreach (var (k, v) in d.Produced) Produced[k] = v;
+		foreach (var s in d.Buildings)
+		{
+			if (!Kinds.ContainsKey(s.Kind) || Build(s.Kind, s.X, s.Z, s.Dir, s.Level, free: true) != null) continue;
+			var b = Buildings[^1];
+			b.InDir = s.InDir; b.Output = s.Output; b.OutputItem = s.OutputItem; b.Turn = s.Turn; b.Shots = s.Shots; b.Hp = s.Hp; b.Progress = s.Progress; b.Fuel = s.Fuel; b.Working = s.Working; b.Paused = s.Paused;
+			if (b.Kind.Recipes != null) b.Current = Array.Find(b.Kind.Recipes, r => r.Output == s.Current);
+			foreach (var (k, v) in s.Held) b.Held[k] = v;
+			foreach (var c in s.Cargo) { var cargo = new Cargo { Item = c.Item, Pos = c.Pos }; (cargo.X, cargo.Z) = Along(b, MathF.Min(c.Pos, 1)); cargo.PrevX = cargo.X; cargo.PrevZ = cargo.Z; b.Cargo.Add(cargo); }
+		}
+		foreach (var h in d.Hostiles)
+		{
+			Hostiles.Add(new Hostile { Id = h.Id, TargetId = h.TargetId, Species = h.Species, X = h.X, Z = h.Z, PrevX = h.X, PrevZ = h.Z, Hp = h.Hp, MaxHp = h.MaxHp, Speed = h.Speed, Damage = h.Damage, Cooldown = h.Cooldown, Light = h.Light, CoreHunter = h.CoreHunter });
+			nextHostile = Math.Max(nextHostile, h.Id + 1);
+		}
 	}
 }

@@ -30,7 +30,7 @@ test('the HUD has the approved 0.22 layout and reads only the colony view',async
  const hud=await read('godot/scripts/Hud.cs');
  for(const part of ['BuildTopBar','BuildWarning','BuildSwarms','BuildInspector','BuildMap','BuildLightTools','BuildToolbar','UpdateBadges'])assert.match(hud,new RegExp(`void ${part}\\(`),part);
  // The inspector's old "SELECTED BUILDING" header was replaced by the redesign's medallion and name (owner, 28 Nov 2026).
- for(const label of ['POWER · GEN / LOAD','STORAGE · ALL ITEMS','SWARMS','Call swarm','Aim light (L)','Details & settings'])assert.ok(hud.includes(label),label);
+ for(const label of ['POWER · GEN / LOAD','STORAGE · ALL ITEMS','SWARMS','Call swarm','Aim light (L)','Quit to desktop'])assert.ok(hud.includes(label),label);
  assert.match(hud,/levels = Camera\.Zoom < BadgeLevelZoom/,'level numbers at play zoom, as in 0.22');assert.match(hud,/BadgeLevelZoom = 45/);
  assert.doesNotMatch(hud,/HarbourSlice|SliceColony/,'the HUD does not reach into the scene');
  const view=await read('godot/scripts/ColonyView.cs');

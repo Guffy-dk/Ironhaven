@@ -21,11 +21,17 @@ public partial class HarbourSlice
 	float simTime => sim == null ? 0 : sim.Time;
 	int gameSpeed = 1; bool gamePaused;
 
+	// Load game reloads the scene and builds the colony from the save instead of the starting layout.
+	static string pendingLoad;
+	const string SavePath = "user://save.json", SettingsPath = "user://settings.cfg";
+
 	void BuildSim()
 	{
 		sim = new ColonySim();
 		sim.Added += OnSimAdded; sim.Removed += OnSimRemoved; sim.Changed += b => { OnSimRemoved(b); OnSimAdded(b); };
-		sim.SeedFromLayout();
+		if (pendingLoad != null) { sim.Load(pendingLoad); pendingLoad = null; Say("Game loaded"); }
+		else sim.SeedFromLayout();
+		colony.HasSave = FileAccess.FileExists(SavePath); // the menu's Load is enabled whenever a save exists
 		BuildCargo();
 	}
 
@@ -206,7 +212,7 @@ public partial class HarbourSlice
 	void StepSim(float dt)
 	{
 		if (sim == null) return;
-		if (!gamePaused) simClock += Mathf.Min(dt, .25f) * gameSpeed; // a long hitch does not run seconds of simulation in one frame
+		if (!gamePaused && !colony.MenuOpen && !colony.HelpOpen) simClock += Mathf.Min(dt, .25f) * gameSpeed; // a long hitch does not run seconds of simulation in one frame
 		while (simClock >= ColonySim.Step)
 		{
 			sim.Advance(); simClock -= ColonySim.Step;
@@ -245,7 +251,7 @@ public partial class HarbourSlice
 		colony.Wave = sim.Wave; colony.Attacking = sim.Hostiles.Count > 0; colony.HostilesRemaining = sim.Hostiles.Count;
 		colony.Countdown = Mathf.Max(0, sim.Countdown); colony.CountdownSpan = sim.Wave == 0 ? ColonySim.PrepSeconds : ColonySim.IntervalSeconds;
 		colony.SwarmSide = ColonySim.Sides[colony.Attacking ? sim.WaveSide : sim.SwarmSide];
-		colony.Day = 1 + (int)(simTime / 600); colony.Paused = gamePaused; colony.Speed = gameSpeed;
+		colony.Day = 1 + (int)(simTime / 600); colony.Paused = gamePaused || colony.MenuOpen || colony.HelpOpen; colony.Speed = gameSpeed; colony.AutoLight = sim.BeamAuto;
 		colony.Banner = sim.Won ? "THE HARBOUR HOLDS · VICTORY" : sim.Lost ? "THE LIGHTHOUSE HAS FALLEN" : null;
 		int? selected = colony.SelectedId;
 		colony.Buildings.Clear();
@@ -361,7 +367,29 @@ public partial class HarbourSlice
 			case "callSwarm": sim.CallSwarm(); return;
 			case "pauseGame": gamePaused = !gamePaused; return;
 			case "speed": gameSpeed = gameSpeed >= 4 ? 1 : gameSpeed * 2; return;
-			case "save": Say("Saving comes in a later step of the preview"); return;
+			case "menu": colony.MenuOpen = !colony.MenuOpen; colony.SettingsOpen = false; colony.HelpOpen = false; return;
+			case "resume": colony.MenuOpen = false; colony.SettingsOpen = false; return;
+			case "help": colony.HelpOpen = !colony.HelpOpen; return;
+			case "settings": colony.SettingsOpen = !colony.SettingsOpen; return;
+			case "save":
+			{
+				using var file = FileAccess.Open(SavePath, FileAccess.ModeFlags.Write);
+				if (file == null) { Say("Could not save the game"); return; }
+				file.StoreString(sim.Save()); colony.HasSave = true; Say("Game saved"); return;
+			}
+			case "load":
+			{
+				if (!FileAccess.FileExists(SavePath)) { Say("No saved game yet"); return; }
+				using var file = FileAccess.Open(SavePath, FileAccess.ModeFlags.Read);
+				pendingLoad = file.GetAsText(); GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
+			}
+			case "restart": pendingLoad = null; GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
+			case "quit": GetTree().Quit(); return;
+			case "fullscreen": colony.Fullscreen = !colony.Fullscreen; ApplySettings(true); return;
+			case "vsync": colony.VSync = !colony.VSync; ApplySettings(true); return;
+			case "quality": colony.Quality = colony.Quality == "High" ? "Medium" : colony.Quality == "Medium" ? "Low" : "High"; ApplySettings(true); return;
+			case "autoLight": sim.SetAutoBeam(!sim.BeamAuto); return;
+			case "aimLight": sim.AimBeam(colony.HoverX, colony.HoverZ); Say("Beam aimed · Auto light turns it back to the swarm"); return;
 		}
 		if (colony.SelectedId is not int id) return;
 		string error = null;
@@ -390,6 +418,110 @@ public partial class HarbourSlice
 		cargoLumps.copper?.Dispose(); cargoLumps.coal?.Dispose(); cargoLumps = (null, null);
 		SurfaceLibrary.Release();
 		GC.Collect(); GC.WaitForPendingFinalizers();
+	}
+	// ---------- settings: display, vsync and graphics quality, kept in user://settings.cfg ----------
+	void LoadSettings()
+	{
+		var cfg = new ConfigFile();
+		if (cfg.Load(SettingsPath) == Error.Ok)
+		{
+			colony.Fullscreen = (bool)cfg.GetValue("display", "fullscreen", false);
+			colony.VSync = (bool)cfg.GetValue("display", "vsync", true);
+			colony.Quality = (string)cfg.GetValue("graphics", "quality", "High");
+		}
+		cfg.Dispose();
+		ApplySettings(false);
+	}
+	void ApplySettings(bool store)
+	{
+		DisplayServer.WindowSetMode(colony.Fullscreen ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Maximized);
+		DisplayServer.WindowSetVsyncMode(colony.VSync ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
+		// Quality for weaker machines: Medium drops global illumination, Low also volumetric fog, ambient occlusion and soft shadows.
+		var env = world.Environment;
+		env.SdfgiEnabled = colony.Quality == "High";
+		env.VolumetricFogEnabled = colony.Quality != "Low";
+		env.SsaoEnabled = colony.Quality != "Low";
+		sun.ShadowBlur = colony.Quality == "Low" ? 0 : 1.2f;
+		GetViewport().Scaling3DScale = colony.Quality == "Low" ? .77f : 1f;
+		if (!store) return;
+		var cfg = new ConfigFile();
+		cfg.SetValue("display", "fullscreen", colony.Fullscreen); cfg.SetValue("display", "vsync", colony.VSync); cfg.SetValue("graphics", "quality", colony.Quality);
+		cfg.Save(SettingsPath); cfg.Dispose();
+	}
+
+	// ---------- --uitest: every menu and HUD button clicked through the real GUI with mouse events ----------
+	static int uitestStage; static long savedTick; static readonly List<string> uitestLog = new();
+	async System.Threading.Tasks.Task UiTest()
+	{
+		try { await UiTestSteps(); }
+		catch (Exception e) { GD.Print("UITEST FAIL the test itself threw: " + e); GetTree().Quit(1); }
+	}
+	async System.Threading.Tasks.Task UiTestSteps()
+	{
+		async System.Threading.Tasks.Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+		Button Find(string startsWith)
+		{
+			foreach (var n in hud.FindChildren("*", "Button", true, false))
+				if (n is Button b && GodotObject.IsInstanceValid(b) && !b.IsQueuedForDeletion() && b.IsVisibleInTree() && b.Text.StartsWith(startsWith)) return b;
+			return null;
+		}
+		async System.Threading.Tasks.Task<bool> Click(string label)
+		{
+			var b = Find(label);
+			if (b == null) { uitestLog.Add($"FAIL button '{label}' not found"); GD.Print($"UITEST step FAIL button '{label}' not found"); return false; }
+			var at = b.GetGlobalRect().GetCenter();
+			// Delivered to the viewport in its own (canvas) coordinates, so the click lands on the button whatever the
+			// window size or full-screen scaling (Input.ParseInputEvent takes window coordinates and missed in full screen).
+			GetViewport().PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at }, true);
+			GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = at, GlobalPosition = at }, true);
+			GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = at, GlobalPosition = at }, true);
+			await Frames(10); return true;
+		}
+		async System.Threading.Tasks.Task Key(Key k) { Input.ParseInputEvent(new InputEventKey { Keycode = k, Pressed = true }); Input.ParseInputEvent(new InputEventKey { Keycode = k, Pressed = false }); await Frames(4); }
+		void Check(bool ok, string what) { uitestLog.Add((ok ? "ok   " : "FAIL ") + what); GD.Print("UITEST step " + (ok ? "ok   " : "FAIL ") + what); }
+		await Frames(30);
+		if (uitestStage == 0)
+		{
+			uitestStage = 1;
+			await Key(Godot.Key.Escape); Check(colony.MenuOpen, "Esc opens the menu");
+			await Click("Settings"); Check(colony.SettingsOpen, "Settings opens the settings");
+			// The full-screen switch is tested on its own (--uitest-display): after a window mode change Godot ignores
+			// synthetic clicks until the real cursor enters the window, so it would spoil the clicks that follow.
+			if (Array.Exists(OS.GetCmdlineUserArgs(), a => a == "--uitest-display"))
+			{
+				await Click("Display:"); await Frames(60);
+				Check(colony.Fullscreen && DisplayServer.WindowGetMode() == DisplayServer.WindowMode.Fullscreen, "Display switches to full screen");
+				Act("fullscreen"); await Frames(60);
+				Check(!colony.Fullscreen && DisplayServer.WindowGetMode() != DisplayServer.WindowMode.Fullscreen, "and back to a window");
+				foreach (var line in uitestLog) GD.Print("UITEST " + line);
+				GetTree().Quit(); return;
+			}
+			bool vs = colony.VSync; await Click("VSync:"); Check(colony.VSync != vs, "VSync toggles"); await Click("VSync:");
+			await Click("Graphics:"); Check(colony.Quality == "Medium", "Graphics: High → Medium"); await Click("Graphics:"); Check(colony.Quality == "Low" && !world.Environment.SdfgiEnabled && !world.Environment.VolumetricFogEnabled, "Graphics: Medium → Low switches effects off");
+			await Click("Graphics:"); Check(colony.Quality == "High" && world.Environment.SdfgiEnabled, "Graphics: Low → High");
+			await Click("Help"); Check(colony.HelpOpen, "Help opens from the menu"); await Click("Close"); Check(!colony.HelpOpen, "Close shuts help");
+			await Click("Resume"); Check(!colony.MenuOpen, "Resume closes the menu");
+			await Click("?"); Check(colony.HelpOpen, "? opens help"); await Key(Godot.Key.Escape); Check(!colony.HelpOpen, "Esc closes help");
+			await Key(Godot.Key.F1); Check(colony.HelpOpen, "F1 opens help"); await Key(Godot.Key.F1);
+			await Click("☰"); Check(colony.MenuOpen, "☰ opens the menu"); await Click("Resume");
+			await Click("Auto light: ON"); Check(!sim.BeamAuto, "Auto light switches off"); await Click("Auto light: OFF"); Check(sim.BeamAuto, "Auto light switches on");
+			colony.HoverX = 20; colony.HoverZ = 20; await Click("Aim light"); Check(!sim.BeamAuto && Mathf.Abs(sim.BeamManual - Mathf.Pi / 4) < .01f, "Aim light points the beam at the cursor");
+			sim.SetAutoBeam(true); await Key(Godot.Key.L); Check(!sim.BeamAuto, "L aims the beam");
+			await Click("Ⅱ"); Check(gamePaused, "Ⅱ pauses"); await Click("Ⅱ"); Check(!gamePaused, "Ⅱ resumes");
+			await Click("1×"); Check(gameSpeed == 2, "1× → 2×"); await Click("2×"); await Click("4×"); Check(gameSpeed == 1, "speed cycles back to 1×");
+			var stock = sim.Stock["plate"]; await Click("Call swarm"); await Frames(2); Check(sim.Wave == 1, "Call swarm brings the first swarm");
+			await Click("Z"); await Click("X"); Check(colony.ActiveTab == "defense", "build tabs switch"); await Click("Z");
+			await Frames(60);
+			Select(null); await Key(Godot.Key.Escape); Check(colony.MenuOpen, "Esc opens the menu again"); await Click("Save game"); Check(FileAccess.FileExists(SavePath), "Save game writes the save"); savedTick = sim.Tick;
+			uitestLog.Add($"     saved at tick {savedTick}, swarm {sim.Wave}, {sim.Buildings.Count} buildings, {sim.Hostiles.Count} hostiles");
+			await Click("Load game"); // reloads the scene; the test continues in stage 1
+			return;
+		}
+		Check(sim.Tick >= savedTick && sim.Tick < savedTick + 180 && sim.Wave == 1, $"Load game restores the colony (tick {sim.Tick}, swarm {sim.Wave}, {sim.Buildings.Count} buildings, {sim.Hostiles.Count} hostiles)");
+		await Key(Godot.Key.Escape); Check(colony.MenuOpen && colony.HasSave, "the menu knows there is a save");
+		foreach (var line in uitestLog) GD.Print("UITEST " + line);
+		GD.Print($"UITEST done: {uitestLog.FindAll(l => l.StartsWith("ok")).Count} ok, {uitestLog.FindAll(l => l.StartsWith("FAIL")).Count} failed");
+		await Click("Quit to desktop"); // the last button: the game must close
 	}
 	// ---------- --autoplay: the scripted player in real time ----------
 	Playthrough autoplay; float autoplayLimit; string autoplayShots; int shotIndex;

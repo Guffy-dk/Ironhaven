@@ -342,6 +342,28 @@ State reconciled 23 November 2026; this is a snapshot, not a scheduler configura
 - Evidence: `docs/design/hero/ore-final/` (deposit-hover, drills, close, etc.; 1080p through the game camera with the HUD). Tests: `godot/tests` 50/50 (3 new readout checks); Node Godot tests 19/19 (1 new). Benchmark (RTX 5070, 200 runners): default zoom 80 fps mean / 72 fps 1%-low; zoom 48: 82 / 55, unchanged.
 - Open: the deposit is still small on the island-wide minimap. **Proposal:** a Factorio-style resource overlay while placing a drill, for the simulation.
 
+### 2026-11-29 — Claude Code — preview 0.2.1: every menu and HUD button works
+
+- **Owner (29 Nov 2026):** "Do all menu buttons, settings etc. work?"
+  - Claude's answer: no. ☰, ?, ♪, Auto light, Aim light, SOLO, Details, Colony details and the panels' –/× did nothing; there was no menu, no settings and no way to quit except Alt+F4; Save said "later".
+  - The owner replied "fix it asap and release to the patcher", then "don't spend so much time on failing things if testing directly on the PC is more efficient". That is saved as a working rule in the auto-memory. The owner was away from the PC and could not approve computer-use dialogs, so the checks ran through an automated in-game click test.
+- **Implemented:**
+  - **Esc / ☰ menu**, which pauses the game: Resume, Save game, Load game (disabled without a save), Restart, Settings, Help, Quit to desktop.
+  - **Settings**, remembered in `user://settings.cfg`: Display full screen or window, VSync on or off, Graphics High, Medium (no SDFGI) or Low (no SDFGI, volumetric fog or SSAO, sharp shadows, 77 % 3D scale).
+  - **Save and load**, one slot `user://save.json`: `ColonySim.Save()/Load()` restores buildings with level, health, held inputs, outputs, belt cargo and fuel, plus stock, swarm state and hostiles. Load rebuilds the scene from the save.
+  - **Help** (?, F1): controls and goal.
+  - **Light:** Auto light toggles the beam following the swarm; L or Aim light points it at the cursor (`ColonySim.AimBeam`).
+  - Removed buttons that did nothing (♪ until there is sound, SOLO until multiplayer, Details, Colony details, the panels' –/×).
+- **Bugs found by the click test and fixed:**
+  1. The menu (and the victory banner and notice) sat around the screen's top-left corner, half off screen, because `SetAnchorsPreset(Center)` did not centre them. They now use explicit centre anchors.
+  2. "Load" was disabled after a load, because save detection only ran with the player settings. It now runs always.
+- **Verified:**
+  - `--uitest`: 27/27, clicking every menu, settings, help, light, pause, speed, Call swarm and tab button through the real GUI. Save then load restores swarm 1, 115 buildings and 14 hostiles, and Quit to desktop closes the game (exit 0). No errors in the log.
+  - `--uitest-display`: the Display button switches to full screen and back.
+  - Note: after a full-screen switch Godot ignores synthetic clicks until the real cursor enters the window, so that switch is tested on its own.
+  - `godot/tests` 180/180 (new: save/load round trip including belt cargo, beam aim and auto); Node 33/33.
+- Released as `preview-v0.2.1` (tag push; see the release entry).
+
 ### 2026-11-29 — Claude Code — the max test plays like a player: more production lines, from 227 to 84 minutes
 
 - **Owner (29 Nov 2026):** "The test is to make sure it is possible to make all components and that everything works. Build more factories and production lines in the scripted gameplay if it takes 12 hours to run. That is excessive."
