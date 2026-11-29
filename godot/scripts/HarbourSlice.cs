@@ -202,6 +202,49 @@ public partial class HarbourSlice : Node3D
 		return mat;
 	}
 
+	ShaderMaterial ironOre;
+	ShaderMaterial IronOre()
+	{
+		if (ironOre != null) return ironOre;
+		ironOre = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/iron_ore.gdshader") };
+		ironOre.SetShaderParameter("rock_albedo", GD.Load<Texture2D>("res://assets/textures/terrain-granite/color.jpg"));
+		ironOre.SetShaderParameter("rock_normal", GD.Load<Texture2D>("res://assets/textures/terrain-granite/normal.jpg"));
+		return ironOre;
+	}
+
+	static ArrayMesh[] oreLumps;
+	static ArrayMesh OreLumpMesh(int v) { oreLumps ??= new[] { Bedrock.OreLump(0), Bedrock.OreLump(1), Bedrock.OreLump(2), Bedrock.OreLump(3) }; return oreLumps[v % oreLumps.Length]; }
+
+	// Loose ore over the deposit: lumps lie in drifts (frost-shattered from the bedrock and pushed by the ice), dense
+	// and coarse in the core, sparse and fine toward the rim, so the field reads as broken ore and not as red mud.
+	void ScatterOreLumps()
+	{
+		var lumps = new List<Transform3D>();
+		for (int k = 0; k < 400 && lumps.Count < 900; k++)
+		{
+			float cx = IslandShape.OreX + rng.RandfRange(-12, 12), cz = IslandShape.OreZ + rng.RandfRange(-15, 15), stain = IslandShape.OreStain(cx, cz);
+			if (stain < .15f) continue;
+			int count = 2 + (int)(stain * rng.RandfRange(3, 9));
+			for (int i = 0; i < count; i++)
+			{
+				float x = cx + rng.RandfRange(-1.3f, 1.3f), z = cz + rng.RandfRange(-1.3f, 1.3f), s = IslandShape.OreStain(x, z);
+				if (s < .12f || FootprintTaken(x, z, .2f)) continue;
+				float size = rng.RandfRange(.2f, .34f) + .4f * s * rng.Randf() * rng.Randf();
+				var basis = new Basis(Vector3.Up, rng.Randf() * Mathf.Tau).Rotated(Vector3.Right, rng.RandfRange(-.25f, .25f)).Scaled(new Vector3(size, size * rng.RandfRange(.7f, 1.1f), size));
+				lumps.Add(new Transform3D(basis, new Vector3(x, Height(x, z) - size * .12f, z)));
+			}
+		}
+		for (int v = 0; v < 4; v++)
+		{
+			var mine = new List<Transform3D>(); for (int i = v; i < lumps.Count; i += 4) mine.Add(lumps[i]);
+			var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = OreLumpMesh(v), InstanceCount = mine.Count };
+			for (int i = 0; i < mine.Count; i++) mm.SetInstanceTransform(i, mine[i]);
+			AddChild(new MultiMeshInstance3D { Name = "ore-lumps", Multimesh = mm, MaterialOverride = IronOre(), CastShadow = GeometryInstance3D.ShadowCastingSetting.On });
+		}
+		oreLumpCount = lumps.Count;
+	}
+	int oreLumpCount;
+
 	void BuildFactory()
 	{
 		Model("lighthouse", new Vector3(0, 0, 0), 20);
@@ -241,6 +284,7 @@ public partial class HarbourSlice : Node3D
 			AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = ironStone, CastShadow = GeometryInstance3D.ShadowCastingSetting.On });
 		}
 		Scatter("nature-boulder_01", pebbles, null, ironStone);
+		ScatterOreLumps();
 		// Machines stand against the belts (FactoryLayout): drill chutes and smelter hoppers sit over the belt tile,
 		// plates leave on the far side. Model yaw turns each model's authored outlet (drill +x) or hopper (smelter −x)
 		// toward its belt.
@@ -364,12 +408,13 @@ public partial class HarbourSlice : Node3D
 			frame.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.08f, 0.18f, length) }, MaterialOverride = steel, Position = new Vector3(s, 0.02f, 0) });
 		for (float d = -length / 2 + 0.5f; d < length / 2; d += 1.2f)
 			frame.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.9f, 0.1f, 0.1f) }, MaterialOverride = steel, Position = new Vector3(0, -0.18f, d) });
-		var cargoMat = plates ? Surface("steel-plate", cargo, 3f) : Surface("rust", cargo, 3f);
+		// Ore cargo is the same broken ore that lies in the field (same lumps, same material), so the belt plainly carries iron ore.
+		Material cargoMat = plates ? Surface("steel-plate", cargo, 3f) : IronOre();
 		var belt = new Belt { Frame = frame, Length = length, Speed = speed };
 		for (float d = 0; d < length; d += 0.55f)
 		{
-			var item = new MeshInstance3D { Mesh = plates ? new BoxMesh { Size = new Vector3(0.36f, 0.05f, 0.36f) } : new SphereMesh { Radius = 0.14f, Height = 0.2f, RadialSegments = 7, Rings = 4 }, MaterialOverride = cargoMat };
-			if (!plates) item.Scale = new Vector3(rng.RandfRange(.8f, 1.3f), 1, rng.RandfRange(.8f, 1.3f));
+			var item = new MeshInstance3D { Mesh = plates ? new BoxMesh { Size = new Vector3(0.36f, 0.05f, 0.36f) } : OreLumpMesh((int)(d * 7)), MaterialOverride = cargoMat };
+			if (!plates) { item.Scale = Vector3.One * rng.RandfRange(.32f, .4f); item.RotationDegrees = new Vector3(0, rng.RandfRange(0, 360), 0); }
 			frame.AddChild(item); belt.Items.Add(item); belt.Offsets.Add(d);
 		}
 		belts.Add(belt);
@@ -661,6 +706,15 @@ public partial class HarbourSlice : Node3D
 			Select(hit?.Id);
 		}
 		if (e is InputEventKey { Pressed: true, Keycode: Key.Escape }) Select(null);
+		if (e is InputEventMouseMotion motion && camera.PlayerControl && camera.GroundAt(motion.Position) is Vector3 g) Hover(g.X, g.Z);
+	}
+
+	// The deposit readout: what lies under the cursor, unless a building stands there.
+	void Hover(float x, float z)
+	{
+		bool building = colony.Buildings.Exists(b => Mathf.Abs(x - b.X) <= b.Footprint / 2f && Mathf.Abs(z - b.Z) <= b.Footprint / 2f);
+		colony.Hovered = building ? null : Deposits.At(x, z);
+		colony.HoverX = x; colony.HoverZ = z;
 	}
 
 	// Minimap: land and sea from the island maths, deposits, buildings and the lighthouse.
@@ -673,7 +727,7 @@ public partial class HarbourSlice : Node3D
 		{
 			float x = (i / (float)w - .5f) * span, z = (j / (float)h - .5f) * span * h / w;
 			float y = Height(x, z), ore = IslandShape.OreStain(x, z);
-			var c = y < 0 ? new Color("#17323d") : new Color("#35443d").Lerp(new Color("#5a4a3a"), ore * .8f);
+			var c = y < 0 ? new Color("#17323d") : new Color("#35443d").Lerp(Hud.OreMap, Mathf.Clamp(ore * 1.4f, 0, 1));
 			img.SetPixel(i, j, c);
 		}
 		foreach (var b in colony.Buildings)
@@ -768,6 +822,16 @@ public partial class HarbourSlice : Node3D
 			var image = GetViewport().GetTexture().GetImage();
 			image.SavePng($"{dir}/{(dusk ? "dusk-" : "")}{s.name}.png");
 			GD.Print($"captured {s.name}");
+		}
+		// The deposit readout as the player sees it with the cursor on open ore ground beside the drills.
+		{
+			var (hx, hz) = (IslandShape.OreX - 6.5f, IslandShape.OreZ + 2f);
+			camera.Snap(new Vector3(-26, Height(-26, -10), -10), CameraMath.DefaultZoom);
+			Hover(hx, hz);
+			for (int f = 0; f < 16; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			GetViewport().GetTexture().GetImage().SavePng($"{dir}/{(dusk ? "dusk-" : "")}deposit-hover.png");
+			GD.Print($"captured deposit-hover ({colony.Hovered?.Name ?? "nothing"} at {hx:0.0},{hz:0.0}, {oreLumpCount} ore lumps)");
+			colony.Hovered = null;
 		}
 		var stock = new List<ColonyView.Resource>(colony.Resources);
 		foreach (var s in inspectorShots)

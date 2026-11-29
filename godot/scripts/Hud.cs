@@ -47,7 +47,7 @@ public partial class Hud : CanvasLayer
 		badges = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
 		badges.SetAnchorsPreset(Control.LayoutPreset.FullRect);
 		root.AddChild(badges);
-		BuildTopBar(); BuildWarning(); BuildSwarms(); BuildInspector(); BuildMap(); BuildLightTools(); BuildToolbar();
+		BuildTopBar(); BuildWarning(); BuildSwarms(); BuildInspector(); BuildMap(); BuildLightTools(); BuildToolbar(); BuildDepositTip();
 	}
 
 	FontVariation Variation(string path, int weight, float spacing)
@@ -456,7 +456,43 @@ public partial class Hud : CanvasLayer
 		var well = WellPanel(); var mapRect = new TextureRect { Texture = Minimap, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, CustomMinimumSize = new Vector2(212, 150) };
 		well.AddChild(mapRect); col.AddChild(well);
 		var legend = new HBoxContainer(); legend.AddThemeConstantOverride("separation", 14);
-		legend.AddChild(L("● COLONY", mono, 10, Sea)); legend.AddChild(L("● SWARM", mono, 10, Danger)); col.AddChild(legend);
+		legend.AddChild(L("● COLONY", mono, 10, Sea)); legend.AddChild(L("● IRON ORE", mono, 10, OreMap)); legend.AddChild(L("● SWARM", mono, 10, Danger)); col.AddChild(legend);
+	}
+
+	// Iron ore on the minimap and in its legend: rust, apart from the land's green and the swarm's red.
+	public static readonly Color OreMap = new("#c0703f");
+
+	// Deposit readout (owner, 29 Nov 2026: ore and its kind must be plain to see): a small plate beside the cursor
+	// naming the ore, its rock, its richness and the machine that mines it, as resource hover in factory games.
+	PanelContainer depositTip;
+	Label tipName, tipRock, tipRich, tipMined;
+	TextureRect tipIcon;
+	void BuildDepositTip()
+	{
+		depositTip = PlatePanel(9); depositTip.MouseFilter = Control.MouseFilterEnum.Ignore; depositTip.Visible = false;
+		root.AddChild(depositTip);
+		var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 9); depositTip.AddChild(row);
+		tipIcon = new TextureRect { CustomMinimumSize = new Vector2(34, 34), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered };
+		row.AddChild(tipIcon);
+		var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", 0); row.AddChild(col);
+		tipName = L("", display, 20, BrassHi); tipRock = L("", text, 12, Muted);
+		var facts = new HBoxContainer(); facts.AddThemeConstantOverride("separation", 10);
+		tipRich = L("", textBold, 12, Signal); tipMined = L("", text, 12, Ink); facts.AddChild(tipRich); facts.AddChild(tipMined);
+		col.AddChild(tipName); col.AddChild(tipRock); col.AddChild(facts);
+	}
+
+	void UpdateDepositTip()
+	{
+		var d = View.Hovered;
+		depositTip.Visible = d != null && Camera != null;
+		if (!depositTip.Visible) return;
+		if (tipName.Text != d.Name) tipIcon.Texture = MaterialIcon(d.Item);
+		tipName.Text = d.Name.ToUpperInvariant(); tipRock.Text = d.Rock;
+		tipRich.Text = d.Richness.ToUpperInvariant() + " DEPOSIT"; tipMined.Text = "Mine with " + d.MinedBy;
+		var world = new Vector3(View.HoverX, 0, View.HoverZ);
+		if (Camera.IsPositionBehind(world)) { depositTip.Visible = false; return; }
+		depositTip.Position = Camera.UnprojectPosition(world) + new Vector2(18, 14);
+		depositTip.Size = Vector2.Zero; // shrink to the text again
 	}
 
 	void BuildLightTools()
@@ -533,7 +569,7 @@ public partial class Hud : CanvasLayer
 	double refreshTimer;
 	public override void _Process(double delta)
 	{
-		UpdateBadges();
+		UpdateBadges(); UpdateDepositTip();
 		// The cycle bar moves every frame without rebuilding the inspector.
 		if (cycleMeter != null && IsInstanceValid(cycleMeter) && View.Selected is { } sel) cycleMeter.Value = sel.Cycle;
 		refreshTimer -= delta; if (refreshTimer > 0) return; refreshTimer = .2;

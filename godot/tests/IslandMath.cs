@@ -74,6 +74,12 @@ static class IslandMath
 		Check(MathF.Abs(f - LightRules.LitSpeed) < 1e-5f, "lit hostiles settle at the lit speed");
 		for (int i = 0; i < 40; i++) f = LightRules.Ease(f, false, .05f);
 		Check(f == 1, "speed recovers fully in darkness");
+		// Owner, 29 Nov 2026: ore and its kind must be plain to see; hovering the field names it.
+		var core = Deposits.At(IslandShape.OreX, IslandShape.OreZ);
+		Check(core is { Item: "ore", Name: "Iron ore", Richness: "Rich", MinedBy: "Iron drill" }, "the deposit core reads as rich iron ore, mined with the iron drill");
+		Check(Deposits.At(0, 0) == null && Deposits.At(20, 30) == null, "the colony floor and plain turf have no ore readout");
+		bool graded = false; for (float x = IslandShape.OreX; x > IslandShape.OreX - 30; x -= .25f) if (Deposits.At(x, IslandShape.OreZ) is { Richness: "Thin" or "Medium" }) graded = true;
+		Check(graded, "richness grades down toward the rim of the deposit");
 		return failures == 0 ? 0 : 1;
 	}
 }

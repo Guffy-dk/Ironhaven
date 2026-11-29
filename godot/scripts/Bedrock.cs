@@ -56,4 +56,48 @@ public static class Bedrock
 		st.GenerateNormals();
 		return st.Commit();
 	}
+
+	// A lump of broken iron ore (owner, 29 Nov 2026: the ore must be plain to see): an angular, flat-faceted block,
+	// about unit size, flat underneath so it sits on the ground. Loose ore litters the deposit and rides the ore belts,
+	// so what the drills hand over is visibly what lies in the field.
+	public static ArrayMesh OreLump(int seed)
+	{
+		var rng = new RandomNumberGenerator { Seed = (ulong)(seed * 104729 + 31) };
+		const int rings = 3, segments = 6;
+		var pts = new List<Vector3> { new(0, 1, 0) };
+		for (int r = 1; r <= rings; r++)
+		{
+			float polar = r * Mathf.Pi / (rings + 1);
+			for (int s = 0; s < segments; s++)
+			{
+				float a = (s + (r % 2) * .5f) * Mathf.Tau / segments, k = rng.RandfRange(.72f, 1.15f);
+				var p = new Vector3(Mathf.Sin(polar) * Mathf.Cos(a), Mathf.Cos(polar), Mathf.Sin(polar) * Mathf.Sin(a)) * k;
+				pts.Add(new Vector3(p.X * rng.RandfRange(.9f, 1.25f), p.Y * .7f, p.Z));
+			}
+		}
+		pts.Add(new Vector3(0, -1, 0));
+		for (int i = 0; i < pts.Count; i++) pts[i] = new Vector3(pts[i].X, Mathf.Max(pts[i].Y, -.25f) + .25f, pts[i].Z) * .5f; // broken flat base
+		var tris = new List<(int, int, int)>();
+		for (int s = 0; s < segments; s++) tris.Add((0, 1 + s, 1 + (s + 1) % segments));
+		for (int r = 1; r < rings; r++)
+			for (int s = 0; s < segments; s++)
+			{
+				int a = 1 + (r - 1) * segments + s, a1 = 1 + (r - 1) * segments + (s + 1) % segments, b = 1 + r * segments + s, b1 = 1 + r * segments + (s + 1) % segments;
+				tris.Add((a, b, a1)); tris.Add((a1, b, b1));
+			}
+		int bottom = pts.Count - 1, last = 1 + (rings - 1) * segments;
+		for (int s = 0; s < segments; s++) tris.Add((bottom, last + (s + 1) % segments, last + s));
+		var centre = Vector3.Zero; foreach (var p in pts) centre += p; centre /= pts.Count;
+		var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles);
+		st.SetSmoothGroup(uint.MaxValue); // flat facets: broken rock, not a pebble
+		foreach (var (i, j, k) in tris)
+		{
+			Vector3 a = pts[i], b = pts[j], c = pts[k];
+			// Godot's front faces wind clockwise seen from outside: flip any triangle whose normal points inward.
+			if ((b - a).Cross(c - a).Dot((a + b + c) / 3 - centre) > 0) (b, c) = (c, b);
+			foreach (var v in new[] { a, b, c }) { st.SetUV(new Vector2(v.X, v.Z)); st.AddVertex(v); }
+		}
+		st.GenerateNormals();
+		return st.Commit();
+	}
 }

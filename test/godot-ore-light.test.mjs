@@ -59,6 +59,24 @@ test('light slows enemies: the lighthouse beam and street lamps (owner, 29 Nov 2
  assert.match(ref,/Owner rule \(29 Nov 2026\): light slows enemies/);
 });
 
+test('iron ore is plain to see and named on hover (owner, 29 Nov 2026)',async()=>{
+ const slice=await read('godot/scripts/HarbourSlice.cs'),ore=await read('godot/shaders/iron_ore.gdshader'),bedrock=await read('godot/scripts/Bedrock.cs'),hud=await read('godot/scripts/Hud.cs'),deposits=await read('godot/scripts/Deposits.cs');
+ // Loose broken ore litters the field, and the ore belts carry the same lumps in the same material.
+ assert.match(bedrock,/public static ArrayMesh OreLump\(int seed\)/);assert.match(bedrock,/SetSmoothGroup\(uint\.MaxValue\)/,'faceted broken rock');
+ assert.match(slice,/ScatterOreLumps\(\);/);assert.match(slice,/MaterialOverride = IronOre\(\)/);
+ assert.match(slice,/Material cargoMat = plates \? Surface\("steel-plate", cargo, 3f\) : IronOre\(\);/,'belt ore matches field ore');
+ assert.match(slice,/OreLumpMesh\(\(int\)\(d \* 7\)\)/);
+ // Steel-grey metallic lumps with hematite glitter; red powder stays slight (pass 1 read as red confetti).
+ assert.match(ore,/METALLIC = mix\(0\.55, 0\.9, flake\)/);assert.match(ore,/step\(0\.9, hash\(cell\)\)/,'glittering hematite flakes');
+ const powder=Number(ore.match(/uniform float powder_amount = ([\d.]+);/)[1]);assert.ok(powder<=.2,`powder ${powder}`);
+ const steel=ore.match(/ore_steel : source_color = vec3\(([\d.]+), ([\d.]+), ([\d.]+)\)/).slice(1).map(Number);assert.ok(steel[2]>steel[0],'blue-grey steel, not rust');
+ // Hover readout names ore, rock, richness and the machine; the minimap legend names the ore colour.
+ assert.match(deposits,/"Iron ore"/);assert.match(deposits,/"Iron drill"/);
+ assert.match(slice,/colony\.Hovered = building \? null : Deposits\.At\(x, z\);/);
+ assert.match(hud,/tipMined\.Text = "Mine with " \+ d\.MinedBy;/);assert.match(hud,/"● IRON ORE", mono, 10, OreMap/);
+ assert.match(slice,/Lerp\(Hud\.OreMap,/,'the minimap paints ore in the legend colour');
+});
+
 test('AgX tone mapping and a lower, warmer daylight sun',async()=>{
  const slice=await read('godot/scripts/HarbourSlice.cs');
  assert.match(slice,/ToneMapper\.Agx/);assert.doesNotMatch(slice,/ToneMapper\.Aces/);

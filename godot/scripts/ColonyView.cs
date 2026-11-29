@@ -35,6 +35,9 @@ public class ColonyView
 	public string ActiveTab = "production";
 	public string ActiveTool;
 	public Building Selected => SelectedId is int id ? Buildings.Find(b => b.Id == id) : null;
+	// The deposit under the cursor (null over buildings or plain ground) and the ground point it was read at.
+	public Deposits.Deposit Hovered;
+	public float HoverX, HoverZ;
 }
 
 // Build-bar content: one card per building, grouped as in 0.22 (Z/X/C/V/N/J), extended by the new game later.
