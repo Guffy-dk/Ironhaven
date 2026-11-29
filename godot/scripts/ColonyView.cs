@@ -42,6 +42,9 @@ public class ColonyView
 	public Deposits.Fit Placement;
 	// A short message after a command that could not be carried out ("Need 12 more wood").
 	public string Notice;
+	// Victory or defeat, shown across the screen; game speed (1, 2 or 4).
+	public string Banner;
+	public int Speed = 1;
 }
 
 // Build-bar content: one card per building, grouped as in 0.22 (Z/X/C/V/N/J), extended by the new game later.
@@ -53,44 +56,22 @@ public static class BuildCatalog
 		("industry", "N", "Industry"), ("fabrication", "J", "Fabrication"), ("production", "Z", "Production"),
 		("defense", "X", "Defense"), ("power", "C", "Power"), ("logistics", "V", "Logistics"),
 	};
-	static Dictionary<string, int> C(params (string, int)[] items) { var d = new Dictionary<string, int>(); foreach (var (k, v) in items) d[k] = v; return d; }
-	// 3×3 and 5×5 costs as in the 0.22 prototype (base cost × footprint factor).
+	// Cards come from the simulation's content, so names, icons and prices always match what building costs.
+	static Card K(string type)
+	{
+		var k = ColonySim.Kinds[type]; var cost = new Dictionary<string, int>(); foreach (var (item, n) in k.Cost) cost[item] = n;
+		return new(type, k.Name, k.Icon, cost);
+	}
 	public static readonly Dictionary<string, Card[]> Cards = new()
 	{
-		["production"] = new Card[]
+		["production"] = new[] { K("drill"), K("copperDrill"), K("coalMine"), K("smelter"), K("assembler"), K("sawmill"), K("foundry"), K("circuitLab"), K("componentFactory") },
+		["defense"] = new[]
 		{
-			new("drill", "Iron drill", "drill", C(("wood", 45), ("plate", 30))),
-			new("copperDrill", "Copper drill", "drill", C(("wood", 45), ("plate", 54))),
-			new("coalMine", "Coal mine", "drill", C(("plate", 108), ("steel", 18), ("gear", 18))),
-			new("smelter", "Smelter", "smelter", C(("wood", 36), ("plate", 36))),
-			new("assembler", "Assembler", "assembler", C(("wood", 45), ("plate", 75))),
-			new("sawmill", "Sawmill", "sawmill", C(("plate", 36))),
-			new("foundry", "Steel foundry", "steel", C(("plate", 90), ("gear", 15))),
-			new("circuitLab", "Circuit assembler", "circuit", C(("plate", 75), ("gear", 15))),
-			new("componentFactory", "Component factory", "module", C(("plate", 210), ("steel", 60), ("circuit", 48))),
+			K("turret"), K("gunTurret"), K("mortar"), K("pulseTurret"), K("wall"),
+			new("repair", "Repair", "repair", new() { ["wood"] = 4, ["plate"] = 2 }), new("demolish", "Dismantle", "demolish", new()),
 		},
-		["defense"] = new Card[]
-		{
-			new("turret", "Sentry turret", "turret", C(("wood", 12), ("plate", 16))),
-			new("gunTurret", "Gun turret", "turret", C(("wood", 15), ("plate", 22), ("gear", 3))),
-			new("mortar", "Mortar turret", "mortar", C(("plate", 40), ("steel", 18), ("circuit", 6), ("gear", 8))),
-			new("pulseTurret", "Pulse turret", "pulseTurret", C(("plate", 45), ("steel", 20), ("circuit", 15), ("module", 4))),
-			new("wall", "Barricade", "wall", C(("wood", 5), ("plate", 2))),
-			new("repair", "Repair", "repair", C(("wood", 4), ("plate", 2))),
-			new("demolish", "Dismantle", "demolish", C()),
-		},
-		["power"] = new Card[]
-		{
-			new("generator", "Generator", "generator", C(("wood", 75), ("plate", 60))),
-			new("coalGenerator", "Coal generator", "generator", C(("plate", 165), ("steel", 36), ("gear", 24))),
-			new("lamp", "Harbor lamp", "lamp", C(("wood", 12), ("plate", 35), ("gear", 3))),
-		},
-		["logistics"] = new Card[]
-		{
-			new("belt", "Conveyor", "belt", C(("wood", 1))),
-			new("warehouse", "Warehouse", "storage", C(("wood", 150), ("plate", 180))),
-			new("splitter", "Dispatch hub", "splitter", C(("wood", 2), ("plate", 6), ("gear", 2))),
-		},
+		["power"] = new[] { K("generator"), K("coalGenerator"), K("lamp") },
+		["logistics"] = new[] { K("belt"), K("warehouse"), K("splitter") },
 		["industry"] = System.Array.Empty<Card>(),
 		["fabrication"] = System.Array.Empty<Card>(),
 	};

@@ -8,7 +8,7 @@ const read=async p=>(await readFile(p,'utf8')).replace(/\r\n/g,'\n');
 
 test('the scene and HUD run on ColonySim, not slice data',async()=>{
  const slice=await read('godot/scripts/HarbourSlice.cs'),view=await read('godot/scripts/SimView.cs'),sim=await read('godot/scripts/ColonySim.cs');
- assert.match(sim,/public const float Step = \.05f;/,'fixed 20 steps per second, as 0.22');
+ assert.match(sim,/public const int TicksPerSecond = 60;/,'60 ticks per second (owner, 29 Nov 2026)');
  assert.doesNotMatch(sim,/using Godot;/,'the simulation is pure C#, testable headless');
  assert.match(slice,/StepSim\(dt\);/);assert.match(view,/sim\.Advance\(\);/);
  assert.doesNotMatch(slice,/new\("plate", "IRON PLATES", 286, 64\)/,'no invented resource numbers');
@@ -30,4 +30,39 @@ test('Windows: a double-click start script until export templates are installed'
  const cmd=await read('scripts/play.cmd'),ps=await read('scripts/play-godot.ps1'),presets=await read('godot/export_presets.cfg');
  assert.match(cmd,/play-godot\.ps1/);assert.match(ps,/--maximized/);assert.match(ps,/dotnet\.exe' build godot\/Ironhaven\.csproj/);
  assert.match(presets,/platform="Windows Desktop"/);assert.match(presets,/export_path="export\/windows\/Ironhaven\/Ironhaven\.exe"/);
+});
+
+test('building models share one material library instead of embedding textures (6.6 GB of imports before)',async()=>{
+ const blender=await read('scripts/blender/build_summer_harbour.py'),lib=await read('godot/scripts/SurfaceLibrary.cs'),slice=await read('godot/scripts/HarbourSlice.cs');
+ assert.match(blender,/export_format='GLB', export_apply=True, export_image_format='NONE'\)/,'building GLBs carry no images');
+ assert.match(blender,/json\.dump\(known, open\(path, 'w'\)/,'materials.json is written beside the models');
+ assert.match(lib,/res:\/\/assets\/models\/materials\.json/);assert.match(lib,/res:\/\/shaders\/surface\.gdshader/);
+ assert.match(slice,/SurfaceLibrary\.Apply\(node\)/);
+ assert.match(await read('godot/export_presets.cfg'),/include_filter="assets\/models\/materials\.json"/,'the library ships with the export'); assert.match(await read('godot/export_presets.cfg'),/exclude_filter="tests\/\*, export\/\*, assets\/models\/nature-coast_land_rocks_02\*/,'unused scans stay out of the download');
+});
+
+test('belts move their surface at the speed the simulation moves cargo (owner: smooth belts)',async()=>{
+ const shader=await read('godot/shaders/belt.gdshader'),view=await read('godot/scripts/SimView.cs');
+ assert.match(shader,/instance uniform float speed/);assert.match(shader,/belt_time \* speed/);
+ assert.match(view,/SetInstanceShaderParameter\("speed", ColonySim\.BeltTilesPerSecond\(b\.Level\)\)/);
+ assert.match(view,/GlobalShaderParameterSet\("belt_time", simTime \+ alpha \* ColonySim\.Step\)/,'the ribs follow simulated time, so pause and speed match');
+ assert.match(await read('godot/project.godot'),/\[shader_globals\][\s\S]*belt_time=/);
+});
+
+test('every building type, deposit and swarm is in the game, and a scripted player proves it',async()=>{
+ const sim=await read('godot/scripts/ColonySim.cs'),play=await read('godot/scripts/Playthrough.cs'),view=await read('godot/scripts/SimView.cs'),catalog=await read('godot/scripts/ColonyView.cs');
+ for(const k of ['drill','copperDrill','coalMine','sawmill','smelter','assembler','foundry','circuitLab','componentFactory','warehouse','splitter','generator','coalGenerator','lamp','turret','gunTurret','mortar','pulseTurret','wall','belt'])
+  {assert.match(sim,new RegExp(`\\["${k}"\\] = new\\("${k}"`),k);assert.match(catalog,new RegExp(`K\\("${k}"\\)`),`${k} has a build card`);}
+ assert.match(sim,/if \(Shortage\(cost\) != null\) return false;/,'spending checks first, so stock never goes negative');
+ assert.match(play,/public static List<Step> Plan\(/);assert.match(view,/autoplay\?\.Tick\(\)/,'--autoplay runs the same scripted player in real time');
+ assert.match(view,/Model\(\$"creature-\{h\.Species\}"/,'hostiles are drawn from the simulation');
+});
+
+test('the preview release builds on a tag push, ships a patcher and points the patcher at it',async()=>{
+ const wf=await read('.github/workflows/release-preview.yml'),notes=await read('godot/PREVIEW_NOTES.md');
+ assert.match(wf,/tags: \['preview-v\*'\]/);assert.match(wf,/does not match preview-version\.json/);
+ assert.match(wf,/gh release upload "preview-v\$version" release\\Ironhaven-Patcher\.exe/,'the patcher with the preview channel is attached');
+ assert.match(wf,/git push origin channel:main/,'previews\/channel.json on main is updated after verification');
+ assert.match(wf,/--notes-file godot\/PREVIEW_NOTES\.md/);assert.match(notes,/Godot preview/);
+ assert.match(await read('godot/preview-version.json'),/"version":"0\.2\.0"/);
 });

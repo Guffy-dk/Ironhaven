@@ -31,12 +31,21 @@ public static class IslandShape
 	// Iron stain on the ground, 0..1: a solid core under the outcrops whose edge is broken by
 	// two octaves of noise, so the deposit reads as one place but bleeds into the turf
 	// instead of ending in a painted ellipse.
-	public static float OreStain(float x, float z)
+	public static float OreStain(float x, float z) => Stain(x, z, OreX, OreZ, OreHalfX, OreHalfZ, 0);
+
+	// Copper (malachite in dark schist) north-east of the colony and coal (black seams) south of it (owner, 29 Nov 2026:
+	// every resource must be obtainable). Smaller than the iron field; same ragged-edge stain.
+	public const float CopperX = 34f, CopperZ = -18f, CoalX = -10f, CoalZ = 36f, SideHalfX = 7f, SideHalfZ = 8f;
+	public static float CopperStain(float x, float z) => Stain(x, z, CopperX, CopperZ, SideHalfX, SideHalfZ, 23);
+	public static float CoalStain(float x, float z) => Stain(x, z, CoalX, CoalZ, SideHalfX, SideHalfZ, 51);
+	public static float AnyStain(float x, float z) => MathF.Max(OreStain(x, z), MathF.Max(CopperStain(x, z), CoalStain(x, z)));
+
+	static float Stain(float x, float z, float cx, float cz, float hx, float hz, float seed)
 	{
-		float dx = (x - OreX) / OreHalfX, dz = (z - OreZ) / OreHalfZ;
+		float dx = (x - cx) / hx, dz = (z - cz) / hz;
 		float d = MathF.Sqrt(dx * dx + dz * dz);
-		float ragged = 0.28f * (Noise(x * 0.22f + 40, z * 0.22f - 9) - 0.5f) + 0.14f * (Noise(x * 0.61f - 3, z * 0.61f + 17) - 0.5f);
-		// Core, plus a faint uneven halo of iron grit washed into the turf (the first render read as a burnt patch).
+		float ragged = 0.28f * (Noise(x * 0.22f + 40 + seed, z * 0.22f - 9) - 0.5f) + 0.14f * (Noise(x * 0.61f - 3, z * 0.61f + 17 + seed) - 0.5f);
+		// Core, plus a faint uneven halo of grit washed into the turf (the first render read as a burnt patch).
 		return MathF.Max(Smooth(1.1f, 0.85f, d + ragged), 0.35f * Smooth(1.35f, 1.0f, d + ragged * 1.6f));
 	}
 }

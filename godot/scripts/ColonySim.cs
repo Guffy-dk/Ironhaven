@@ -4,39 +4,70 @@ using System.Collections.Generic;
 namespace Ironhaven;
 
 // The game simulation, written from scratch for Godot (owner, 28 Nov 2026: content and decisions carry over from 0.22,
-// the code does not). Pure C#, no Godot types: deterministic fixed steps of 0.05 s (20 per second, as 0.22), driven by
-// commands (Build, Demolish, Rotate, Upgrade, TogglePause). Presentation reads it and never writes back, so it can be
-// tested headless and later run by a host for co-op and saved to disk.
+// the code does not). Pure C#, no Godot types, deterministic, driven by commands. Presentation reads it and never
+// writes back, so it is tested headless.
 //
-// Step 1 of "make it playable in Windows" (owner, 29 Nov 2026): the factory loop. Extractors mine their deposit,
-// machines run recipes, belts carry items tile by tile, warehouses and the lighthouse take finished goods into shared
-// storage, and building costs come out of it. Swarms, defence, power and saves are the next steps.
+// Owner, 29 Nov 2026: 60 ticks per second; every building type can be built and upgraded; every material runs on
+// belts; every resource can be obtained and used; stock never goes below zero; nothing over-complicated. So:
+// - Mining: iron drill (iron ore), copper drill (copper ore), coal mine (coal), sawmill (wood from nearby trees).
+// - Crafting: smelter (ore → plate, copper ore → copper), assembler (gear), steel foundry (steel), circuit assembler
+//   (circuit), component factory (module). Machines take input from a belt passing their back or any belt pointing in,
+//   and hand output to the tile outside the middle of their front.
+// - Logistics: belts (21 levels), splitter (round-robin to its front, left and right), warehouses (shared storage).
+// - Power: the lighthouse and generators (wood or coal from storage); a shortfall slows everything that uses power.
+// - Defence: sentry (free ammo), gun turret (gears), mortar (gears, splash), pulse turret (splash), barricade, lamp.
+// - Swarms: 25 waves land from the sea, walk to the nearest industry and attack what stands in their way; light from
+//   the lighthouse beam and lamps slows them. Clear swarm 25 to win; lose the lighthouse and the colony falls.
 public class ColonySim
 {
-	public const float Step = .05f;
-	public const int OutputCapacity = 5, BeltCapacity = 4;
-	public static readonly (int dx, int dz)[] Dirs = { (1, 0), (0, 1), (-1, 0), (0, -1) }; // east, south, west, north (as 0.22)
+	public const int TicksPerSecond = 60;
+	public const float Step = 1f / TicksPerSecond;
+	public const int OutputCapacity = 5, BeltCapacity = 4, FinalWave = 25, FeedReserve = 100;
+	public static readonly (int dx, int dz)[] Dirs = { (1, 0), (0, 1), (-1, 0), (0, -1) }; // east, south, west, north
 
-	// ---------- content (0.22 values; 3×3 and 5×5 costs already scaled by the footprint factor) ----------
-	public enum Role { Hq, Belt, Extractor, Machine, Storage }
+	// ---------- content (0.22 values; 3×3 costs ×3 and 5×5 ×6, as the prototype) ----------
+	public enum Role { Hq, Belt, Extractor, Machine, Storage, Generator, Splitter, Turret, Wall, Lamp }
 	public record Recipe((string Item, int Count)[] Inputs, string Output, int OutputCount, float Seconds);
-	public record Kind(string Id, string Name, string Icon, Role Role, int Size, int Hp, (string Item, int Count)[] Cost, Recipe Recipe = null, float LevelBoost = .1f, int MaxLevel = 11);
+	public record Weapon(float Damage, float Range, float Interval, float Splash = 0, int ShotsPerGear = 0);
+	public record Kind(string Id, string Name, string Icon, Role Role, int Size, int Hp, (string Item, int Count)[] Cost,
+		Recipe[] Recipes = null, float LevelBoost = .1f, int MaxLevel = 11, float Power = 0, string Deposit = null,
+		Weapon Weapon = null, string Fuel = null, float FuelSeconds = 0, float Supply = 0);
 
 	static (string, int)[] C(params (string, int)[] c) => c;
+	static Recipe[] R(params Recipe[] r) => r;
+	static Recipe Mine(string item, float seconds, int count = 1) => new(Array.Empty<(string, int)>(), item, count, seconds);
 	public static readonly Dictionary<string, Kind> Kinds = new()
 	{
-		["lighthouse"] = new("lighthouse", "Lighthouse", "hq", Role.Hq, 3, 2400, C()),
+		// The lighthouse is the core (first real-time run, 29 Nov 2026: at 18 power and 2400 HP the colony fell to swarm 2):
+		// 60 power carries a starting 3×3 factory, 5000 HP holds while the sentries work.
+		["lighthouse"] = new("lighthouse", "Lighthouse", "hq", Role.Hq, 3, 5000, C(), Supply: 60),
 		["belt"] = new("belt", "Conveyor", "belt", Role.Belt, 1, 65, C(("wood", 1)), MaxLevel: 21),
-		["drill"] = new("drill", "Iron drill", "drill", Role.Extractor, 3, 200, C(("wood", 45), ("plate", 30)), new(Array.Empty<(string, int)>(), "ore", 1, 1.6f), .25f),
-		["smelter"] = new("smelter", "Smelter", "smelter", Role.Machine, 3, 250, C(("wood", 36), ("plate", 36)), new(new[] { ("ore", 1) }, "plate", 1, 1.6f), .25f),
-		["assembler"] = new("assembler", "Assembler", "assembler", Role.Machine, 3, 220, C(("wood", 45), ("plate", 75)), new(new[] { ("plate", 2) }, "gear", 1, 2.4f)),
+		["drill"] = new("drill", "Iron drill", "drill", Role.Extractor, 3, 200, C(("wood", 45), ("plate", 30)), R(Mine("ore", 1.6f)), .25f, Power: 3, Deposit: "ore"),
+		["copperDrill"] = new("copperDrill", "Copper drill", "drill", Role.Extractor, 3, 220, C(("wood", 45), ("plate", 54)), R(Mine("copperOre", 2f)), .25f, Power: 3, Deposit: "copperOre"),
+		["coalMine"] = new("coalMine", "Coal mine", "coal", Role.Extractor, 3, 240, C(("plate", 108), ("steel", 18), ("gear", 18)), R(Mine("coal", 2f)), .25f, Power: 4, Deposit: "coal"),
+		// Sawmill: 3 wood per 3 s × sqrt(trees within 5 tiles / 6); with nothing at its outlet the wood goes to storage.
+		["sawmill"] = new("sawmill", "Sawmill", "sawmill", Role.Extractor, 3, 180, C(("plate", 36)), R(Mine("wood", 3f, 3))),
+		// One smelter does both ores, in arrival order (0.22).
+		["smelter"] = new("smelter", "Smelter", "smelter", Role.Machine, 3, 250, C(("wood", 36), ("plate", 36)), R(new Recipe(new[] { ("ore", 1) }, "plate", 1, 1.6f), new Recipe(new[] { ("copperOre", 1) }, "copper", 1, 2f)), .25f, Power: 3),
+		["assembler"] = new("assembler", "Assembler", "assembler", Role.Machine, 3, 220, C(("wood", 45), ("plate", 75)), R(new Recipe(new[] { ("plate", 2) }, "gear", 1, 2.4f)), Power: 4),
+		["foundry"] = new("foundry", "Steel foundry", "steel", Role.Machine, 3, 300, C(("plate", 90), ("gear", 15)), R(new Recipe(new[] { ("plate", 3) }, "steel", 1, 3.5f)), Power: 4),
+		["circuitLab"] = new("circuitLab", "Circuit assembler", "circuit", Role.Machine, 3, 240, C(("plate", 75), ("gear", 15)), R(new Recipe(new[] { ("copper", 2), ("plate", 1) }, "circuit", 1, 4f)), .2f, Power: 4),
+		["componentFactory"] = new("componentFactory", "Component factory", "module", Role.Machine, 5, 320, C(("plate", 210), ("steel", 60), ("circuit", 48)), R(new Recipe(new[] { ("steel", 2), ("circuit", 2), ("gear", 1) }, "module", 1, 5f)), .2f, Power: 6),
 		["warehouse"] = new("warehouse", "Warehouse", "storage", Role.Storage, 5, 600, C(("wood", 150), ("plate", 180))),
-		// Sawmill (0.22): 3 wood per 3 s × sqrt(trees within 5 tiles / 6) × speed; with no receiver at its outlet the wood
-		// goes straight to shared storage, so a colony always has a wood source.
-		["sawmill"] = new("sawmill", "Sawmill", "sawmill", Role.Extractor, 3, 180, C(("plate", 36)), new(Array.Empty<(string, int)>(), "wood", 3, 3f)),
+		["splitter"] = new("splitter", "Splitter", "splitter", Role.Splitter, 1, 160, C(("wood", 2), ("plate", 6), ("gear", 2))),
+		// Generators burn from shared storage: wood 1 per 12 s → 18 power, coal 1 per 16 s → 36 power (×4 for 3×3).
+		["generator"] = new("generator", "Generator", "generator", Role.Generator, 3, 300, C(("wood", 75), ("plate", 60)), Fuel: "wood", FuelSeconds: 12, Supply: 72),
+		["coalGenerator"] = new("coalGenerator", "Coal generator", "generator", Role.Generator, 3, 340, C(("plate", 165), ("steel", 36), ("gear", 24)), Fuel: "coal", FuelSeconds: 16, Supply: 144),
+		["lamp"] = new("lamp", "Harbor lamp", "lamp", Role.Lamp, 1, 75, C(("wood", 12), ("plate", 35), ("gear", 3)), Power: 3),
+		["turret"] = new("turret", "Sentry turret", "turret", Role.Turret, 1, 350, C(("wood", 12), ("plate", 16)), Weapon: new(14, 7.5f, .64f)),
+		["gunTurret"] = new("gunTurret", "Gun turret", "turret", Role.Turret, 1, 350, C(("wood", 15), ("plate", 22), ("gear", 3)), Power: 2, Weapon: new(28, 10, .38f, 0, 16)),
+		["mortar"] = new("mortar", "Mortar turret", "mortar", Role.Turret, 1, 315, C(("plate", 40), ("steel", 18), ("circuit", 6), ("gear", 8)), Power: 6, Weapon: new(45, 12, 1.14f, 2.25f, 4)),
+		["pulseTurret"] = new("pulseTurret", "Pulse turret", "pulseTurret", Role.Turret, 1, 360, C(("plate", 45), ("steel", 20), ("circuit", 15), ("module", 4)), Power: 9, Weapon: new(31, 7, .4f, 1.6f)),
+		["wall"] = new("wall", "Barricade", "wall", Role.Wall, 1, 700, C(("wood", 5), ("plate", 2))),
 	};
-	// Items that count in shared storage (ore travels on belts only, as in 0.22).
+	// Items that count in shared storage; ore and copper ore travel on belts only (0.22).
 	public static readonly string[] Stored = { "wood", "plate", "gear", "copper", "steel", "circuit", "module", "coal" };
+	public static readonly string[] AllItems = { "wood", "ore", "copperOre", "coal", "plate", "copper", "gear", "steel", "circuit", "module" };
 
 	// ---------- state ----------
 	public class Cargo { public string Item; public float Pos, PrevX, PrevZ, X, Z; }
@@ -47,23 +78,43 @@ public class ColonySim
 		public int InDir = -1;              // the side a machine also pulls input from a passing belt (-1: only belts pointing in)
 		public float Progress;              // 0..1 through the current cycle
 		public bool Working, Paused;
-		public int Output;                  // finished items waiting to leave by the output side
+		public Recipe Current;              // the recipe being made (smelters switch by what arrives)
+		public int Output; public string OutputItem;
 		public readonly Dictionary<string, int> Held = new();
-		public readonly List<Cargo> Cargo = new(); // belts: items on this tile, ordered from entry (0) to exit (1)
-		public int OreTiles;
-		public int Trees;                   // sawmills: trees within 5 tiles
-		public int Hp;
-		public string Item => Kind.Recipe?.Output;
+		public readonly List<Cargo> Cargo = new();  // belts: items on this tile, from entry (0) to exit (1)
+		public int DepositTiles, Trees, Turn;       // Turn: the splitter's next port
+		public float Hp, Cooldown, Fuel, Recoil;    // Fuel: generator seconds left; Recoil: turret shot flash (presentation)
+		public int Shots;                           // gun and mortar shots left from the last gear
+		public int TargetId;                        // turret's current target (presentation)
 		public int Size => Kind.Size;
+	}
+	public class Hostile
+	{
+		public int Id; public string Species; public float X, Z, PrevX, PrevZ, Hp, MaxHp, Speed, Damage, Cooldown, Light = 1;
+		public int TargetId; public bool Attacking, CoreHunter, Hit;
 	}
 
 	public readonly Dictionary<string, int> Stock = new();
 	public readonly List<Building> Buildings = new();
+	public readonly List<Hostile> Hostiles = new();
 	readonly Dictionary<(int, int), Building> cells = new();
 	public readonly Dictionary<string, float> Produced = new(); // delivered into storage, for rates
+	public readonly Dictionary<string, int> Consumed = new();   // spent from storage: building, upgrades, fuel, ammunition, recipe feed
+	void Spend(string item, int n) { Stock[item] -= n; Consumed[item] = Consumed.GetValueOrDefault(item) + n; }
 	public long Tick;
-	int nextId = 1;
+	public float Time => Tick * Step;
+	int nextId = 1, nextHostile = 1;
 	public event Action<Building> Added, Removed, Changed;
+
+	// Swarms (0.22 standard difficulty): 120 s to prepare, then a swarm every 110 s, each from another side.
+	public const float PrepSeconds = 120, IntervalSeconds = 110;
+	public int Wave; public float Countdown = PrepSeconds; public bool Won, Lost; public int SwarmSide = 1;
+	public static readonly string[] Sides = { "West", "North", "East", "South", "North-east", "South-east", "South-west", "North-west" };
+	public static readonly float[] SideBearing = { MathF.PI, -MathF.PI / 2, 0, MathF.PI / 2, -MathF.PI / 4, MathF.PI / 4, 3 * MathF.PI / 4, -3 * MathF.PI / 4 };
+	public float PowerSupply, PowerLoad, PowerFactor = 1;
+	public float BeamHeading; // radians, x = cos, z = sin: the lighthouse beam turns toward the swarm side
+	public const float BeamReach = 90, BeamHalfAngle = 14 * MathF.PI / 180;
+	readonly Random rng = new(417);
 
 	public ColonySim()
 	{
@@ -73,19 +124,10 @@ public class ColonySim
 	}
 
 	public Building At(int x, int z) => cells.GetValueOrDefault((x, z));
-
-	// Standing trees by tile, from the scene's groves (the simulation decides what a sawmill can cut).
-	readonly Dictionary<(int, int), int> trees = new();
-	public void SetTrees(IEnumerable<(float x, float z)> positions) { trees.Clear(); foreach (var (x, z) in positions) { var t = (Deposits.Tile(x), Deposits.Tile(z)); trees[t] = trees.GetValueOrDefault(t) + 1; } foreach (var b in Buildings) b.Trees = TreesNear(b.X, b.Z); }
-	public int TreesNear(int x, int z, int radius = 5)
-	{
-		int n = 0;
-		for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) if (dx * dx + dz * dz <= radius * radius) n += trees.GetValueOrDefault((x + dx, z + dz));
-		return n;
-	}
-	public static bool IsSawmill(Kind k) => k.Recipe?.Output == "wood";
+	public Building Find(int id) => Buildings.Find(b => b.Id == id);
 	public int StoredTotal { get { int n = 0; foreach (var s in Stored) n += Stock[s]; return n; } }
-	// Shared capacity (0.22): 500 + 30·(lighthouse level − 1) + Σ warehouse 200 + 30·(level − 1).
+	// Capacity per resource (0.22 numbers: 500 + 30·(lighthouse level − 1) + Σ warehouse 200 + 30·(level − 1)). Per resource,
+	// not shared (the first playthrough: plates and gears filled one shared total and locked copper and steel out).
 	public int Capacity
 	{
 		get
@@ -98,10 +140,19 @@ public class ColonySim
 		}
 	}
 
-	// Production speed: a 3×3 machine does the work of four 1×1 machines (0.22 prototype), plus the per-level boost.
+	// Production speed: a 3×3 machine does the work of four 1×1 machines, a 5×5 of nine (0.22 prototype), plus the level.
 	public static float Speed(Kind k, int level) => (1 + (level - 1) * k.LevelBoost) * (k.Size >= 5 ? 9 : k.Size >= 3 ? 4 : 1);
-	// Belt travel: 0.20 s per tile at level 1 down to 0.05 s at 21 (0.22: 4·2^(−(L−1)/10) ticks).
-	public static float BeltTiles(int level) => 1f / (4 * MathF.Pow(2, -(level - 1) / 10f));
+	// Belts: 5 tiles a second at level 1, doubling every ten levels (0.22: 0.20 s to 0.05 s per tile). Items keep 1/4 tile apart.
+	public static float BeltTilesPerSecond(int level) => 5f * MathF.Pow(2, (level - 1) / 10f);
+	public static float BeltItemsPerSecond(int level) => BeltTilesPerSecond(level) * BeltCapacity;
+	public static float MaxHp(Building b) => b.Kind.Hp * (1 + .25f * (b.Level - 1));
+	public static float PowerUse(Building b) => b.Paused ? 0 : b.Kind.Power * (1 + .1f * (b.Level - 1));
+	public static float LampRadius(Building b) => LightRules.LampRadius + .5f * (b.Level - 1);
+	public static Weapon WeaponAt(Building b)
+	{
+		var w = b.Kind.Weapon; float n = b.Level - 1;
+		return w with { Damage = w.Damage * (1 + .1f * n), Range = w.Range + .1f * n, Interval = w.Interval / (1 + .025f * n) };
+	}
 
 	// ---------- placement ----------
 	public static IEnumerable<(int x, int z)> Footprint(int x, int z, int size)
@@ -110,62 +161,96 @@ public class ColonySim
 		for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) yield return (x + dx, z + dz);
 	}
 	public static (int x, int z) Edge(int x, int z, int size, int dir) { int r = (size - 1) / 2; var (dx, dz) = Dirs[dir]; return (x + dx * (r + 1), z + dz * (r + 1)); }
+	public static int DirOf(int dx, int dz) => dx > 0 ? 0 : dz > 0 ? 1 : dx < 0 ? 2 : 3;
 
-	// Why `kind` cannot stand at (x, z), or null when it can. Uses the same per-tile ore rule as the placement grid.
+	// Standing trees by tile, from the scene's groves (the simulation decides what a sawmill can cut).
+	readonly Dictionary<(int, int), int> trees = new();
+	public void SetTrees(IEnumerable<(float x, float z)> positions) { trees.Clear(); foreach (var (x, z) in positions) { var t = (Deposits.Tile(x), Deposits.Tile(z)); trees[t] = trees.GetValueOrDefault(t) + 1; } foreach (var b in Buildings) b.Trees = TreesNear(b.X, b.Z); }
+	public int TreesNear(int x, int z, int radius = 5)
+	{
+		int n = 0;
+		for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) if (dx * dx + dz * dz <= radius * radius) n += trees.GetValueOrDefault((x + dx, z + dz));
+		return n;
+	}
+	public static bool IsSawmill(Kind k) => k.Id == "sawmill";
+	static readonly Dictionary<string, string> DepositNames = new() { ["ore"] = "iron ore", ["copperOre"] = "copper ore", ["coal"] = "coal" };
+
+	// Why `kind` cannot stand at (x, z), or null when it can. Uses the same per-tile deposit rule as the placement grid.
 	public string Blocker(string kind, int x, int z)
 	{
-		if (!Kinds.TryGetValue(kind, out var k)) return "Not in this build yet";
-		int ore = 0;
+		if (!Kinds.TryGetValue(kind, out var k) || k.Role == Role.Hq) return "Not in this build yet";
+		int deposit = 0;
 		foreach (var (tx, tz) in Footprint(x, z, k.Size))
 		{
-			if (cells.ContainsKey((tx, tz))) return cells[(tx, tz)].Kind.Role == Role.Belt ? "Blocked by a belt" : "Blocked by a building";
+			if (cells.TryGetValue((tx, tz), out var there)) return there.Kind.Role == Role.Belt ? "Blocked by a belt" : "Blocked by a building";
 			if (IslandShape.Height(tx, tz) < 0) return "Not on land";
 			if (trees.ContainsKey((tx, tz))) return "Trees in the way"; // as 0.22: build beside the trees, not on them
-			if (Deposits.IsOreTile(tx, tz)) ore++;
+			if (k.Deposit != null && Deposits.ItemAt(tx, tz) == k.Deposit) deposit++;
 		}
-		if (IsSawmill(k)) { if (TreesNear(x, z) == 0) return "No trees within 5 tiles"; }
-		else if (k.Role == Role.Extractor && ore == 0) return "No iron ore under it";
+		if (IsSawmill(k) && TreesNear(x, z) == 0) return "No trees within 5 tiles";
+		if (k.Deposit != null && deposit == 0) return $"No {DepositNames[k.Deposit]} under it";
 		return null;
 	}
-	public string Shortage(Kind k)
+	public string Shortage(IEnumerable<(string Item, int Count)> cost)
 	{
-		foreach (var (item, n) in k.Cost) if (Stock.GetValueOrDefault(item) < n) return $"Need {n - Stock.GetValueOrDefault(item)} more {item}";
+		foreach (var (item, n) in cost) if (Stock.GetValueOrDefault(item) < n) return $"Need {n - Stock.GetValueOrDefault(item)} more {item}";
 		return null;
+	}
+	// Spending always checks first, so stock never goes below zero.
+	bool Pay(IEnumerable<(string Item, int Count)> cost)
+	{
+		if (Shortage(cost) != null) return false;
+		foreach (var (item, n) in cost) Spend(item, n);
+		return true;
 	}
 
 	// Build: validates, pays and places. `free` is for the starting colony.
 	public string Build(string kind, int x, int z, int dir, int level = 1, bool free = false)
 	{
-		var blocked = Blocker(kind, x, z); if (blocked != null) return blocked;
+		var blocked = Blocker(kind, x, z);
+		if (blocked != null && !(free && kind == "lighthouse" && blocked == "Not in this build yet")) return blocked;
 		var k = Kinds[kind];
-		if (!free) { var shortage = Shortage(k); if (shortage != null) return shortage; foreach (var (item, n) in k.Cost) Stock[item] -= n; }
+		if (!free && !Pay(k.Cost)) return Shortage(k.Cost);
 		var b = new Building { Id = nextId++, Kind = k, X = x, Z = z, Dir = ((dir % 4) + 4) % 4, Level = level };
 		b.Hp = MaxHp(b);
 		if (k.Role == Role.Machine) b.InDir = (b.Dir + 2) % 4; // input behind, output ahead
-		foreach (var t in Footprint(x, z, k.Size)) { cells[t] = b; if (Deposits.IsOreTile(t.x, t.z)) b.OreTiles++; }
+		foreach (var t in Footprint(x, z, k.Size)) { cells[t] = b; if (k.Deposit != null && Deposits.ItemAt(t.x, t.z) == k.Deposit) b.DepositTiles++; }
 		b.Trees = TreesNear(x, z);
 		Buildings.Add(b); Added?.Invoke(b);
 		return null;
 	}
-	public static int MaxHp(Building b) => (int)(b.Kind.Hp * (1 + .25f * (b.Level - 1)));
 
 	public bool Demolish(int id)
 	{
-		var b = Buildings.Find(o => o.Id == id);
+		var b = Find(id);
 		if (b == null || b.Kind.Role == Role.Hq) return false;
 		// Refund 80 % of construction (0.22), whole items; cargo on a belt is lost with it.
 		foreach (var (item, n) in b.Kind.Cost) Stock[item] += n * 4 / 5;
+		Remove(b);
+		return true;
+	}
+	void Remove(Building b)
+	{
 		foreach (var t in Footprint(b.X, b.Z, b.Size)) cells.Remove(t);
 		Buildings.Remove(b); Removed?.Invoke(b);
-		return true;
 	}
 
 	public void Rotate(int id)
 	{
-		var b = Buildings.Find(o => o.Id == id); if (b == null || b.Kind.Role is Role.Hq or Role.Storage) return;
+		var b = Find(id); if (b == null || b.Kind.Role is Role.Hq or Role.Storage or Role.Turret or Role.Wall or Role.Lamp) return;
 		b.Dir = (b.Dir + 1) % 4; if (b.InDir >= 0) b.InDir = (b.Dir + 2) % 4; Changed?.Invoke(b);
 	}
-	public void TogglePause(int id) { var b = Buildings.Find(o => o.Id == id); if (b != null) { b.Paused = !b.Paused; Changed?.Invoke(b); } }
+	public void TogglePause(int id) { var b = Find(id); if (b != null) { b.Paused = !b.Paused; Changed?.Invoke(b); } }
+
+	// Repair (0.22): 4 wood + 2 plate restore 300 HP.
+	public static readonly (string, int)[] RepairCost = { ("wood", 4), ("plate", 2) };
+	public string Repair(int id)
+	{
+		var b = Find(id); if (b == null) return "Nothing to repair";
+		if (b.Hp >= MaxHp(b)) return "Not damaged";
+		if (!Pay(RepairCost)) return Shortage(RepairCost);
+		b.Hp = MathF.Min(MaxHp(b), b.Hp + 300); return null;
+	}
 
 	// The 0.22 upgrade price for an ordinary building (public/shared/sim.js upgradeCost), from its footprint-scaled cost.
 	public static Dictionary<string, int> UpgradeCost(Building b)
@@ -187,68 +272,123 @@ public class ColonySim
 		}
 		foreach (var (item, n) in b.Kind.Cost) cost[item] = Math.Max(1, (int)MathF.Round(n * .7f * MathF.Pow(1.45f, level - 1)));
 		if (level > 1) cost["plate"] = cost.GetValueOrDefault("plate") + level - 1;
-		if (level >= 2) cost["gear"] = (int)MathF.Ceiling(MathF.Pow(level, 1.4f));
-		if (level >= 3) cost["steel"] = (int)MathF.Ceiling(MathF.Pow(level - 2, 1.7f));
-		if (level >= 4) cost["circuit"] = (int)MathF.Ceiling(MathF.Pow(level - 3, 1.6f));
-		if (level >= 6) cost["module"] = (int)MathF.Ceiling(MathF.Pow(level - 5, 1.5f));
+		if (level >= 2) cost["gear"] = cost.GetValueOrDefault("gear") + (int)MathF.Ceiling(MathF.Pow(level, 1.4f));
+		if (level >= 3) cost["steel"] = cost.GetValueOrDefault("steel") + (int)MathF.Ceiling(MathF.Pow(level - 2, 1.7f));
+		if (level >= 4) cost["circuit"] = cost.GetValueOrDefault("circuit") + (int)MathF.Ceiling(MathF.Pow(level - 3, 1.6f));
+		if (level >= 6) cost["module"] = cost.GetValueOrDefault("module") + (int)MathF.Ceiling(MathF.Pow(level - 5, 1.5f));
 		return cost;
 	}
 	public string Upgrade(int id)
 	{
-		var b = Buildings.Find(o => o.Id == id); if (b == null) return "Nothing selected";
+		var b = Find(id); if (b == null) return "Nothing selected";
 		if (b.Level >= b.Kind.MaxLevel) return "Fully upgraded";
-		var cost = UpgradeCost(b);
-		foreach (var (item, n) in cost) if (Stock.GetValueOrDefault(item) < n) return $"Need {n - Stock.GetValueOrDefault(item)} more {item}";
-		foreach (var (item, n) in cost) Stock[item] -= n;
-		b.Level++; b.Hp = MaxHp(b); Changed?.Invoke(b);
+		var cost = new List<(string, int)>(); foreach (var (item, n) in UpgradeCost(b)) cost.Add((item, n));
+		if (!Pay(cost)) return Shortage(cost);
+		float hpShare = b.Hp / MaxHp(b);
+		b.Level++; b.Hp = MaxHp(b) * hpShare; Changed?.Invoke(b);
 		return null;
 	}
+
+	public void CallSwarm() { if (!Won && !Lost && Wave < FinalWave) Countdown = MathF.Min(Countdown, 0); }
 
 	// ---------- the step ----------
 	public void Advance(int steps = 1) { for (int i = 0; i < steps; i++) StepOnce(); }
 
 	void StepOnce()
 	{
+		if (Lost || Won) return;
 		Tick++;
+		UpdatePower();
 		foreach (var b in Buildings)
 			switch (b.Kind.Role)
 			{
 				case Role.Extractor: Extract(b); break;
 				case Role.Machine: Craft(b); break;
 			}
-		// Belts move cargo; each item remembers where it was, so presentation can glide between steps.
 		foreach (var b in Buildings) if (b.Kind.Role == Role.Belt) foreach (var c in b.Cargo) { c.PrevX = c.X; c.PrevZ = c.Z; }
 		foreach (var b in Buildings) if (b.Kind.Role == Role.Belt) MoveBelt(b);
 		foreach (var b in Buildings) if (b.Output > 0) HandOver(b);
+		foreach (var b in Buildings) if (b.Kind.Role == Role.Splitter && b.Held.Count > 0) Split(b);
+		Swarms();
 	}
+
+	void UpdatePower()
+	{
+		PowerSupply = 0; PowerLoad = 0;
+		foreach (var b in Buildings)
+		{
+			if (b.Kind.Role == Role.Hq) PowerSupply += b.Kind.Supply + 10 * (b.Level - 1);
+			else if (b.Kind.Role == Role.Generator)
+			{
+				// Burn fuel from shared storage; a generator without fuel (or paused) gives nothing.
+				if (!b.Paused && b.Fuel <= 0 && Stock[b.Kind.Fuel] > 0) { Spend(b.Kind.Fuel, 1); b.Fuel += b.Kind.FuelSeconds / (1 + .12f * (b.Level - 1)); }
+				b.Working = !b.Paused && b.Fuel > 0;
+				if (b.Working) { b.Fuel -= Step; PowerSupply += b.Kind.Supply * (1 + .3f * (b.Level - 1)); }
+			}
+			else PowerLoad += PowerUse(b);
+		}
+		PowerFactor = PowerLoad <= 0 ? 1 : MathF.Min(1, PowerSupply / PowerLoad);
+	}
+	float PowerOf(Building b) => b.Kind.Power > 0 ? PowerFactor : 1;
 
 	void Extract(Building b)
 	{
 		bool saw = IsSawmill(b.Kind);
-		if (b.Paused || b.Output >= OutputCapacity || (saw ? b.Trees == 0 : b.OreTiles == 0)) { b.Working = false; return; }
+		var r = b.Kind.Recipes[0];
+		b.Current = r; b.OutputItem = r.Output;
+		if (b.Paused || b.Output >= OutputCapacity || (saw ? b.Trees == 0 : b.DepositTiles == 0)) { b.Working = false; return; }
 		b.Working = true;
 		float yield = saw ? MathF.Sqrt(b.Trees / 6f) : 1;
-		b.Progress += Step * Speed(b.Kind, b.Level) * yield / b.Kind.Recipe.Seconds;
-		while (b.Progress >= 1 && b.Output < OutputCapacity) { b.Progress -= 1; b.Output += b.Kind.Recipe.OutputCount; }
+		b.Progress += Step * Speed(b.Kind, b.Level) * yield * PowerOf(b) / r.Seconds;
+		while (b.Progress >= 1 && b.Output < OutputCapacity) { b.Progress -= 1; b.Output += r.OutputCount; }
+	}
+
+	public static bool Uses(Kind k, string item)
+	{
+		if (k.Recipes == null || k.Role != Role.Machine) return false;
+		foreach (var r in k.Recipes) foreach (var (need, _) in r.Inputs) if (need == item) return true;
+		return false;
+	}
+	public bool Needs(Building b, string item)
+	{
+		if (b.Kind.Role != Role.Machine) return false;
+		foreach (var r in b.Kind.Recipes) foreach (var (need, n) in r.Inputs) if (need == item) return b.Held.GetValueOrDefault(item) < n * 4;
+		return false;
 	}
 
 	void Craft(Building b)
 	{
-		var r = b.Kind.Recipe;
-		// Pull from a belt passing the input side: any item the recipe needs, while the input holds under 4 cycles.
-		if (b.InDir >= 0 && At(Edge(b.X, b.Z, b.Size, b.InDir).x, Edge(b.X, b.Z, b.Size, b.InDir).z) is { Kind.Role: Role.Belt } feed)
-			for (int i = feed.Cargo.Count - 1; i >= 0; i--)
-				if (Accepts(b, feed.Cargo[i].Item)) { b.Held[feed.Cargo[i].Item] = b.Held.GetValueOrDefault(feed.Cargo[i].Item) + 1; feed.Cargo.RemoveAt(i); break; }
+		// Pull from a belt passing the input side: any item a recipe needs, while the input holds under 4 cycles.
+		if (b.InDir >= 0)
+		{
+			var (ix, iz) = Edge(b.X, b.Z, b.Size, b.InDir);
+			var back = At(ix, iz);
+			if (back is { Kind.Role: Role.Belt } feed)
+				for (int i = feed.Cargo.Count - 1; i >= 0; i--)
+					if (Needs(b, feed.Cargo[i].Item)) { b.Held[feed.Cargo[i].Item] = b.Held.GetValueOrDefault(feed.Cargo[i].Item) + 1; feed.Cargo.RemoveAt(i); break; }
+			// Back against a warehouse or the lighthouse: draw what the recipe needs from shared storage (0.22 recipe feed),
+			// leaving a reserve for building (the first playthrough: a component factory ate every gear and steel).
+			if (back is { Kind.Role: Role.Storage or Role.Hq })
+				foreach (var r in b.Kind.Recipes) foreach (var (item, _) in r.Inputs)
+					if (Needs(b, item) && Stock.GetValueOrDefault(item) > FeedReserve) { Spend(item, 1); b.Held[item] = b.Held.GetValueOrDefault(item) + 1; }
+		}
 		if (b.Paused) { b.Working = false; return; }
 		if (!b.Working)
 		{
-			if (b.Output + r.OutputCount > OutputCapacity) return;
-			foreach (var (item, n) in r.Inputs) if (b.Held.GetValueOrDefault(item) < n) return;
-			foreach (var (item, n) in r.Inputs) b.Held[item] -= n;
-			b.Working = true; b.Progress = 0;
+			Recipe ready = null;
+			foreach (var r in b.Kind.Recipes)
+			{
+				if (b.Output > 0 && b.OutputItem != r.Output) continue; // one product at a time in the outlet
+				if (b.Output + r.OutputCount > OutputCapacity) continue;
+				bool all = true; foreach (var (item, n) in r.Inputs) if (b.Held.GetValueOrDefault(item) < n) all = false;
+				if (all) { ready = r; break; }
+			}
+			if (ready == null) return;
+			foreach (var (item, n) in ready.Inputs) b.Held[item] -= n;
+			b.Working = true; b.Progress = 0; b.Current = ready;
 		}
-		b.Progress += Step * Speed(b.Kind, b.Level) / r.Seconds;
-		if (b.Progress >= 1) { b.Progress = 0; b.Working = false; b.Output += r.OutputCount; }
+		b.Progress += Step * Speed(b.Kind, b.Level) * PowerOf(b) / b.Current.Seconds;
+		if (b.Progress >= 1) { b.Progress = 0; b.Working = false; b.Output += b.Current.OutputCount; b.OutputItem = b.Current.Output; }
 	}
 
 	public bool Accepts(Building b, string item)
@@ -256,10 +396,9 @@ public class ColonySim
 		switch (b.Kind.Role)
 		{
 			case Role.Hq:
-			case Role.Storage: return Array.IndexOf(Stored, item) >= 0 && StoredTotal < Capacity;
-			case Role.Machine:
-				foreach (var (need, n) in b.Kind.Recipe.Inputs) if (need == item) return b.Held.GetValueOrDefault(item) < n * 4;
-				return false;
+			case Role.Storage: return Array.IndexOf(Stored, item) >= 0 && Stock[item] < Capacity;
+			case Role.Machine: return Needs(b, item);
+			case Role.Splitter: { int n = 0; foreach (var v in b.Held.Values) n += v; return n < 2; }
 			default: return false;
 		}
 	}
@@ -271,18 +410,12 @@ public class ColonySim
 	}
 
 	static (float x, float z) Along(Building belt, float pos) { var (dx, dz) = Dirs[belt.Dir]; return (belt.X + dx * (pos - .5f), belt.Z + dz * (pos - .5f)); }
-
-	// A belt takes a new item at its entry when the first slot is free (items keep 1/4 tile apart).
-	bool EntryFree(Building belt) => belt.Cargo.Count < BeltCapacity && (belt.Cargo.Count == 0 || belt.Cargo[0].Pos >= 1f / BeltCapacity);
-	void Enter(Building belt, Cargo c, float pos)
-	{
-		c.Pos = pos; (c.X, c.Z) = Along(belt, pos);
-		belt.Cargo.Insert(0, c);
-	}
+	static bool EntryFree(Building belt) => belt.Cargo.Count < BeltCapacity && (belt.Cargo.Count == 0 || belt.Cargo[0].Pos >= 1f / BeltCapacity);
+	static void Enter(Building belt, Cargo c, float pos) { c.Pos = pos; (c.X, c.Z) = Along(belt, pos); belt.Cargo.Insert(0, c); }
 
 	void MoveBelt(Building b)
 	{
-		float advance = BeltTiles(b.Level);
+		float advance = BeltTilesPerSecond(b.Level) * Step;
 		var (dx, dz) = Dirs[b.Dir];
 		var ahead = At(b.X + dx, b.Z + dz);
 		for (int i = b.Cargo.Count - 1; i >= 0; i--)
@@ -302,27 +435,183 @@ public class ColonySim
 		}
 	}
 
-	// Finished items leave by the tile just outside the middle of the output side: onto a belt, or straight into a
-	// receiver (warehouse, lighthouse, a machine that uses it). One item per step, as 0.22.
+	// Put one item onto the tile (x, z): a belt's entry, or a receiver that takes it. True when it went.
+	bool Offer(Building from, int x, int z, string item)
+	{
+		var target = At(x, z);
+		if (target == null || target == from) return false;
+		if (target.Kind.Role == Role.Belt)
+		{
+			if (!EntryFree(target)) return false;
+			var (cx, cz) = Along(target, 0); Enter(target, new Cargo { Item = item, PrevX = cx, PrevZ = cz }, 0);
+			return true;
+		}
+		if (!Accepts(target, item)) return false;
+		Deliver(target, item); return true;
+	}
+
+	// Finished items leave by the tile just outside the middle of the front; one item per step.
 	void HandOver(Building b)
 	{
 		var (ex, ez) = Edge(b.X, b.Z, b.Size, b.Dir);
-		var target = At(ex, ez);
 		// A sawmill with nothing at its outlet stacks its wood in shared storage (0.22).
-		if (target == null && IsSawmill(b.Kind) && StoredTotal < Capacity) { Stock["wood"]++; Produced["wood"] = Produced.GetValueOrDefault("wood") + 1; b.Output--; return; }
-		if (target == null || target == b) return;
-		if (target.Kind.Role == Role.Belt)
+		if (At(ex, ez) == null && IsSawmill(b.Kind))
 		{
-			if (!EntryFree(target)) return;
-			var (cx, cz) = Along(target, 0); Enter(target, new Cargo { Item = b.Item, PrevX = cx, PrevZ = cz }, 0);
+			if (Stock["wood"] < Capacity) { Stock["wood"]++; Produced["wood"] = Produced.GetValueOrDefault("wood") + 1; b.Output--; }
+			return;
 		}
-		else if (Accepts(target, b.Item)) Deliver(target, b.Item);
-		else return;
-		b.Output--;
+		if (Offer(b, ex, ez, b.OutputItem)) b.Output--;
 	}
 
-	// Starting colony: the slice factory from FactoryLayout, built for free and facing its belts.
-	public static int DirOf(int dx, int dz) => dx > 0 ? 0 : dz > 0 ? 1 : dx < 0 ? 2 : 3;
+	// Splitter: items in from any belt pointing at it, out to its front, left and right in turn.
+	void Split(Building b)
+	{
+		string item = null; foreach (var (k, v) in b.Held) if (v > 0) { item = k; break; }
+		if (item == null) { b.Held.Clear(); return; }
+		for (int t = 0; t < 3; t++)
+		{
+			int dir = (b.Dir + (b.Turn == 0 ? 0 : b.Turn == 1 ? 3 : 1)) % 4; b.Turn = (b.Turn + 1) % 3;
+			var (dx, dz) = Dirs[dir];
+			if (Offer(b, b.X + dx, b.Z + dz, item)) { if (--b.Held[item] == 0) b.Held.Remove(item); return; }
+		}
+	}
+
+	// ---------- swarms ----------
+	public static int SwarmSize(int wave) => (int)MathF.Round(10 + 2.8f * wave + MathF.Pow(wave, 1.45f));
+	public static float SwarmHealth(int wave) => 35 + 5 * wave + .09f * wave * wave;
+	public static readonly (string Species, float Health, float Speed, float Damage)[] Species =
+	{
+		("runner", 1f, 1.6f, 10), ("guard", 2.2f, 1.0f, 12), ("walker", 3.2f, .8f, 24), ("drowned", 1.4f, 1.2f, 28),
+	};
+
+	void Swarms()
+	{
+		// The beam turns toward the side of the current or next swarm and sweeps across it.
+		BeamHeading = SideBearing[SwarmSide] + .45f * MathF.Sin(Time * .5f);
+		if (Wave < FinalWave)
+		{
+			Countdown -= Step;
+			if (Countdown <= 0) Spawn();
+		}
+		foreach (var h in Hostiles) MoveHostile(h);
+		foreach (var b in Buildings) if (b.Kind.Role == Role.Turret) Fire(b);
+		Hostiles.RemoveAll(h => h.Hp <= 0);
+		// Destroyed buildings fall; the lighthouse falling loses the colony.
+		for (int i = Buildings.Count - 1; i >= 0; i--)
+			if (Buildings[i].Hp <= 0)
+			{
+				if (Buildings[i].Kind.Role == Role.Hq) { Lost = true; return; }
+				Remove(Buildings[i]);
+			}
+		if (Wave >= FinalWave && Hostiles.Count == 0) Won = true;
+	}
+
+	public int WaveSide; // the side the current swarm came from
+	void Spawn()
+	{
+		Wave++;
+		Countdown = Wave < FinalWave ? IntervalSeconds : 0;
+		WaveSide = SwarmSide;
+		float bearing = SideBearing[SwarmSide];
+		int count = SwarmSize(Wave);
+		float health = SwarmHealth(Wave) * (1 + .03f * (Wave - 1)), damage = 1 + .018f * (Wave - 1);
+		for (int i = 0; i < count; i++)
+		{
+			// Landings around the attack bearing, on the shore (0.22: ±0.18 rad).
+			float a = bearing + ((float)rng.NextDouble() - .5f) * .36f, r = 40;
+			while (r < IslandShape.Radius * 1.3f && IslandShape.Height(MathF.Cos(a) * r, MathF.Sin(a) * r) > 0) r += 2;
+			r -= 3;
+			// The mix grows with the waves: runners first, then guards, walkers and lighthouse-hunting drowned.
+			int s = Wave < 3 ? 0 : (i % 7 == 6 && Wave >= 6) ? 2 : (i % 5 == 4) ? 1 : (i % 11 == 10 && Wave >= 4) ? 3 : 0;
+			var sp = Species[s];
+			float x = MathF.Cos(a) * r, z = MathF.Sin(a) * r;
+			Hostiles.Add(new Hostile
+			{
+				Id = nextHostile++, Species = sp.Species, X = x, Z = z, PrevX = x, PrevZ = z, Hp = health * sp.Health, MaxHp = health * sp.Health,
+				Speed = sp.Speed * (1 + .03f * (i % 4) + .015f * Wave), Damage = sp.Damage * damage, CoreHunter = sp.Species == "drowned", Cooldown = (i % 5) * .15f,
+			});
+		}
+		SwarmSide = (SwarmSide + 3) % 8; // the next swarm comes from elsewhere
+	}
+
+	public bool Lit(float x, float z)
+	{
+		if (LightRules.InBeam(x, z, 0, 0, MathF.Cos(BeamHeading), MathF.Sin(BeamHeading), BeamReach, BeamHalfAngle)) return true;
+		foreach (var b in Buildings) if (b.Kind.Role == Role.Lamp && PowerFactor > .5f && LightRules.InLamp(x, z, b.X, b.Z, LampRadius(b))) return true;
+		return false;
+	}
+
+	Building TargetFor(Hostile h)
+	{
+		// 0.22: the nearest industry within 14 tiles, else the lighthouse; core hunters only go for lamps or the lighthouse.
+		Building best = null, hq = null; float bestD = 14 * 14;
+		foreach (var b in Buildings)
+		{
+			if (b.Kind.Role == Role.Hq) { hq = b; continue; }
+			bool wanted = h.CoreHunter ? b.Kind.Role == Role.Lamp : b.Kind.Role is Role.Extractor or Role.Machine or Role.Generator or Role.Lamp or Role.Turret;
+			if (!wanted) continue;
+			float d = (b.X - h.X) * (b.X - h.X) + (b.Z - h.Z) * (b.Z - h.Z);
+			if (d < bestD) { bestD = d; best = b; }
+		}
+		return best ?? hq;
+	}
+
+	void MoveHostile(Hostile h)
+	{
+		h.PrevX = h.X; h.PrevZ = h.Z; h.Hit = false;
+		h.Light = LightRules.Ease(h.Light, Lit(h.X, h.Z), Step);
+		var target = Find(h.TargetId);
+		if (target == null || Tick % 30 == h.Id % 30) { target = TargetFor(h); h.TargetId = target?.Id ?? 0; }
+		if (target == null) return;
+		float dx = target.X - h.X, dz = target.Z - h.Z, d = MathF.Sqrt(dx * dx + dz * dz);
+		float reach = target.Size / 2f + .6f;
+		// Whatever building stands in the way is attacked first (barricades work); belts are walked over.
+		var inWay = d > .01f ? At(Deposits.Tile(h.X + dx / d * .6f), Deposits.Tile(h.Z + dz / d * .6f)) : null;
+		if (inWay != null && inWay.Kind.Role == Role.Belt) inWay = null;
+		var victim = d <= reach ? target : inWay;
+		h.Cooldown -= Step;
+		if (victim != null)
+		{
+			h.Attacking = true;
+			if (h.Cooldown <= 0) { victim.Hp -= h.Damage; h.Cooldown = .8f; }
+			return;
+		}
+		h.Attacking = false;
+		// Far from anything (more than 42 tiles), hostiles hurry inland (0.22 moves them ×1.85; the larger island ×3).
+		float speed = h.Speed * h.Light * (d > 42 ? 3f : 1f);
+		h.X += dx / d * speed * Step; h.Z += dz / d * speed * Step;
+	}
+
+	void Fire(Building t)
+	{
+		t.Recoil = MathF.Max(0, t.Recoil - Step);
+		var w = WeaponAt(t);
+		t.Cooldown -= Step * PowerOf(t);
+		if (t.Cooldown > 0) return;
+		Hostile best = null; float bestD = float.MaxValue;
+		foreach (var h in Hostiles)
+		{
+			if (h.Hp <= 0) continue;
+			float range = w.Range * (Lit(h.X, h.Z) ? 1.2f : 1f); // lit enemies are seen further (0.22)
+			float d = (h.X - t.X) * (h.X - t.X) + (h.Z - t.Z) * (h.Z - t.Z);
+			if (d <= range * range && d < bestD) { bestD = d; best = h; }
+		}
+		if (best == null) { t.TargetId = 0; return; }
+		// Ammunition: gun and mortar turrets turn a gear from storage into shots; sentries and pulse turrets need none.
+		if (w.ShotsPerGear > 0 && t.Shots <= 0)
+		{
+			if (Stock["gear"] <= 0) { t.TargetId = 0; return; }
+			Spend("gear", 1); t.Shots = w.ShotsPerGear;
+		}
+		if (w.ShotsPerGear > 0) t.Shots--;
+		t.Cooldown = w.Interval; t.Recoil = .08f; t.TargetId = best.Id;
+		best.Hp -= w.Damage; best.Hit = true;
+		if (w.Splash > 0)
+			foreach (var h in Hostiles)
+				if (h != best && (h.X - best.X) * (h.X - best.X) + (h.Z - best.Z) * (h.Z - best.Z) <= w.Splash * w.Splash) { h.Hp -= w.Damage * .65f; h.Hit = true; }
+	}
+
+	// ---------- starting colony ----------
 	// The starting belts are level 11 (40 items/s): the collector serves all six drills (about 35 ore/s), and a belt must
 	// never be the visible bottleneck (owner, 28 Nov 2026). At level 1 (20/s) the smelters starved in the first run.
 	public const int StartBeltLevel = 11;
@@ -336,7 +625,6 @@ public class ColonySim
 			var b = Buildings[^1];
 			if (m.InX != 0 || m.InZ != 0) b.InDir = DirOf(m.InX, m.InZ);
 		}
-		// Belts tile by tile; where two runs share a corner the later run's direction wins, so the corner turns.
 		foreach (var run in FactoryLayout.Belts)
 		{
 			int dir = DirOf(Math.Sign(run.X1 - run.X0), Math.Sign(run.Z1 - run.Z0));
@@ -346,5 +634,9 @@ public class ColonySim
 				Build("belt", x, z, dir, StartBeltLevel, free: true);
 			}
 		}
+		// As 0.22's start: a wood generator beside the lighthouse, sentries on the approaches and harbour lamps in the yard.
+		Build("generator", 6, -5, 0, free: true);
+		foreach (var (x, z) in new[] { (-34, 6), (-34, -18), (6, -10), (10, 18), (0, -6), (9, 0), (0, 6), (-3, -4) }) Build("turret", x, z, 0, free: true);
+		foreach (var (x, z) in new[] { (-19, 0), (-11, 0), (-18, 13), (-13, 13), (6, 14) }) Build("lamp", x, z, 0, free: true);
 	}
 }

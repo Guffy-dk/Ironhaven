@@ -18,6 +18,11 @@ uniform float tile = 6.0;
 uniform vec3 iron_ground : source_color = vec3(0.21, 0.135, 0.095);
 uniform vec3 iron_rust : source_color = vec3(0.46, 0.2, 0.085);
 uniform vec3 summer_tint : source_color = vec3(0.86, 1.0, 0.78);
+// Copper and coal ground (UV2.y = copper stain − coal stain, 29 Nov 2026): dark schist stained malachite green, and
+// black glossy coal soil (ART_BIBLE ore palette: malachite #4E7A68, coal #1E1D1C).
+uniform vec3 schist : source_color = vec3(0.23, 0.26, 0.25);
+uniform vec3 malachite : source_color = vec3(0.31, 0.48, 0.41);
+uniform vec3 coal_soil : source_color = vec3(0.075, 0.072, 0.07);
 // Placement grid (owner, 29 Nov 2026: show exactly how far the ore goes while placing buildings). ore_tiles holds
 // Deposits.IsOreTile per tile (red = ore), baked in C#, so the grid shows the same rule the drill check uses.
 uniform sampler2D ore_tiles : filter_nearest, repeat_disable;
@@ -48,12 +53,18 @@ void fragment(){
 	vec3 iron = iron_ground * (.6 + .8 * grit);
 	iron = mix(iron, iron_rust * (.5 + rust_c), mottle * .55);
 	ALBEDO = mix(ground, iron, ore);
+	float copper = smoothstep(0.0, 1.0, clamp(max(UV2.y, 0.0) * 1.25 - (1.0 - grit) * 0.35, 0.0, 1.0));
+	float coal = smoothstep(0.0, 1.0, clamp(max(-UV2.y, 0.0) * 1.25 - (1.0 - grit) * 0.35, 0.0, 1.0));
+	vec3 green = mix(schist * (.6 + .8 * grit), malachite * (.7 + .6 * rust_c.g), mottle * .7);
+	ALBEDO = mix(ALBEDO, green, copper);
+	ALBEDO = mix(ALBEDO, coal_soil * (.7 + .6 * grit), coal);
+	ore = max(ore, max(copper, coal));
 	NORMAL_MAP = mix(mix(texture(grass_normal, uv).rgb, texture(granite_normal, uv * .6).rgb, w.b), texture(granite_normal, uv * 1.3).rgb, ore);
 	vec3 arm = texture(grass_arm, uv).rgb;
 	AO = mix(arm.r, 1.0, ore * .5); AO_LIGHT_AFFECT = .6;
 	// Wet hollows in the iron ground catch the low sun; rust mottles stay matte.
 	float wet = ore * (1.0 - mottle) * smoothstep(.5, .25, grit);
-	ROUGHNESS = mix(mix(.85, .95, arm.g) - w.g * .1, .72, ore) - wet * .4;
+	ROUGHNESS = mix(mix(.85, .95, arm.g) - w.g * .1, .72, ore) - wet * .4 - coal * .3;
 	if (placing > 0.5) {
 		// Tile grid around the cursor: thin lines on the tile edges (half coordinates), fading out with distance.
 		vec2 cell = floor(world.xz + 0.5);
@@ -69,7 +80,7 @@ void fragment(){
 		float boundary = max(abs(is_ore - side_x), abs(is_ore - side_z));
 		vec3 amber = vec3(0.94, 0.65, 0.24);
 		vec3 c = ALBEDO;
-		c = mix(c, c * 0.75 + amber * 0.25, is_ore * 0.55 * max(near, 0.35));   // ore tiles washed amber
+		c = mix(c, c * 0.75 + amber * 0.25, step(0.1, is_ore) * 0.55 * max(near, 0.35));   // deposit tiles washed amber (iron 1, copper .66, coal .33)
 		c = mix(c, vec3(0.92, 0.9, 0.84), line * near * 0.45);                   // grid lines
 		c = mix(c, amber, boundary * 0.95);                                       // deposit edge
 		// Ghost footprint: green where it fits, red where it does not, with a solid outline.

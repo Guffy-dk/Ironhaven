@@ -1,0 +1,127 @@
+﻿AUTOPLAY start: 41 steps, timber yard at -78,0, speed 1×, limit 600 s real time
+AUTOPLAY       1s built sawmill at -78,0
+AUTOPLAY       1s built turret at -77,3
+AUTOPLAY       1s built belt at -76,0
+AUTOPLAY       1s built belt at -75,0
+AUTOPLAY       9s built warehouse at -72,0
+AUTOPLAY t=10s swarm 0 hostiles 0 buildings 120 power 132/89 fps 83
+AUTOPLAY      18s built copperDrill at 34,-18
+AUTOPLAY t=20s swarm 0 hostiles 0 buildings 121 power 132/92 fps 84
+AUTOPLAY      21s built turret at 40,-14
+AUTOPLAY      24s built turret at 56,-14
+AUTOPLAY      24s built belt at 36,-18
+AUTOPLAY      24s built belt at 37,-18
+AUTOPLAY      25s built belt at 38,-18
+AUTOPLAY t=30s swarm 0 hostiles 0 buildings 126 power 132/92 fps 86
+AUTOPLAY      34s built smelter at 40,-18
+AUTOPLAY      34s built belt at 42,-18
+AUTOPLAY      35s built splitter at 43,-18
+AUTOPLAY t=40s swarm 0 hostiles 0 buildings 129 power 132/95 fps 75
+AUTOPLAY t=51s swarm 0 hostiles 0 buildings 129 power 132/95 fps 81
+AUTOPLAY t=61s swarm 0 hostiles 0 buildings 129 power 132/95 fps 40
+AUTOPLAY t=71s swarm 0 hostiles 0 buildings 129 power 132/95 fps 95
+AUTOPLAY      73s built warehouse at 46,-18
+AUTOPLAY      73s built circuitLab at 50,-18
+AUTOPLAY      74s built belt at 52,-18
+AUTOPLAY t=81s swarm 0 hostiles 0 buildings 132 power 132/99 fps 84
+AUTOPLAY t=91s swarm 0 hostiles 0 buildings 132 power 132/99 fps 85
+AUTOPLAY t=101s swarm 0 hostiles 0 buildings 132 power 132/99 fps 75
+AUTOPLAY t=112s swarm 0 hostiles 0 buildings 132 power 132/99 fps 79
+AUTOPLAY     112s built warehouse at 55,-18
+AUTOPLAY     112s built foundry at 59,-18
+AUTOPLAY     112s built belt at 61,-18
+AUTOPLAY t=122s swarm 1 hostiles 14 buildings 135 power 132/103 fps 40
+AUTOPLAY t=132s swarm 1 hostiles 14 buildings 135 power 132/103 fps 104
+AUTOPLAY t=142s swarm 1 hostiles 14 buildings 135 power 132/103 fps 53
+AUTOPLAY     150s built warehouse at 64,-18
+AUTOPLAY t=152s swarm 1 hostiles 14 buildings 136 power 132/103 fps 72
+AUTOPLAY t=162s swarm 1 hostiles 13 buildings 136 power 132/103 fps 71
+AUTOPLAY t=173s swarm 1 hostiles 3 buildings 136 power 132/103 fps 64
+AUTOPLAY t=183s swarm 1 hostiles 0 buildings 136 power 132/103 fps 70
+AUTOPLAY t=193s swarm 1 hostiles 0 buildings 136 power 132/103 fps 94
+AUTOPLAY     196s built componentFactory at 69,-18
+AUTOPLAY     196s built belt at 72,-18
+AUTOPLAY     196s built warehouse at 75,-18
+AUTOPLAY t=203s swarm 1 hostiles 0 buildings 139 power 132/109 fps 84
+AUTOPLAY     212s built coalMine at -10,36
+AUTOPLAY     212s built turret at -10,31
+AUTOPLAY     212s built belt at -8,36
+AUTOPLAY     212s built belt at -7,36
+AUTOPLAY t=213s swarm 1 hostiles 0 buildings 143 power 132/113 fps 84
+AUTOPLAY t=223s swarm 1 hostiles 0 buildings 143 power 132/113 fps 75
+AUTOPLAY     233s built warehouse at -4,36
+AUTOPLAY t=233s swarm 2 hostiles 18 buildings 144 power 132/113 fps 80
+AUTOPLAY     243s built coalGenerator at -4,41
+AUTOPLAY     243s built gunTurret at 12,-2
+AUTOPLAY t=244s swarm 2 hostiles 18 buildings 146 power 276/115 fps 69
+AUTOPLAY t=254s swarm 2 hostiles 18 buildings 146 power 276/115 fps 81
+AUTOPLAY     259s built mortar at 12,2
+AUTOPLAY     259s built lamp at 12,6
+AUTOPLAY     259s built wall at 16,-3
+AUTOPLAY     259s built wall at 16,-2
+AUTOPLAY     259s built wall at 16,-1
+AUTOPLAY     259s built wall at 16,0
+AUTOPLAY     259s built wall at 16,1
+AUTOPLAY     259s built wall at 16,2
+AUTOPLAY     259s built wall at 16,3
+AUTOPLAY t=264s swarm 2 hostiles 17 buildings 155 power 276/124 fps 65
+AUTOPLAY t=274s swarm 2 hostiles 12 buildings 155 power 276/124 fps 83
+AUTOPLAY t=284s swarm 2 hostiles 8 buildings 155 power 276/124 fps 78
+AUTOPLAY t=294s swarm 2 hostiles 7 buildings 155 power 276/124 fps 77
+AUTOPLAY t=304s swarm 2 hostiles 7 buildings 155 power 276/124 fps 77
+AUTOPLAY t=315s swarm 2 hostiles 7 buildings 155 power 276/124 fps 78
+AUTOPLAY t=325s swarm 2 hostiles 7 buildings 155 power 276/124 fps 79
+AUTOPLAY t=335s swarm 2 hostiles 7 buildings 155 power 276/124 fps 78
+AUTOPLAY t=345s swarm 3 hostiles 30 buildings 155 power 276/124 fps 78
+AUTOPLAY t=355s swarm 3 hostiles 29 buildings 155 power 276/124 fps 78
+AUTOPLAY     356s built pulseTurret at 14,0
+AUTOPLAY     356s defence: gun turret at 7,0
+AUTOPLAY     356s upgraded lighthouse to level 2
+AUTOPLAY     356s upgraded belt to level 12
+AUTOPLAY     356s upgraded drill to level 2
+AUTOPLAY     356s upgraded copperDrill to level 2
+AUTOPLAY     356s upgraded coalMine to level 2
+AUTOPLAY     356s upgraded sawmill to level 2
+AUTOPLAY     356s upgraded smelter to level 2
+AUTOPLAY     356s upgraded foundry to level 2
+AUTOPLAY     356s upgraded circuitLab to level 2
+AUTOPLAY     356s upgraded componentFactory to level 2
+AUTOPLAY     356s upgraded splitter to level 2
+AUTOPLAY     356s upgraded lamp to level 2
+AUTOPLAY     356s upgraded turret to level 3
+AUTOPLAY     356s upgraded gunTurret to level 2
+AUTOPLAY     356s upgraded mortar to level 2
+AUTOPLAY     356s upgraded wall to level 2
+AUTOPLAY t=365s swarm 3 hostiles 27 buildings 157 power 286/139 fps 77
+AUTOPLAY     368s upgraded coalGenerator to level 2
+AUTOPLAY     374s upgraded assembler to level 3
+AUTOPLAY t=375s swarm 3 hostiles 25 buildings 157 power 329/139 fps 76
+AUTOPLAY t=385s swarm 3 hostiles 20 buildings 157 power 329/139 fps 77
+AUTOPLAY t=396s swarm 3 hostiles 15 buildings 157 power 329/139 fps 78
+AUTOPLAY t=406s swarm 3 hostiles 13 buildings 157 power 329/139 fps 79
+AUTOPLAY t=416s swarm 3 hostiles 11 buildings 157 power 329/139 fps 78
+AUTOPLAY     416s defence: gun turret at 6,3
+AUTOPLAY t=426s swarm 3 hostiles 11 buildings 158 power 329/141 fps 76
+AUTOPLAY     435s upgraded generator to level 2
+AUTOPLAY t=436s swarm 3 hostiles 11 buildings 158 power 351/141 fps 76
+AUTOPLAY     446s defence: gun turret at 5,5
+AUTOPLAY t=446s swarm 3 hostiles 11 buildings 159 power 351/143 fps 78
+AUTOPLAY     452s upgraded pulseTurret to level 2
+AUTOPLAY t=456s swarm 4 hostiles 40 buildings 159 power 351/144 fps 78
+AUTOPLAY t=466s swarm 4 hostiles 40 buildings 159 power 351/144 fps 78
+AUTOPLAY     476s defence: gun turret at 3,6
+AUTOPLAY t=477s swarm 4 hostiles 40 buildings 160 power 351/146 fps 78
+AUTOPLAY t=487s swarm 4 hostiles 39 buildings 160 power 351/146 fps 76
+AUTOPLAY t=497s swarm 4 hostiles 24 buildings 160 power 351/146 fps 78
+AUTOPLAY     506s defence: gun turret at 0,7
+AUTOPLAY t=507s swarm 4 hostiles 23 buildings 161 power 351/148 fps 78
+AUTOPLAY t=517s swarm 4 hostiles 22 buildings 161 power 351/148 fps 78
+AUTOPLAY t=527s swarm 4 hostiles 19 buildings 161 power 351/148 fps 78
+AUTOPLAY t=537s swarm 4 hostiles 19 buildings 161 power 351/148 fps 78
+AUTOPLAY t=547s swarm 4 hostiles 19 buildings 161 power 351/148 fps 78
+AUTOPLAY t=557s swarm 4 hostiles 19 buildings 161 power 351/148 fps 78
+AUTOPLAY t=568s swarm 5 hostiles 53 buildings 161 power 351/148 fps 78
+AUTOPLAY t=578s swarm 5 hostiles 53 buildings 161 power 351/148 fps 78
+AUTOPLAY t=588s swarm 5 hostiles 53 buildings 161 power 351/148 fps 78
+AUTOPLAY report after 588 s: built 41/41, upgraded 20/21 (missing warehouse); items not seen on belts: ; never produced: ; never spent: ; lowest stock 0; stuck: none; swarm 5, lost False
+AUTOPLAY end: won False, lost False, swarm 5, simulated 588 s

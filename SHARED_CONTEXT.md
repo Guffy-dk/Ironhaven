@@ -342,6 +342,59 @@ State reconciled 23 November 2026; this is a snapshot, not a scheduler configura
 - Evidence: `docs/design/hero/ore-final/` (deposit-hover, drills, close, etc.; 1080p through the game camera with the HUD). Tests: `godot/tests` 50/50 (3 new readout checks); Node Godot tests 19/19 (1 new). Benchmark (RTX 5070, 200 runners): default zoom 80 fps mean / 72 fps 1%-low; zoom 48: 82 / 55, unchanged.
 - Open: the deposit is still small on the island-wide minimap. **Proposal:** a Factorio-style resource overlay while placing a drill, for the simulation.
 
+### 2026-11-29 — Claude Code — the whole game playable in Godot, tested by a scripted player, released to the patcher
+
+- **Owner request (29 Nov 2026, Danish, summarised):**
+  - The game runs at 60 ticks per second. Multiplayer can wait.
+  - Everything is uploaded to GitHub and released to a patcher so friends can playtest.
+  - Claude runs the game three times itself and checks it is playable, good to look at and free of errors, with full control of the owner's PC for real-time tests. Gameplay tests must show that every part of the game is possible.
+  - Every building type has at least one full upgrade. Every material can run on belts. Every resource can be obtained and used. Resources never go negative. Belt speed and animation match, so belts look smooth. Nothing over-complicated.
+- **Owner decision recorded:** this request is the explicit release request for the **Godot preview channel** (pre-release `preview-v0.2.0`, never "latest"). The Electron game's releases and version are untouched.
+- **Simulation (`godot/scripts/ColonySim.cs`, rewritten; verified by tests):**
+  - 60 ticks per second. Every 0.22 building in the build bar works: iron drill, copper drill, coal mine, sawmill, smelter (iron and copper), assembler, steel foundry, circuit assembler, component factory, warehouse, belt (21 levels), splitter, generator (wood), coal generator, lamp, sentry, gun turret (gears as ammo, 16 shots per gear), mortar (splash), pulse turret, barricade. Repair and dismantle work too.
+  - New deposits: copper (malachite schist, north-east) and coal (south), in `IslandShape`. The terrain, the placement grid, loose lumps and the hover readout show them.
+  - Power: the lighthouse plus generators burning from storage. A shortfall slows everything that uses power.
+  - Swarms (0.22 sizes and health): 120 s to prepare, then a swarm every 110 s, each from another side. Hostiles land on the shore, go for the nearest industry or the lighthouse and attack what stands in their way. Light from the beam and from lamps slows them. Clearing swarm 25 wins; losing the lighthouse loses the colony.
+  - **Rule changes, found by the scripted player:**
+    1. Storage capacity is **per resource**: plates and gears filled one shared total and locked copper and steel out.
+    2. A machine whose back touches a warehouse or the lighthouse draws its inputs from shared storage (0.22 recipe feed), always **leaving 100 of each resource** for building. A component factory otherwise ate every gear and steel.
+    3. After real-time run 1 the colony fell at swarm 2. The **lighthouse now gives 60 power and has 5000 HP** (it was 18 and 2400), and the start has **eight sentries**, four of them around the lighthouse.
+  - Every spend checks first, so stock never goes negative.
+- **Scripted player (`godot/scripts/Playthrough.cs`):**
+  - From the starting colony it plays like a person through ordinary commands:
+    1. A timber yard at a real grove, then the copper street (copper drill → smelter → splitter → warehouse → circuit assembler → warehouse → steel foundry → warehouse → component factory → warehouse).
+    2. The coal yard with a coal generator, and defence of every type.
+    3. One upgrade of every building type, repairs, a sentry at each new area, then more gun turrets on rings around the lighthouse.
+  - The headless tests run it. `--autoplay=SECONDS --speed=N --autoplay-shots=DIR` runs it in the real game in real time.
+- **Presentation (`SimView.cs` and others):**
+  - Hostiles (the rigged Shore Runner walks and attacks) and turrets that turn to their target and fire tracers.
+  - The beam follows the swarm side.
+  - Belt ribs move at the simulated speed of each belt's level (`belt.gdshader`, global `belt_time`, so pause and speed match). Cargo is drawn for every item.
+  - HUD: real power, swarm countdown and contact, Call swarm, pause and 1×/2×/4×, a victory or defeat banner. The build cards are generated from the simulation's content.
+  - New models in all 11 levels (era + count): copper drill, coal mine, steel foundry (converters), circuit assembler (lit clerestory, cable drums), component factory (5×5, gantry, ventilators), generator and coal generator (boilers), splitter, four turrets and the barricade. The lamp uses the scanned street lamp.
+- **Size fix:** building models no longer embed textures. Blender writes `materials.json` and Godot builds shared materials (`SurfaceLibrary.cs`, `surface.gdshader`). Building GLBs went from about 1.8 GB to 34 MB, and the Windows export is 979 MB (`Ironhaven.exe` plus pack). Unused scanned models are excluded from the export. `godot/Ironhaven.sln` is added, because the export of C# needs it.
+- **Release (`.github/workflows/release-preview.yml`):**
+  - Pushing tag `preview-v0.2.0` (it must match `godot/preview-version.json`) builds on Linux, publishes the pre-release, verifies the install through the patcher's tests, then updates `previews/channel.json` on main.
+  - A Windows job builds and tests `Ironhaven-Patcher.exe` with the Godot preview button and attaches it. Released patchers up to v0.21.3 do not have that channel.
+  - Notes: `godot/PREVIEW_NOTES.md`.
+- **Real-time runs on the owner's PC** (RTX 5070, 1920×1080, the scripted player with real swarms; logs and chosen shots in `docs/design/play/runs/`):
+  1. Run 1, editor build, 2×: **lost at swarm 2**. Power fell to 18 when a swarm destroyed the generator, and nothing guarded the lighthouse. Fixed (see the rule changes above).
+  2. Run 2, exported `Ironhaven.exe`, 2×: swarm 12, not lost; 41/41 built, 20/21 types upgraded (the warehouse upgrade was still unaffordable); 67–85 fps.
+  3. Run 3, exported, 4×, 1618 s simulated: no errors; lost at swarm 14. Fps dipped to 13 when a swarm landed (all models created in one frame). Now at most 8 per frame.
+  4. Run 4, exported with all fixes, 1× (as a player plays): no errors, swarm 5 held, every chain running, average 77 fps. The 40 fps lows followed the overview zoom, the known gap from the hero test.
+  - Every run had zero script errors. "Leaked at exit" messages (static caches, orphan label, images) were fixed before run 3. The only remaining log line is the headless editor import's dummy-renderer `Parameter "t" is null`, which is not in the game.
+- **Tests:** `godot/tests` 150/150; Node Godot tests 31/31.
+  - The scripted player builds all 41 steps, upgrades all 21 types, sees all 10 items on belts, produces and spends all 8 resources, and never goes below zero (headless, 430 s).
+  - With swarms it survives 10.
+  - Reported (not a pass condition): with its simple strategy the full campaign ends at **swarm 16 of 25**.
+- **Not done / not verified:**
+  - Played by a person in a window: no. All runs are the scripted player.
+  - Saving, multiplayer (owner: later), the tutorial and moving buildings are missing.
+  - Balance in late swarms is untested by humans.
+  - The overview zoom dips toward 40 fps.
+  - Download size: about 980 MB unpacked.
+  - The CI build uses Blender 4.3.2 (local: 5.3); the release run will show whether it differs.
+
 ### 2026-11-29 — Claude Code — playable on Windows, step 1: the factory loop on a new C# simulation
 
 - **Owner request (29 Nov 2026):** "Can we now optimise the gameplay so it is playable in Windows?"

@@ -1,0 +1,51 @@
+﻿AUTOPLAY start: 37 steps, timber yard at -78,0, speed 2×, limit 600 s real time
+AUTOPLAY       1s built sawmill at -78,0
+AUTOPLAY       1s built belt at -76,0
+AUTOPLAY       1s built belt at -75,0
+AUTOPLAY       7s built warehouse at -72,0
+AUTOPLAY      13s built copperDrill at 34,-18
+AUTOPLAY      13s built belt at 36,-18
+AUTOPLAY      13s built belt at 37,-18
+AUTOPLAY      14s built belt at 38,-18
+AUTOPLAY t=20s swarm 0 hostiles 0 buildings 119 power 90/92 fps 82
+AUTOPLAY      23s built smelter at 40,-18
+AUTOPLAY      23s built belt at 42,-18
+AUTOPLAY      24s built splitter at 43,-18
+AUTOPLAY t=40s swarm 0 hostiles 0 buildings 122 power 90/95 fps 83
+AUTOPLAY t=61s swarm 0 hostiles 0 buildings 122 power 90/95 fps 86
+AUTOPLAY      62s built warehouse at 46,-18
+AUTOPLAY      62s built circuitLab at 50,-18
+AUTOPLAY      62s built belt at 52,-18
+AUTOPLAY t=81s swarm 0 hostiles 0 buildings 125 power 90/99 fps 75
+AUTOPLAY     100s built warehouse at 55,-18
+AUTOPLAY     100s built foundry at 59,-18
+AUTOPLAY     101s built belt at 61,-18
+AUTOPLAY t=101s swarm 0 hostiles 0 buildings 128 power 90/103 fps 79
+AUTOPLAY t=122s swarm 1 hostiles 14 buildings 128 power 90/103 fps 17
+AUTOPLAY     139s built warehouse at 64,-18
+AUTOPLAY t=142s swarm 1 hostiles 14 buildings 129 power 90/103 fps 105
+AUTOPLAY t=162s swarm 1 hostiles 13 buildings 129 power 90/103 fps 68
+AUTOPLAY t=183s swarm 1 hostiles 10 buildings 127 power 18/103 fps 64
+AUTOPLAY t=203s swarm 1 hostiles 10 buildings 124 power 18/92 fps 73
+AUTOPLAY t=223s swarm 1 hostiles 10 buildings 120 power 18/71 fps 79
+AUTOPLAY     237s built componentFactory at 69,-18
+AUTOPLAY     237s built belt at 72,-18
+AUTOPLAY     237s built warehouse at 75,-18
+AUTOPLAY t=243s swarm 2 hostiles 28 buildings 118 power 18/59 fps 80
+AUTOPLAY t=264s swarm 2 hostiles 28 buildings 117 power 18/51 fps 81
+AUTOPLAY     281s built coalMine at -10,36
+AUTOPLAY     281s built belt at -8,36
+AUTOPLAY     281s built belt at -7,36
+AUTOPLAY     281s built warehouse at -4,36
+AUTOPLAY t=284s swarm 2 hostiles 28 buildings 116 power 18/49 fps 81
+AUTOPLAY t=291s swarm 2 hostiles 28 buildings 115 power 18/45 fps 74
+AUTOPLAY report after 291 s: built 25/37, upgraded 0/21 (missing lighthouse,belt,drill,copperDrill,coalMine,sawmill,smelter,assembler,foundry,circuitLab,componentFactory,warehouse,splitter,generator,coalGenerator,lamp,turret,gunTurret,mortar,pulseTurret,wall); items not seen on belts: module; never produced: module; never spent: module,coal; lowest stock 0; stuck: none; swarm 2, lost True
+AUTOPLAY end: won False, lost True, swarm 2, simulated 291 s
+Godot_v4.4.1-stable_mono_win64_console.exe : WARNING: 2 RIDs of type "CanvasItem" were leaked.
+    + CategoryInfo          : NotSpecified: (WARNING: 2 RIDs...m" were leaked.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ERROR: 5 RID allocations of type 'N10RendererRD14TextureStorage7TextureE' were leaked at exit.
+WARNING: 5 RIDs of type "Texture" were leaked.
+ERROR: 2 RID allocations of type 'PN18TextServerAdvanced12FontAdvancedE' were leaked at exit.
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+ERROR: 1 resources still in use at exit (run with --verbose for details).

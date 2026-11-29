@@ -22,3 +22,10 @@ lights_and_shadows/directional_shadow/size=8192
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=4
 environment/volumetric_fog/volume_size=128
 environment/volumetric_fog/volume_depth=128
+
+[shader_globals]
+
+belt_time={
+"type": "float",
+"value": 0.0
+}

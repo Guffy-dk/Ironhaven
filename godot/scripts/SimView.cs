@@ -5,9 +5,10 @@ using System.Collections.Generic;
 namespace Ironhaven;
 
 // The bridge from ColonySim to the scene and the HUD (owner, 29 Nov 2026: "make it playable in Windows").
-// The simulation runs in fixed 0.05 s steps; models, belt tiles and cargo are created from its events and drawn
-// between steps (cargo glides from its last position to its current one), and the HUD's ColonyView is filled from it
-// every frame. Player input becomes simulation commands: build, belt rows, rotate, upgrade, pause, dismantle.
+// The simulation runs at 60 ticks per second; models, belt tiles, cargo, hostiles and turret fire follow it and are
+// drawn between ticks (positions glide from the last tick to the current one), and the HUD's ColonyView is filled from
+// it every frame. Player input becomes simulation commands. --autoplay runs the scripted player (Playthrough) in real
+// time and reports what it reached.
 public partial class HarbourSlice
 {
 	ColonySim sim;
@@ -17,8 +18,8 @@ public partial class HarbourSlice
 	(int x, int z)? beltFrom;            // belt drag: the tile where the drag began
 	string notice; float noticeUntil;    // a short message after a failed command
 	readonly Queue<(float t, Dictionary<string, float> produced)> rateSamples = new();
-	// Simulated seconds: also counts steps run outside the frame loop (the capture fast-forwards), so rates stay right.
-	float simTime => sim == null ? 0 : sim.Tick * ColonySim.Step;
+	float simTime => sim == null ? 0 : sim.Time;
+	int gameSpeed = 1; bool gamePaused;
 
 	void BuildSim()
 	{
@@ -28,22 +29,30 @@ public partial class HarbourSlice
 		BuildCargo();
 	}
 
-	// Model yaw from the building's facing. Drills and smelters are authored with their outlet on +x; assemblers take
-	// plates in on +z; warehouses and the lighthouse keep their authored front to the camera.
+	// Model yaw from the building's facing. Machines are authored with their outlet on +x (assemblers take plates in on
+	// +z); warehouses, generators, lamps, walls and the lighthouse keep their authored front to the camera.
 	static float YawFor(string kind, int dir) => kind switch
 	{
 		"assembler" => (1 - (dir + 2) % 4) * 90f,
-		"warehouse" or "lighthouse" => 0,
+		"warehouse" or "lighthouse" or "generator" or "coalGenerator" or "lamp" or "wall" or "turret" or "gunTurret" or "mortar" or "pulseTurret" => 0,
 		_ => -90f * dir,
 	};
 
 	void OnSimAdded(ColonySim.Building b)
 	{
 		if (b.Kind.Role == ColonySim.Role.Hq) return; // the lighthouse model and its beam are built in BuildFactory
+		HideClutter(b);
 		Node3D node;
+		string model = b.Kind.Id == "lamp" ? "nature-street_lamp_01" : $"{b.Kind.Id}-{Math.Min(b.Level, 11)}";
 		if (b.Kind.Role == ColonySim.Role.Belt) node = BeltTile(b);
-		else if (!ResourceLoader.Exists($"res://assets/models/{b.Kind.Id}-{b.Level}.glb")) { GD.PushWarning($"no model for {b.Kind.Id}-{b.Level}"); node = new Node3D(); AddChild(node); }
-		else { node = Model($"{b.Kind.Id}-{b.Level}", new Vector3(b.X, 0, b.Z), YawFor(b.Kind.Id, b.Dir)); AttachEffects(node); }
+		else if (!ResourceLoader.Exists($"res://assets/models/{model}.glb")) { GD.PushWarning($"no model {model}"); node = new Node3D(); AddChild(node); }
+		else
+		{
+			node = Model(model, new Vector3(b.X, 0, b.Z), YawFor(b.Kind.Id, b.Dir), b.Kind.Id == "lamp" ? .55f : 1f);
+			AttachEffects(node);
+			if (b.Kind.Role == ColonySim.Role.Lamp)
+				node.AddChild(new OmniLight3D { Position = new Vector3(0, 3.8f, 0), LightColor = new Color(1f, .72f, .42f), LightEnergy = dusk ? 2.2f : .5f, OmniRange = ColonySim.LampRadius(b) / .55f, ShadowEnabled = false });
+		}
 		simNodes[b.Id] = node;
 	}
 
@@ -54,23 +63,42 @@ public partial class HarbourSlice
 		node.QueueFree();
 	}
 
+	// Loose ore and outcrops lying where a building now stands are hidden, so nothing pokes through its floor.
+	readonly List<(MultiMesh mm, Vector3[] at)> clutter = new();
+	void Clutter(MultiMesh mm)
+	{
+		var at = new Vector3[mm.InstanceCount];
+		for (int i = 0; i < at.Length; i++) at[i] = mm.GetInstanceTransform(i).Origin;
+		clutter.Add((mm, at));
+	}
+	void HideClutter(ColonySim.Building b)
+	{
+		float r = b.Size / 2f + .3f;
+		foreach (var (mm, at) in clutter)
+			for (int i = 0; i < at.Length; i++)
+				if (Mathf.Abs(at[i].X - b.X) <= r && Mathf.Abs(at[i].Z - b.Z) <= r) mm.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(Vector3.Zero), at[i]));
+	}
+
 	// ---------- belts and cargo ----------
 	static BoxMesh beltRubber, beltRail, beltRoller; static PrismMesh beltArrow;
-	static StandardMaterial3D rubberMat, railMat, arrowMat;
+	static Material rubberMat; static StandardMaterial3D railMat, arrowMat;
 	Node3D BeltTile(ColonySim.Building b)
 	{
 		beltRubber ??= new BoxMesh { Size = new Vector3(.62f, .06f, 1f) }; beltRail ??= new BoxMesh { Size = new Vector3(.08f, .18f, 1f) };
 		beltRoller ??= new BoxMesh { Size = new Vector3(.9f, .1f, .1f) }; beltArrow ??= new PrismMesh { Size = new Vector3(.28f, .3f, .015f) };
-		rubberMat ??= new StandardMaterial3D { AlbedoColor = new Color(.08f, .08f, .09f), Roughness = .9f };
+		// The rubber's ribs move at the belt's own speed (shaders/belt.gdshader), so cargo rides the belt.
+		rubberMat ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/belt.gdshader") };
 		railMat ??= Surface("steel-plate", new Color(.45f, .5f, .52f), 1.5f);
 		// Direction arrows on the belt (owner: v0.16-style arrows, readable but not large and white).
 		arrowMat ??= new StandardMaterial3D { AlbedoColor = new Color(.62f, .55f, .4f), Roughness = .7f };
 		var (dx, dz) = ColonySim.Dirs[b.Dir];
 		var frame = new Node3D { Position = new Vector3(b.X, Height(b.X, b.Z) + .2f, b.Z), Rotation = new Vector3(0, Mathf.Atan2(dx, dz), 0) };
-		frame.AddChild(new MeshInstance3D { Mesh = beltRubber, MaterialOverride = rubberMat });
+		var rubber = new MeshInstance3D { Mesh = beltRubber, MaterialOverride = rubberMat };
+		rubber.SetInstanceShaderParameter("speed", ColonySim.BeltTilesPerSecond(b.Level));
+		frame.AddChild(rubber);
 		foreach (var s in new[] { -.36f, .36f }) frame.AddChild(new MeshInstance3D { Mesh = beltRail, MaterialOverride = railMat, Position = new Vector3(s, .02f, 0) });
 		frame.AddChild(new MeshInstance3D { Mesh = beltRoller, MaterialOverride = railMat, Position = new Vector3(0, -.18f, 0) });
-		frame.AddChild(new MeshInstance3D { Mesh = beltArrow, MaterialOverride = arrowMat, Position = new Vector3(0, .035f, 0), RotationDegrees = new Vector3(90, 0, 0) });
+		frame.AddChild(new MeshInstance3D { Mesh = beltArrow, MaterialOverride = arrowMat, Position = new Vector3(0, .035f, -.3f), RotationDegrees = new Vector3(90, 0, 0) });
 		AddChild(frame);
 		return frame;
 	}
@@ -85,12 +113,18 @@ public partial class HarbourSlice
 			AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.On, Name = "cargo" });
 			return mm;
 		}
-		// Ore on the belts is the same broken ore that lies in the field.
+		StandardMaterial3D Metal(Color c, float rough = .4f, float metal = .75f) => new() { AlbedoColor = c, Metallic = metal, Roughness = rough };
+		// Ores on the belts are the same broken rock that lies in their fields.
 		cargo["ore"] = Make(OreLumpMesh(1), IronOre());
-		cargo["plate"] = Make(new BoxMesh { Size = new Vector3(.36f, .05f, .36f) }, Surface("steel-plate", new Color(.7f, .72f, .74f), 3f));
-		cargo["gear"] = Make(new CylinderMesh { TopRadius = .17f, BottomRadius = .17f, Height = .07f, RadialSegments = 10 }, new StandardMaterial3D { AlbedoColor = new Color(.32f, .32f, .33f), Metallic = .7f, Roughness = .4f });
+		cargo["copperOre"] = Make(OreLumpMesh(2), cargoLumps.copper ?? (Material)IronOre());
+		cargo["coal"] = Make(OreLumpMesh(3), cargoLumps.coal ?? (Material)IronOre());
 		cargo["wood"] = Make(new CylinderMesh { TopRadius = .08f, BottomRadius = .08f, Height = .5f, RadialSegments = 8 }, Surface("timber", new Color(.55f, .45f, .35f), 2f));
-		cargo["steel"] = Make(new BoxMesh { Size = new Vector3(.4f, .12f, .2f) }, new StandardMaterial3D { AlbedoColor = new Color(.25f, .27f, .3f), Metallic = .8f, Roughness = .3f });
+		cargo["plate"] = Make(new BoxMesh { Size = new Vector3(.36f, .05f, .36f) }, Surface("steel-plate", new Color(.7f, .72f, .74f), 3f));
+		cargo["copper"] = Make(new BoxMesh { Size = new Vector3(.34f, .08f, .2f) }, Metal(new Color(.72f, .4f, .24f), .35f, .9f));
+		cargo["gear"] = Make(new CylinderMesh { TopRadius = .17f, BottomRadius = .17f, Height = .07f, RadialSegments = 10 }, Metal(new Color(.32f, .32f, .33f)));
+		cargo["steel"] = Make(new BoxMesh { Size = new Vector3(.4f, .12f, .2f) }, Metal(new Color(.25f, .27f, .3f), .3f, .8f));
+		cargo["circuit"] = Make(new BoxMesh { Size = new Vector3(.3f, .04f, .22f) }, new StandardMaterial3D { AlbedoColor = new Color(.16f, .34f, .2f), Roughness = .5f });
+		cargo["module"] = Make(new BoxMesh { Size = new Vector3(.3f, .2f, .3f) }, Metal(new Color(.42f, .4f, .32f), .45f, .6f));
 	}
 
 	void DrawCargo(float alpha)
@@ -104,7 +138,8 @@ public partial class HarbourSlice
 				if (!cargo.TryGetValue(c.Item, out var mm)) mm = cargo["plate"];
 				int i = counts.GetValueOrDefault(c.Item); if (i >= mm.InstanceCount) continue;
 				float x = Mathf.Lerp(c.PrevX, c.X, alpha), z = Mathf.Lerp(c.PrevZ, c.Z, alpha);
-				var basis = c.Item == "ore" ? new Basis(Vector3.Up, (x + z) * 2.1f).Scaled(Vector3.One * .46f) : c.Item == "wood" ? new Basis(Vector3.Forward, Mathf.Pi / 2) : Basis.Identity;
+				var basis = c.Item is "ore" or "copperOre" or "coal" ? new Basis(Vector3.Up, (x + z) * 2.1f).Scaled(Vector3.One * .46f)
+					: c.Item == "wood" ? new Basis(Vector3.Forward, Mathf.Pi / 2) : Basis.Identity;
 				mm.SetInstanceTransform(i, new Transform3D(basis, new Vector3(x, Height(x, z) + .3f, z)));
 				counts[c.Item] = i + 1;
 			}
@@ -112,17 +147,83 @@ public partial class HarbourSlice
 		foreach (var (item, mm) in cargo) mm.VisibleInstanceCount = counts.GetValueOrDefault(item);
 	}
 
+	// ---------- hostiles, turret fire and the beam ----------
+	readonly Dictionary<int, (Node3D node, AnimationPlayer rig)> hostileNodes = new();
+	static readonly Dictionary<string, float> SpeciesScale = new() { ["runner"] = 1f, ["guard"] = 1f, ["walker"] = 1.6f, ["drowned"] = 2.2f };
+	void DrawHostiles(float alpha)
+	{
+		var seen = new HashSet<int>();
+		int created = 0;
+		foreach (var h in sim.Hostiles)
+		{
+			seen.Add(h.Id);
+			if (!hostileNodes.TryGetValue(h.Id, out var v))
+			{
+				// A landing swarm is spread over a few frames (run 3: 14-88 rigged models in one frame dropped to 13 fps).
+				if (++created > 8) continue;
+				var node = Model($"creature-{h.Species}", new Vector3(h.X, 0, h.Z), 0, SpeciesScale.GetValueOrDefault(h.Species, 1f));
+				v = (node, RigOf(node)); hostileNodes[h.Id] = v;
+			}
+			float x = Mathf.Lerp(h.PrevX, h.X, alpha), z = Mathf.Lerp(h.PrevZ, h.Z, alpha), dx = h.X - h.PrevX, dz = h.Z - h.PrevZ;
+			float step = Mathf.Sqrt(dx * dx + dz * dz) * ColonySim.TicksPerSecond; // tiles per second
+			v.node.Position = new Vector3(x, Height(x, z) + (v.rig == null && !h.Attacking ? Mathf.Abs(Mathf.Sin(simTime * 7 + h.Id)) * .06f : 0), z);
+			if (step > .01f) v.node.Rotation = new Vector3(0, Mathf.Atan2(dx, dz), 0);
+			else if (sim.Find(h.TargetId) is { } t) v.node.Rotation = new Vector3(0, Mathf.Atan2(t.X - x, t.Z - z), 0);
+			if (v.rig != null)
+			{
+				string want = h.Attacking ? "attack" : "walk";
+				if (v.rig.CurrentAnimation != want && v.rig.HasAnimation(want)) v.rig.Play(want, .15f);
+				v.rig.SpeedScale = want == "walk" ? Mathf.Max(step, .2f) / .9f * (float)v.rig.GetAnimation("walk").Length : 1f;
+			}
+		}
+		var gone = new List<int>(); foreach (var id in hostileNodes.Keys) if (!seen.Contains(id)) gone.Add(id);
+		foreach (var id in gone) { hostileNodes[id].node.QueueFree(); hostileNodes.Remove(id); }
+	}
+
+	// Turrets turn to their target, and each shot draws a short-lived tracer (presentation only).
+	readonly List<MeshInstance3D> tracers = new();
+	static StandardMaterial3D tracerMat;
+	void DrawFire()
+	{
+		tracerMat ??= new StandardMaterial3D { AlbedoColor = new Color(1f, .85f, .5f), EmissionEnabled = true, Emission = new Color(1f, .7f, .35f), EmissionEnergyMultiplier = 3, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+		int used = 0;
+		foreach (var b in sim.Buildings)
+		{
+			if (b.Kind.Role != ColonySim.Role.Turret || b.TargetId == 0) continue;
+			var h = sim.Hostiles.Find(o => o.Id == b.TargetId); if (h == null) continue;
+			if (simNodes.TryGetValue(b.Id, out var node) && node is { } n) n.Rotation = new Vector3(0, Mathf.Atan2(-(h.Z - b.Z), h.X - b.X), 0);
+			if (b.Recoil <= 0) continue;
+			if (used == tracers.Count) { var t = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(.05f, .05f, 1f) }, MaterialOverride = tracerMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(t); tracers.Add(t); }
+			var tr = tracers[used++];
+			var from = new Vector3(b.X, Height(b.X, b.Z) + .9f, b.Z); var to = new Vector3(h.X, Height(h.X, h.Z) + .4f, h.Z);
+			tr.Visible = true; tr.Position = (from + to) / 2; tr.Scale = new Vector3(1, 1, from.DistanceTo(to));
+			tr.LookAt(to, Vector3.Up);
+		}
+		for (int i = used; i < tracers.Count; i++) tracers[i].Visible = false;
+	}
+
 	// ---------- the step, from _Process ----------
 	void StepSim(float dt)
 	{
 		if (sim == null) return;
-		simClock += Mathf.Min(dt, .25f); // a long hitch does not run seconds of simulation in one frame
-		while (simClock >= ColonySim.Step) { sim.Advance(); simClock -= ColonySim.Step; }
-		DrawCargo(simClock / ColonySim.Step);
+		if (!gamePaused) simClock += Mathf.Min(dt, .25f) * gameSpeed; // a long hitch does not run seconds of simulation in one frame
+		while (simClock >= ColonySim.Step)
+		{
+			sim.Advance(); simClock -= ColonySim.Step;
+			if (sim.Tick % ColonySim.TicksPerSecond == 0) autoplay?.Tick();
+		}
+		float alpha = simClock / ColonySim.Step;
+		RenderingServer.GlobalShaderParameterSet("belt_time", simTime + alpha * ColonySim.Step);
+		DrawCargo(alpha); DrawHostiles(alpha); DrawFire();
+		if (beamPivot != null) beamPivot.Rotation = new Vector3(0, Mathf.Atan2(-Mathf.Cos(sim.BeamHeading), -Mathf.Sin(sim.BeamHeading)), 0);
 		FillView();
 	}
 
-	static readonly Dictionary<string, string> ItemNames = new() { ["ore"] = "IRON ORE", ["plate"] = "IRON PLATE", ["gear"] = "GEAR", ["steel"] = "STEEL", ["wood"] = "WOOD" };
+	static readonly Dictionary<string, string> ItemNames = new()
+	{
+		["ore"] = "IRON ORE", ["copperOre"] = "COPPER ORE", ["coal"] = "COAL", ["wood"] = "WOOD", ["plate"] = "IRON PLATE", ["copper"] = "COPPER",
+		["gear"] = "GEAR", ["steel"] = "STEEL", ["circuit"] = "CIRCUIT", ["module"] = "COMPONENT",
+	};
 	static readonly Dictionary<string, string> StockNames = new()
 	{
 		["wood"] = "WOOD", ["plate"] = "IRON PLATES", ["gear"] = "GEARS", ["copper"] = "COPPER", ["steel"] = "STEEL", ["circuit"] = "CIRCUITS", ["module"] = "COMPONENTS", ["coal"] = "COAL",
@@ -138,7 +239,14 @@ public partial class HarbourSlice
 		colony.Resources.Clear();
 		foreach (var id in ColonySim.Stored)
 			colony.Resources.Add(new(id, StockNames[id], sim.Stock[id], Mathf.RoundToInt((sim.Produced.GetValueOrDefault(id) - then.GetValueOrDefault(id)) * 60f / span)));
-		colony.StorageUsed = sim.StoredTotal; colony.StorageCapacity = sim.Capacity;
+		int most = 0; foreach (var s in ColonySim.Stored) most = Math.Max(most, sim.Stock[s]);
+		colony.StorageUsed = most; colony.StorageCapacity = sim.Capacity; // the fullest resource against the per-resource capacity
+		colony.PowerGenerated = Mathf.RoundToInt(sim.PowerSupply); colony.PowerLoad = Mathf.RoundToInt(sim.PowerLoad);
+		colony.Wave = sim.Wave; colony.Attacking = sim.Hostiles.Count > 0; colony.HostilesRemaining = sim.Hostiles.Count;
+		colony.Countdown = Mathf.Max(0, sim.Countdown); colony.CountdownSpan = sim.Wave == 0 ? ColonySim.PrepSeconds : ColonySim.IntervalSeconds;
+		colony.SwarmSide = ColonySim.Sides[colony.Attacking ? sim.WaveSide : sim.SwarmSide];
+		colony.Day = 1 + (int)(simTime / 600); colony.Paused = gamePaused; colony.Speed = gameSpeed;
+		colony.Banner = sim.Won ? "THE HARBOUR HOLDS · VICTORY" : sim.Lost ? "THE LIGHTHOUSE HAS FALLEN" : null;
 		int? selected = colony.SelectedId;
 		colony.Buildings.Clear();
 		foreach (var b in sim.Buildings) if (b.Kind.Role != ColonySim.Role.Belt) colony.Buildings.Add(ViewOf(b));
@@ -149,59 +257,79 @@ public partial class HarbourSlice
 
 	ColonyView.Building ViewOf(ColonySim.Building b)
 	{
-		var k = b.Kind; var r = k.Recipe;
+		var k = b.Kind; var r = b.Current ?? (k.Recipes != null ? k.Recipes[0] : null);
 		string era = b.Level <= 4 ? "Timber and stone · c. 1905" : b.Level <= 8 ? "Brick and riveted steel · c. 1925" : "Concrete and steel · c. 1945";
-		var view = new ColonyView.Building(b.Id, k.Id, k.Name, k.Icon, b.X, b.Z, k.Size, b.Level, k.MaxLevel, "", RecipeText(b), b.Hp, ColonySim.MaxHp(b), ColonySim.UpgradeCost(b))
+		var view = new ColonyView.Building(b.Id, k.Id, k.Name, k.Icon, b.X, b.Z, k.Size, b.Level, k.MaxLevel, "", RecipeText(b), Mathf.RoundToInt(b.Hp), Mathf.RoundToInt(ColonySim.MaxHp(b)), b.Level < k.MaxLevel ? ColonySim.UpgradeCost(b) : null)
 		{
-			Era = era, Rotates = k.Role is ColonySim.Role.Extractor or ColonySim.Role.Machine,
+			Era = era, Rotates = k.Role is ColonySim.Role.Extractor or ColonySim.Role.Machine or ColonySim.Role.Splitter,
 			Condition = b.Paused ? ColonyView.State.Paused : StateOf(b),
 		};
 		if (r == null)
-			return k.Role == ColonySim.Role.Storage
-				? view with { Recipe = $"Holds {200 + (b.Level - 1) * 30} items; deliveries count in shared storage at once.", Benefit = $"Capacity {200 + (b.Level - 1) * 30} → {200 + b.Level * 30} items" }
-				: view with { Benefit = $"Storage +30 · power {18 + (b.Level - 1) * 3} → {18 + b.Level * 3}" };
+			return k.Role switch
+			{
+				ColonySim.Role.Storage => view with { Recipe = $"Every resource can hold {sim.Capacity}; this warehouse adds {200 + (b.Level - 1) * 30}.", Benefit = $"Capacity +{200 + (b.Level - 1) * 30} → +{200 + b.Level * 30} per resource" },
+				ColonySim.Role.Generator => view with { Recipe = $"Burns 1 {k.Fuel} from storage every {k.FuelSeconds / (1 + .12f * (b.Level - 1)):0.0} s for {k.Supply * (1 + .3f * (b.Level - 1)):0} power", Benefit = $"Power {k.Supply * (1 + .3f * (b.Level - 1)):0} → {k.Supply * (1 + .3f * b.Level):0}", Condition = b.Working ? ColonyView.State.Running : ColonyView.State.Waiting },
+				ColonySim.Role.Turret => view with { Recipe = WeaponText(b), Benefit = $"Damage +10 %, range +0.1, faster fire" },
+				ColonySim.Role.Lamp => view with { Recipe = $"Lights {ColonySim.LampRadius(b):0.0} tiles: hostiles in the light slow to {LightRules.LitSpeed:P0}", Benefit = $"Light radius {ColonySim.LampRadius(b):0.0} → {ColonySim.LampRadius(b) + .5f:0.0}", Condition = sim.PowerFactor > .5f ? ColonyView.State.Running : ColonyView.State.NoPower },
+				ColonySim.Role.Wall => view with { Recipe = "Stops hostiles until it is broken", Benefit = "Health +25 %" },
+				ColonySim.Role.Splitter => view with { Recipe = "Sends items in turn to its front, left and right", Benefit = "Health +25 %" },
+				ColonySim.Role.Belt => view,
+				_ => view with { Recipe = $"Main store and power ({sim.PowerSupply:0} supply / {sim.PowerLoad:0} load). The beam slows what it lights.", Benefit = $"Power {18 + (b.Level - 1) * 3} → {18 + b.Level * 3} · capacity +30" },
+			};
 		float speed = ColonySim.Speed(k, b.Level), next = ColonySim.Speed(k, b.Level + 1);
 		var inputs = Array.ConvertAll(r.Inputs, i => new ColonyView.Ingredient(i.Item, i.Count, b.Held.GetValueOrDefault(i.Item)));
-		string unit = r.Output == "plate" ? "plates" : r.Output + (r.Output.EndsWith("s") ? "" : "s");
+		string unit = ItemNames.GetValueOrDefault(r.Output, r.Output).ToLowerInvariant() + "s";
 		return view with
 		{
-			Inputs = inputs, Output = new(r.Output, r.OutputCount), Seconds = r.Seconds, Speed = speed, Cycle = b.Progress,
-			Benefit = $"Speed {speed:0.00}× → {next:0.00}×  ·  {60 / r.Seconds * speed:0} → {60 / r.Seconds * next:0} {unit} / min",
+			Inputs = inputs, Output = new(r.Output, r.OutputCount), Seconds = r.Seconds, Speed = speed * (k.Power > 0 ? sim.PowerFactor : 1), Cycle = b.Progress,
+			Benefit = $"Speed {speed:0.00}× → {next:0.00}×  ·  {60 / r.Seconds * speed * r.OutputCount:0} → {60 / r.Seconds * next * r.OutputCount:0} {unit} / min",
 		};
 	}
 
-	static ColonyView.State StateOf(ColonySim.Building b)
+	static string WeaponText(ColonySim.Building b)
 	{
-		if (b.Kind.Recipe == null) return ColonyView.State.Running;
+		var w = ColonySim.WeaponAt(b);
+		string ammo = w.ShotsPerGear > 0 ? $" · 1 gear = {w.ShotsPerGear} shots" : " · no ammunition needed";
+		return $"{w.Damage:0} damage every {w.Interval:0.00} s · range {w.Range:0.0}{(w.Splash > 0 ? $" · splash {w.Splash:0.0}" : "")}{ammo}";
+	}
+
+	ColonyView.State StateOf(ColonySim.Building b)
+	{
+		if (b.Kind.Recipes == null) return ColonyView.State.Running;
+		if (b.Kind.Power > 0 && sim.PowerFactor < .5f) return ColonyView.State.NoPower;
 		if (b.Output >= ColonySim.OutputCapacity) return ColonyView.State.Blocked;
-		if (b.Kind.Role == ColonySim.Role.Extractor) return (ColonySim.IsSawmill(b.Kind) ? b.Trees : b.OreTiles) > 0 ? ColonyView.State.Running : ColonyView.State.Waiting;
+		if (b.Kind.Role == ColonySim.Role.Extractor) return (ColonySim.IsSawmill(b.Kind) ? b.Trees : b.DepositTiles) > 0 ? ColonyView.State.Running : ColonyView.State.Waiting;
 		return b.Working ? ColonyView.State.Running : ColonyView.State.Waiting;
 	}
 
 	static string RecipeText(ColonySim.Building b)
 	{
-		var r = b.Kind.Recipe; if (r == null) return "";
-		string ins = r.Inputs.Length == 0 ? (ColonySim.IsSawmill(b.Kind) ? $"{b.Trees} TREES IN REACH" : "IRON DEPOSIT") : string.Join(" + ", Array.ConvertAll(r.Inputs, i => $"{i.Count} {ItemNames.GetValueOrDefault(i.Item, i.Item.ToUpperInvariant())}"));
-		return $"{ins} → {r.OutputCount} {ItemNames.GetValueOrDefault(r.Output, r.Output.ToUpperInvariant())} / {r.Seconds:0.0} s";
+		var rs = b.Kind.Recipes; if (rs == null) return "";
+		var lines = new List<string>();
+		foreach (var r in rs)
+		{
+			string ins = r.Inputs.Length == 0
+				? (ColonySim.IsSawmill(b.Kind) ? $"{b.Trees} TREES IN REACH" : $"{ItemNames[b.Kind.Deposit].Replace(" ORE", "")} DEPOSIT".Replace("COAL DEPOSIT", "COAL SEAM"))
+				: string.Join(" + ", Array.ConvertAll(r.Inputs, i => $"{i.Count} {ItemNames.GetValueOrDefault(i.Item, i.Item.ToUpperInvariant())}"));
+			lines.Add($"{ins} → {r.OutputCount} {ItemNames.GetValueOrDefault(r.Output, r.Output.ToUpperInvariant())} / {r.Seconds:0.0} s");
+		}
+		return string.Join("\n", lines);
 	}
 
 	// ---------- commands ----------
 	void Say(string text) { notice = text; noticeUntil = simTime + 3f; }
 
+	static readonly Dictionary<string, string> DepositReadout = new() { ["ore"] = "Iron ore", ["copperOre"] = "Copper ore", ["coal"] = "Coal" };
 	Deposits.Fit SimFit(string kind, float x, float z)
 	{
 		int cx = Deposits.Tile(x), cz = Deposits.Tile(z);
-		if (!ColonySim.Kinds.TryGetValue(kind, out var k))
-		{
-			int size = Deposits.FootprintOf(kind);
-			return new Deposits.Fit(cx, cz, size, 0, size * size, "Comes in a later step", false);
-		}
-		int ore = 0; foreach (var (tx, tz) in ColonySim.Footprint(cx, cz, k.Size)) if (Deposits.IsOreTile(tx, tz)) ore++;
+		if (!ColonySim.Kinds.TryGetValue(kind, out var k)) return null; // tools (repair, dismantle) have no footprint
+		int ore = 0; if (k.Deposit != null) foreach (var (tx, tz) in ColonySim.Footprint(cx, cz, k.Size)) if (Deposits.ItemAt(tx, tz) == k.Deposit) ore++;
 		string blocked = sim.Blocker(kind, cx, cz);
-		if (blocked == "No iron ore under it") blocked = null; // shown as "no ore" by the readout itself
-		bool needsOre = k.Role == ColonySim.Role.Extractor && !ColonySim.IsSawmill(k);
-		blocked ??= sim.Shortage(k);
-		return new Deposits.Fit(cx, cz, k.Size, needsOre ? ore : 0, k.Size * k.Size, blocked, needsOre);
+		if (blocked != null && blocked.StartsWith("No ") && blocked.EndsWith("under it")) blocked = null; // the readout says "no ore here" itself
+		blocked ??= sim.Shortage(k.Cost);
+		bool needsOre = k.Deposit != null;
+		return new Deposits.Fit(cx, cz, k.Size, needsOre ? ore : 0, k.Size * k.Size, blocked, needsOre, needsOre ? DepositReadout[k.Deposit] : "Iron ore");
 	}
 
 	void TryBuild(string kind, int x, int z)
@@ -228,6 +356,13 @@ public partial class HarbourSlice
 
 	public void Act(string action)
 	{
+		switch (action)
+		{
+			case "callSwarm": sim.CallSwarm(); return;
+			case "pauseGame": gamePaused = !gamePaused; return;
+			case "speed": gameSpeed = gameSpeed >= 4 ? 1 : gameSpeed * 2; return;
+			case "save": Say("Saving comes in a later step of the preview"); return;
+		}
 		if (colony.SelectedId is not int id) return;
 		string error = null;
 		switch (action)
@@ -235,8 +370,64 @@ public partial class HarbourSlice
 			case "upgrade": error = sim.Upgrade(id); break;
 			case "rotate": sim.Rotate(id); break;
 			case "pause": sim.TogglePause(id); break;
+			case "repair": error = sim.Repair(id); break;
 			case "dismantle": if (!sim.Demolish(id)) error = "The lighthouse cannot be dismantled"; else Select(null); break;
 		}
 		if (error != null) Say(error);
+	}
+
+	// Release what C# holds (static caches included) when the game closes, so Godot reports no leaked resources at exit.
+	public override void _ExitTree()
+	{
+		foreach (var r in new Resource[] { ghostOk, ghostBad, smokeProcess, smokeQuad, drillSteel, dustProcess, beltRubber, beltRail, beltRoller, beltArrow, rubberMat, railMat, arrowMat, tracerMat, terrainMat, ironOre, oreTiles })
+			r?.Dispose();
+		ghostOk = ghostBad = drillSteel = railMat = arrowMat = tracerMat = null; smokeProcess = dustProcess = null; smokeQuad = null;
+		beltRubber = beltRail = beltRoller = null; beltArrow = null; rubberMat = null; terrainMat = null; ironOre = null; oreTiles = null;
+		if (oreLumps != null) foreach (var m in oreLumps) m.Dispose();
+		oreLumps = null;
+		foreach (var mm in cargo.Values) mm.Dispose();
+		cargo.Clear(); clutter.Clear();
+		cargoLumps.copper?.Dispose(); cargoLumps.coal?.Dispose(); cargoLumps = (null, null);
+		SurfaceLibrary.Release();
+		GC.Collect(); GC.WaitForPendingFinalizers();
+	}
+	// ---------- --autoplay: the scripted player in real time ----------
+	Playthrough autoplay; float autoplayLimit; string autoplayShots; int shotIndex;
+	void StartAutoplay(float seconds, int speed, string shots)
+	{
+		autoplay = new Playthrough(sim); autoplayLimit = seconds; gameSpeed = speed; autoplayShots = shots;
+		GD.Print($"AUTOPLAY start: {autoplay.Steps.Count} steps, timber yard at {autoplay.Steps[0].X},{autoplay.Steps[0].Z}, speed {speed}×, limit {seconds:0} s real time");
+		if (shots != null) DirAccess.MakeDirRecursiveAbsolute(shots);
+		_ = RunAutoplay();
+	}
+
+	async System.Threading.Tasks.Task RunAutoplay()
+	{
+		camera.PlayerControl = false;
+		var views = new (string name, Vector3 at, float zoom)[]
+		{
+			("factory", new Vector3(-16, 0, 2), 14), ("copper-street", new Vector3(52, 0, -16), 16), ("coal-yard", new Vector3(-6, 0, 36), 12),
+			("defence", new Vector3(12, 0, 2), 10), ("timber-yard", new Vector3(autoplay.Steps[0].X + 3, 0, autoplay.Steps[0].Z), 10), ("overview", new Vector3(10, 0, 0), 48),
+		};
+		ulong start = Time.GetTicksMsec(); int logged = 0; int view = 0;
+		while ((Time.GetTicksMsec() - start) / 1000f < autoplayLimit && !sim.Lost && !sim.Won)
+		{
+			await ToSignal(GetTree().CreateTimer(10f), SceneTreeTimer.SignalName.Timeout);
+			for (; logged < autoplay.Log.Count; logged++) GD.Print("AUTOPLAY " + autoplay.Log[logged]);
+			GD.Print($"AUTOPLAY t={sim.Time:0}s swarm {sim.Wave} hostiles {sim.Hostiles.Count} buildings {sim.Buildings.Count} power {sim.PowerSupply:0}/{sim.PowerLoad:0} fps {Engine.GetFramesPerSecond()}");
+			// Follow the action: the swarm when one is on the island, otherwise the next part of the colony.
+			var v = views[view++ % views.Length];
+			if (sim.Hostiles.Count > 0) { var h = sim.Hostiles[0]; v = ("swarm", new Vector3(h.X, 0, h.Z), 16); }
+			camera.Snap(new Vector3(v.at.X, Height(v.at.X, v.at.Z), v.at.Z), v.zoom);
+			if (autoplayShots != null)
+			{
+				for (int f = 0; f < 10; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+				GetViewport().GetTexture().GetImage().SavePng($"{autoplayShots}/{shotIndex++:000}-{v.name}.png");
+			}
+		}
+		for (; logged < autoplay.Log.Count; logged++) GD.Print("AUTOPLAY " + autoplay.Log[logged]);
+		GD.Print("AUTOPLAY report " + autoplay.Report());
+		GD.Print($"AUTOPLAY end: won {sim.Won}, lost {sim.Lost}, swarm {sim.Wave}, simulated {sim.Time:0} s");
+		GetTree().Quit();
 	}
 }

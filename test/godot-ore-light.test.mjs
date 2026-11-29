@@ -11,7 +11,7 @@ const read=p=>readFile(p,'utf8');
 test('the iron deposit is stained into the terrain mesh, not painted on rocks',async()=>{
  const slice=await read('godot/scripts/HarbourSlice.cs'),shape=await read('godot/scripts/IslandShape.cs'),terrain=await read('godot/shaders/terrain.gdshader');
  assert.match(shape,/public static float OreStain\(float x, float z\)/);
- assert.match(slice,/uv2\[v\] = new Vector2\(IslandShape\.OreStain\(x, z\), 0\)/,'every terrain vertex carries the stain');
+ assert.match(slice,/uv2\[v\] = new Vector2\(IslandShape\.OreStain\(x, z\), IslandShape\.CopperStain\(x, z\) - IslandShape\.CoalStain\(x, z\)\)/,'every terrain vertex carries the iron, copper and coal stains');
  assert.match(slice,/Mesh\.ArrayType\.TexUV2\] = uv2/,'the stain reaches the mesh as UV2');
  assert.match(terrain,/UV2\.x/,'the terrain shader reads the stain');
  assert.match(terrain,/uniform sampler2D rust_albedo/);
@@ -63,7 +63,7 @@ test('iron ore is plain to see and named on hover (owner, 29 Nov 2026)',async()=
  const slice=await read('godot/scripts/HarbourSlice.cs'),ore=await read('godot/shaders/iron_ore.gdshader'),bedrock=await read('godot/scripts/Bedrock.cs'),hud=await read('godot/scripts/Hud.cs'),deposits=await read('godot/scripts/Deposits.cs');
  // Loose broken ore litters the field, and the ore belts carry the same lumps in the same material.
  assert.match(bedrock,/public static ArrayMesh OreLump\(int seed\)/);assert.match(bedrock,/SetSmoothGroup\(uint\.MaxValue\)/,'faceted broken rock');
- assert.match(slice,/ScatterOreLumps\(\);/);assert.match(slice,/MaterialOverride = IronOre\(\)/);
+ assert.match(slice,/ScatterOreLumps\(\);/);assert.match(slice,/ScatterLumps\(IslandShape\.OreX, IslandShape\.OreZ, 12, 15, IslandShape\.OreStain, "ore", IronOre\(\), 900\)/);
  assert.match(await read('godot/scripts/SimView.cs'),/cargo\["ore"\] = Make\(OreLumpMesh\(1\), IronOre\(\)\)/,'belt ore (drawn from the simulation) matches field ore');
  // Steel-grey metallic lumps with hematite glitter; red powder stays slight (pass 1 read as red confetti).
  assert.match(ore,/METALLIC = mix\(0\.55, 0\.9, flake\)/);assert.match(ore,/step\(0\.9, hash\(cell\)\)/,'glittering hematite flakes');
@@ -72,23 +72,23 @@ test('iron ore is plain to see and named on hover (owner, 29 Nov 2026)',async()=
  // Hover readout names ore, rock, richness and the machine; the minimap legend names the ore colour.
  assert.match(deposits,/"Iron ore"/);assert.match(deposits,/"Iron drill"/);
  assert.match(slice,/colony\.Hovered = building \? null : Deposits\.At\(x, z\);/);
- assert.match(hud,/tipMined\.Text = "Mine with " \+ d\.MinedBy;/);assert.match(hud,/"● IRON ORE", mono, 10, OreMap/);
+ assert.match(hud,/tipMined\.Text = "Mine with " \+ d\.MinedBy;/);assert.match(hud,/"● IRON", mono, 9, OreMap/);assert.match(hud,/"● COPPER", mono, 9, CopperMap/);
  assert.match(slice,/Lerp\(Hud\.OreMap,/,'the minimap paints ore in the legend colour');
 });
 
 test('placement grid shows exactly how far the ore goes (owner, 29 Nov 2026)',async()=>{
  const slice=await read('godot/scripts/HarbourSlice.cs'),terrain=await read('godot/shaders/terrain.gdshader'),hud=await read('godot/scripts/Hud.cs');
  // The grid reads the same per-tile rule as the drill check: baked from Deposits.IsOreTile, sampled per tile.
- assert.match(slice,/if \(Deposits\.IsOreTile\(origin \+ i, origin \+ j\)\) tiles\.SetPixel/);
+ assert.match(slice,/if \(Deposits\.ItemAt\(origin \+ i, origin \+ j\) is string item\) tiles\.SetPixel/);
  assert.match(terrain,/uniform sampler2D ore_tiles : filter_nearest/);assert.match(terrain,/texelFetch\(ore_tiles, t, 0\)/);
  assert.match(terrain,/float boundary = max\(abs\(is_ore - side_x\), abs\(is_ore - side_z\)\);/,'a bold line where ore meets non-ore');
  assert.match(terrain,/if \(placing > 0\.5\)/,'the grid shows only while placing');
  const samplers=(terrain.match(/uniform sampler2D/g)??[]).length;assert.ok(samplers<=16,`terrain uses ${samplers} samplers`);
  // Loose ore lies only on ore tiles, so the grid edge and the visible edge agree.
- assert.match(slice,/if \(!Deposits\.IsOreTile\(Deposits\.Tile\(x\), Deposits\.Tile\(z\)\) \|\| FootprintTaken/);
+ assert.match(slice,/if \(Deposits\.ItemAt\(Deposits\.Tile\(x\), Deposits\.Tile\(z\)\) != item \|\| FootprintTaken/);
  // Build cards and number keys start placement; Esc or right click cancels; the readout counts ore tiles.
  assert.match(slice,/OnTool = Place/);assert.match(hud,/OnTool\?\.Invoke/);assert.match(slice,/key\.Keycode >= Key\.Key1/);
- assert.match(hud,/Iron ore under it: \{f\.OreTiles\} \/ \{f\.Tiles\} tiles/);
+ assert.match(hud,/\{f\.Ore\} under it: \{f\.OreTiles\} \/ \{f\.Tiles\} tiles/);
 });
 
 test('AgX tone mapping and a lower, warmer daylight sun',async()=>{

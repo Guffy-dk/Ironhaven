@@ -18,18 +18,23 @@ public static class Deposits
 	// Tiles are centred on whole coordinates (a 3×3 machine at X covers X−1..X+1), edges on the halves.
 	public static int Tile(float v) => (int)MathF.Floor(v + .5f);
 	public static bool IsOreTile(int tx, int tz) => IslandShape.OreStain(tx, tz) >= ReadoutStain;
+	public static bool IsCopperTile(int tx, int tz) => IslandShape.CopperStain(tx, tz) >= ReadoutStain;
+	public static bool IsCoalTile(int tx, int tz) => IslandShape.CoalStain(tx, tz) >= ReadoutStain;
+	// What a tile yields: "ore" (iron), "copperOre", "coal" or null. The same rule drives the grid, the readout and the miners.
+	public static string ItemAt(int tx, int tz) => IsOreTile(tx, tz) ? "ore" : IsCopperTile(tx, tz) ? "copperOre" : IsCoalTile(tx, tz) ? "coal" : null;
 
 	public static Deposit At(float x, float z)
 	{
 		int tx = Tile(x), tz = Tile(z);
-		if (!IsOreTile(tx, tz)) return null;
-		float s = IslandShape.OreStain(tx, tz);
-		string rich = s > .85f ? "Rich" : s > .62f ? "Medium" : "Thin";
-		return new Deposit("ore", "Iron ore", "Banded ironstone · magnetite and hematite", rich, "Iron drill");
+		static string Rich(float s) => s > .85f ? "Rich" : s > .62f ? "Medium" : "Thin";
+		if (IsOreTile(tx, tz)) return new Deposit("ore", "Iron ore", "Banded ironstone · magnetite and hematite", Rich(IslandShape.OreStain(tx, tz)), "Iron drill");
+		if (IsCopperTile(tx, tz)) return new Deposit("copperOre", "Copper ore", "Dark schist · malachite in the cracks", Rich(IslandShape.CopperStain(tx, tz)), "Copper drill");
+		if (IsCoalTile(tx, tz)) return new Deposit("coal", "Coal", "Black seams in pale sandstone", Rich(IslandShape.CoalStain(tx, tz)), "Coal mine");
+		return null;
 	}
 
 	// Placement preview: the footprint snapped to the tile grid, how many of its tiles are ore, and what blocks it.
-	public record Fit(int X, int Z, int Size, int OreTiles, int Tiles, string Blocked, bool NeedsOre)
+	public record Fit(int X, int Z, int Size, int OreTiles, int Tiles, string Blocked, bool NeedsOre, string Ore = "Iron ore")
 	{
 		public bool Ok => Blocked == null && (!NeedsOre || OreTiles > 0);
 	}

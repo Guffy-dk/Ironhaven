@@ -39,7 +39,7 @@ test('buildings are built with trim, bevels and cladding, not bare boxes',async(
  const blender=await readFile('scripts/blender/build_summer_harbour.py','utf8');
  for(const kit of ['def bevel','def clad','def window','def roof','def plinth','def chimney'])assert.ok(blender.includes(kit),kit);
  for(const building of ['smelter','drill','warehouse','lighthouse']){
-  const body=blender.slice(blender.search(new RegExp(`def ${building}\\((level=1)?\\):`)));const end=body.indexOf('\ndef ',5);
+  const body=blender.slice(blender.search(new RegExp(`def ${building}\\((level=1[^)]*)?\\):`)));const end=body.indexOf('\ndef ',5);
   const calls=(body.slice(0,end).match(/\b(bbox|box|cylinder|window|clad|roof|plinth|chimney)\(/g)??[]).length;
   assert.ok(calls>=12,`${building} has ${calls} detailed parts`);
  }
@@ -51,7 +51,7 @@ test('the Electron package leaves raw model scans to the Godot build',async()=>{
 
 test('factory type and level read at a glance (owner, 25 Nov 2026)',async()=>{
  const blender=await readFile('scripts/blender/build_summer_harbour.py','utf8');
- const fnOf=type=>{const body=blender.slice(blender.indexOf(`def ${type}(level=1):`));return body.slice(0,body.indexOf('\ndef ',5));};
+ const fnOf=type=>{const body=blender.slice(blender.indexOf(`def ${type}(level=1`));return body.slice(0,body.indexOf('\ndef ',5));};
  // Owner approved the hero test (29 Nov 2026): the superseded v1 models are gone, and no building paints its level.
  assert.doesNotMatch(blender,/def (smelter|drill)_v1\(/);assert.doesNotMatch(blender,/def level_marks\(/,'painted roof bands are retired');
  const drillFn=fnOf('drill');
@@ -80,7 +80,7 @@ test('smelter: level = era + stack count over all 11 levels (ART_BIBLE v1.1, own
  // The slice places the exported level models from its factory layout (godot/scripts/FactoryLayout.cs).
  const slice=await readFile('godot/scripts/HarbourSlice.cs','utf8'),layout=await readFile('godot/scripts/FactoryLayout.cs','utf8');
  const view=await readFile('godot/scripts/SimView.cs','utf8'),simSrc=await readFile('godot/scripts/ColonySim.cs','utf8');
- assert.match(view,/Model\(\$"\{b\.Kind\.Id\}-\{b\.Level\}"/,'models come from the simulation by kind and level');
+ assert.match(view,/\$"\{b\.Kind\.Id\}-\{Math\.Min\(b\.Level, 11\)\}"/,'models come from the simulation by kind and level');
  assert.match(simSrc,/public void SeedFromLayout\(\)/,'the simulation starts from the layout');
  for(const kind of ['drill','smelter','warehouse'])assert.match(layout,new RegExp(`new\\("${kind}", `),kind);
  assert.match(layout,/int\[\] west = \{ 1, 5, 9 \}, east = \{ 4, 8, 11 \}/,'drills across all three eras, low and high head counts');
@@ -104,7 +104,7 @@ test('warehouse: level = era + count over all 11 levels, a long horizontal gable
  // Plates come in on the −x wall, where the plate belts end; the slice keeps warehouses facing the camera.
  for(const part of ['intake-chute','intake-table','intake-house'])assert.ok(fn.includes(`'${part}'`),part);
  assert.match(fn,/export\(f'warehouse-\{level\}'\)/);
- assert.match(await readFile('godot/scripts/SimView.cs','utf8'),/"warehouse" or "lighthouse" => 0,/,'warehouses face the camera');
+ assert.match(await readFile('godot/scripts/SimView.cs','utf8'),/"warehouse" or "lighthouse" or /,'warehouses face the camera');
 });
 
 test('lighthouse: yellowed lime render with one red-lead day mark, not candy stripes (ART_BIBLE palette)',async()=>{

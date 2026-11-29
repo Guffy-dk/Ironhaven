@@ -52,6 +52,13 @@ public partial class Hud : CanvasLayer
 		BuildTopBar(); BuildWarning(); BuildSwarms(); BuildInspector(); BuildMap(); BuildLightTools(); BuildToolbar(); BuildDepositTip(); BuildPlaceTip();
 	}
 
+	// Release the fonts, icons and minimap the HUD holds when the game closes (no leaked resources at exit).
+	public override void _ExitTree()
+	{
+		foreach (var r in new Resource[] { display, mono, text, textMedium, textBold, atlas, Minimap }) r?.Dispose();
+		foreach (var t in icons.Values) t.Dispose();
+		icons.Clear(); display = mono = null; text = textMedium = textBold = null; atlas = null; Minimap = null;
+	}
 	FontVariation Variation(string path, int weight, float spacing)
 	{
 		var v = new FontVariation { BaseFont = GD.Load<FontFile>(path), SpacingGlyph = (int)spacing };
@@ -218,7 +225,7 @@ public partial class Hud : CanvasLayer
 		var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", -3);
 		var top = new HBoxContainer(); top.AddThemeConstantOverride("separation", 4);
 		var amountLabel = L(amount, textBold, 18, Ink); top.AddChild(amountLabel);
-		var rateLabel = L(rate ?? "", mono, 11, rateColor); if (rate != null) top.AddChild(rateLabel);
+		var rateLabel = L(rate ?? "", mono, 11, rateColor); top.AddChild(rateLabel); rateLabel.Visible = rate != null; // always in the tree, so it is freed with it
 		resourceLabels.Add((amountLabel, rateLabel));
 		col.AddChild(top);
 		col.AddChild(L(name, mono, 9, Dim));
@@ -256,7 +263,7 @@ public partial class Hud : CanvasLayer
 		var bg = Box(PlateLo, Edge, 1, 2); bg.SetContentMarginAll(0); var fg = Box(Signal, Signal.Darkened(.3f), 1, 2); fg.SetContentMarginAll(0);
 		waveFill.AddThemeStyleboxOverride("background", bg); waveFill.AddThemeStyleboxOverride("fill", fg); w.AddChild(waveFill);
 		var foot = new HBoxContainer(); waveDetail = L("", mono, 10, Muted);
-		foot.AddChild(waveDetail); foot.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); foot.AddChild(Btn("Call swarm ↗", 11)); w.AddChild(foot);
+		foot.AddChild(waveDetail); foot.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); var call = Btn("Call swarm ↗", 11); call.Pressed += () => OnAction?.Invoke("callSwarm"); foot.AddChild(call); w.AddChild(foot);
 		col.AddChild(L("▸  COLONY DETAILS", mono, 11, BrassHi));
 	}
 
@@ -458,12 +465,12 @@ public partial class Hud : CanvasLayer
 		var head = Header("MAP", "0, 0"); coords = (Label)head.GetChild(2); col.AddChild(head);
 		var well = WellPanel(); var mapRect = new TextureRect { Texture = Minimap, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, CustomMinimumSize = new Vector2(212, 150) };
 		well.AddChild(mapRect); col.AddChild(well);
-		var legend = new HBoxContainer(); legend.AddThemeConstantOverride("separation", 14);
-		legend.AddChild(L("● COLONY", mono, 10, Sea)); legend.AddChild(L("● IRON ORE", mono, 10, OreMap)); legend.AddChild(L("● SWARM", mono, 10, Danger)); col.AddChild(legend);
+		var legend = new HBoxContainer(); legend.AddThemeConstantOverride("separation", 8);
+		legend.AddChild(L("● BASE", mono, 9, Sea)); legend.AddChild(L("● IRON", mono, 9, OreMap)); legend.AddChild(L("● COPPER", mono, 9, CopperMap)); legend.AddChild(L("● COAL", mono, 9, Muted)); legend.AddChild(L("● SWARM", mono, 9, Danger)); col.AddChild(legend);
 	}
 
 	// Iron ore on the minimap and in its legend: rust, apart from the land's green and the swarm's red.
-	public static readonly Color OreMap = new("#c0703f");
+	public static readonly Color OreMap = new("#c0703f"), CopperMap = new("#5fa98a"), CoalMap = new("#151515");
 
 	// Deposit readout (owner, 29 Nov 2026: ore and its kind must be plain to see): a small plate beside the cursor
 	// naming the ore, its rock, its richness and the machine that mines it, as resource hover in factory games.
@@ -486,9 +493,19 @@ public partial class Hud : CanvasLayer
 
 	// Placement readout beside the cursor while a build card is active: what is being placed, its footprint, how many
 	// of its tiles lie on ore (for drills), and what blocks it.
-	Label notice;
+	Button speedButton;
+	Label notice, banner;
 	void UpdateNotice()
 	{
+		if (banner == null)
+		{
+			// Victory or defeat across the middle of the screen.
+			banner = L("", display, 56, BrassHi, HorizontalAlignment.Center);
+			banner.AddThemeConstantOverride("outline_size", 10); banner.AddThemeColorOverride("font_outline_color", PlateLo);
+			root.AddChild(banner); banner.SetAnchorsPreset(Control.LayoutPreset.Center); banner.Position = new Vector2(-500, -60); banner.Size = new Vector2(1000, 120);
+		}
+		banner.Text = View.Banner ?? ""; banner.Visible = View.Banner != null;
+		if (speedButton != null) speedButton.Text = $"{View.Speed}×";
 		if (notice == null)
 		{
 			notice = L("", textBold, 16, Danger, HorizontalAlignment.Center);
@@ -518,7 +535,7 @@ public partial class Hud : CanvasLayer
 		foreach (var cards in BuildCatalog.Cards.Values) foreach (var c in cards) if (c.Type == View.ActiveTool) name = c.Name;
 		placeName.Text = $"{name.ToUpperInvariant()}  ·  {f.Size}×{f.Size}";
 		placeOre.Visible = f.NeedsOre && f.Blocked == null;
-		placeOre.Text = $"Iron ore under it: {f.OreTiles} / {f.Tiles} tiles";
+		placeOre.Text = $"{f.Ore} under it: {f.OreTiles} / {f.Tiles} tiles";
 		placeOre.AddThemeColorOverride("font_color", f.OreTiles == f.Tiles ? Sea : f.OreTiles > 0 ? Signal : Danger);
 		string how = View.ActiveTool == "belt" ? "Drag to lay a row" : "Click to build · R rotate";
 		placeState.Text = f.Blocked ?? (f.NeedsOre && f.OreTiles == 0 ? "No ore here" : f.NeedsOre && f.OreTiles < f.Tiles ? "Fits · part of it stands off the ore" : "Fits") + $"   ·   {how} · Esc cancels";
@@ -569,7 +586,9 @@ public partial class Hud : CanvasLayer
 		var head = new HBoxContainer(); head.AddThemeConstantOverride("separation", 4);
 		tabRow = new HBoxContainer(); tabRow.AddThemeConstantOverride("separation", 2); head.AddChild(tabRow);
 		head.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(24, 0) });
-		head.AddChild(Btn("Save", 12)); head.AddChild(Btn("Ⅱ", 12)); head.AddChild(Btn("1×", 12));
+		var save = Btn("Save", 12); save.Pressed += () => OnAction?.Invoke("save"); head.AddChild(save);
+		var pause = Btn("Ⅱ", 12); pause.Pressed += () => OnAction?.Invoke("pauseGame"); head.AddChild(pause);
+		speedButton = Btn("1×", 12); speedButton.Pressed += () => OnAction?.Invoke("speed"); head.AddChild(speedButton);
 		col.AddChild(head);
 		cardRow = new HBoxContainer(); cardRow.AddThemeConstantOverride("separation", 5); col.AddChild(cardRow);
 	}

@@ -3,7 +3,7 @@
 # Builds painted-timber and brick buildings sized to the game footprints (1 unit = 1 tile) with
 # CC0 Poly Haven PBR materials, exports each as GLB, and exports the creature bases from
 # docs/design/coastal-creatures.blend. Everything is generated, so it is reproducible from source.
-import bpy, bmesh, math, os, sys
+import bpy, bmesh, math, os, sys, json
 
 argv = sys.argv[sys.argv.index('--') + 1:]
 # Absolute: Blender does not resolve relative image paths against the shell's working directory on Windows.
@@ -13,7 +13,13 @@ os.makedirs(OUT, exist_ok=True)
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
+# Shared material library (29 Nov 2026): building GLBs carry no images. Each textured material is written to
+# materials.json (scan surface, tint, scale, overrides) and Godot builds it from the shared textures in assets/textures,
+# so 88 models no longer embed 6.6 GB of duplicate texture copies.
+LIBRARY = {}
+
 def texture_material(name, surface, tint=(1, 1, 1, 1), scale=1.0, rough=None, metal=None, saturation=1.0):
+    LIBRARY[name] = {'surface': surface, 'tint': list(tint[:3]), 'scale': scale, 'rough': -1 if rough is None else rough, 'metal': -1 if metal is None else metal, 'saturation': saturation}
     mat = bpy.data.materials.new(name); mat.use_nodes = True
     nt = mat.node_tree; bsdf = nt.nodes['Principled BSDF']
     base = os.path.join(CACHE, 'textures', surface)
@@ -94,7 +100,9 @@ def windows(prefix, width, depth, sill, height, count, glass, trim, side_y=True)
 def export(name):
     for o in bpy.data.objects: o.select_set(True)
     bpy.ops.object.shade_smooth_by_angle(angle=math.radians(35))
-    bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + '.glb'), export_format='GLB', export_apply=True, export_image_format='JPEG', export_jpeg_quality=88)
+    bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + '.glb'), export_format='GLB', export_apply=True, export_image_format='NONE')
+    path = os.path.join(OUT, 'materials.json'); known = json.load(open(path)) if os.path.exists(path) else {}
+    known.update(LIBRARY); json.dump(known, open(path, 'w'), indent=1, sort_keys=True)
 
 def bevel(o, w=.025, seg=2):
     m = o.modifiers.new('bevel', 'BEVEL'); m.width = w; m.segments = seg; m.limit_method = 'ANGLE'; return o
@@ -198,6 +206,8 @@ def materials():
         # Period machinery: grey-green paint over red-lead primer (ART_BIBLE palette); dark banded ironstone.
         'machine': texture_material('machine-green', 'steel-plate', (0.31, 0.35, 0.31, 1), 1.2, metal=0, saturation=.3),
         'primer': texture_material('red-lead', 'steel-plate', (0.48, 0.2, 0.13, 1), 1.2, metal=0, saturation=.4),
+        'schist': texture_material('malachite-schist', 'terrain-granite', (0.2, 0.28, 0.24, 1), .9, saturation=.3),
+        'coalrock': texture_material('coal-seam', 'terrain-granite', (0.07, 0.07, 0.075, 1), 1.1, rough=.35, saturation=.1),
         'ironstone': texture_material('ironstone', 'terrain-granite', (0.36, 0.33, 0.34, 1), .9, saturation=.35),
         'mouthdark': flat_material('furnace-throat', (0.03, 0.012, 0.006, 1), .8, 0, ((1.0, .28, .05, 1), 1.6)),
         'coal': flat_material('coal-heap', (0.03, 0.03, 0.032, 1), .45),
@@ -219,6 +229,7 @@ def materials():
         'daymark': texture_material('red-daymark', 'concrete', (0.5, 0.14, 0.09, 1), .8, saturation=.3),
         'fibre': texture_material('fibre-cement', 'concrete', (0.5, 0.51, 0.5, 1), 1.8, saturation=.1),
         'cast2': texture_material('cast-concrete-fine', 'concrete', (0.5, 0.5, 0.48, 1), 1.9, saturation=.1),
+        'copperwire': flat_material('copper-wire', (.55, .27, .14, 1), .3, .9),
         'blackiron': texture_material('black-iron', 'steel-plate', (0.17, 0.17, 0.18, 1), 1.2, metal=0, saturation=.2),
     }
 
@@ -361,17 +372,18 @@ def drill_head(prefix, x, y, era, m):
         cylinder(f'{prefix}-motor', .07, .2, (x + .14, y, .3 + mast * .92), m['primer'], 12, rot=(0, .25, 0))
     e = anchor(f'bit-{prefix}', (x - .08, y, .28)); return e
 
-def drill(level=1):
+def drill(level=1, kind='drill', rock='ironstone'):
+    # Copper drills and coal mines are the same plant on their own rock (schist with malachite, coal seams).
     # Drill (3x3 tiles), ART_BIBLE v1.1: a low plant on a benched cut whose dominant line is the diagonal gallery
     # rising from the cut to a hopper over the belt on +x. Era sets the build; the number of drill heads is the
     # level within the era (1-4, 1-4, 1-3). Heads stand in a row along x at the back so each reads on screen.
     reset(); m = materials()
     era, count = era_of(level)
     # The benched cut: dark ironstone ledges and loose blocks; the ore face the drills work.
-    bbox('bench-floor', (2.9, 2.9, .14), (0, 0, .07), m['ironstone'], w=.04)
-    bbox('ledge-back', (2.9, .6, .38), (0, 1.15, .19), m['ironstone'], w=.06)
-    bbox('ledge-west', (.6, 2.3, .26), (-1.15, -.15, .13), m['ironstone'], w=.06)
-    heap('loose-ore', (-.5, -1.0), .45, .22, m['ironstone'], 11)
+    bbox('bench-floor', (2.9, 2.9, .14), (0, 0, .07), m[rock], w=.04)
+    bbox('ledge-back', (2.9, .6, .38), (0, 1.15, .19), m[rock], w=.06)
+    bbox('ledge-west', (.6, 2.3, .26), (-1.15, -.15, .13), m[rock], w=.06)
+    heap('loose-ore', (-.5, -1.0), .45, .22, m[rock], 11)
     xs = [(-1.0 + i * 1.6 / (count - 1)) if count > 1 else -.3 for i in range(count)]
     for i, x in enumerate(xs): drill_head(f'head{i}', x, .75, era, m)
     # The gallery: from a loading point low on -x up to the head over the belt on +x.
@@ -382,7 +394,7 @@ def drill(level=1):
         for k in range(4):
             x = -1.0 + k * .75; h = .35 + rise * (x + 1.3) / run
             for s in (-1, 1): bbox(f'trestle{k}{s}', (.07, .07, h), (x, -.35 + s * .16, h / 2), m['timber'], w=.005)
-        heap('ore-wagon-load', (-1.0, -.35), .25, .15, m['ironstone'], 13)
+        heap('ore-wagon-load', (-1.0, -.35), .25, .15, m[rock], 13)
         bbox('wagon', (.55, .4, .22), (-1.0, -.35, .2), m['rust'], w=.01)
     else:
         mat = m['machine'] if era == 2 else m['cast']
@@ -418,7 +430,7 @@ def drill(level=1):
     bbox('discharge', (.45, .3, .06), (1.55, 0, .5), m['rust'], rot=(0, .5, 0), w=.01)
     for s in (-1, 1): bbox(f'discharge-cheek{s}', (.45, .03, .12), (1.55, s * .15, .55), m['rust'], rot=(0, .5, 0), w=.005)
     anchor('dust', (1.55, 0, .45))
-    export(f'drill-{level}')
+    export(f'{kind}-{level}')
 
 def along_x(build):
     # Run `build` (which lays a roof with its ridge along y) and turn what it made 90 degrees about z, so the ridge
@@ -640,6 +652,149 @@ def sawmill(level=1):
     for k in range(3): bbox(f'boards{k}', (.45, .2, .03), (1.0, .35, .25 + k * .04), m['pine'], w=.005)
     export(f'sawmill-{level}')
 
+def era_set(era, m):
+    # Walls, trim and roofing per era (ART_BIBLE v1.1): tar and fieldstone, brick and zinc, concrete and fibre cement.
+    return {1: (m['tar'], m['stone'], m['rusttin']), 2: (m['brick'], m['stone'], m['tin']), 3: (m['cast2'], m['cast2'], m['fibre'])}[era]
+
+def hall(prefix, width, depth, height, era, m, z0=.25):
+    wall, base, cover = era_set(era, m)
+    if era == 3: bbox(f'{prefix}-pad', (width + .25, depth + .25, z0), (0, 0, z0 / 2), m['cast2'], w=.02)
+    else: plinth(f'{prefix}-plinth', width + .15, depth + .15, z0, base)
+    bbox(f'{prefix}-walls', (width, depth, height), (0, 0, z0 + height / 2), wall, w=.02)
+    return z0 + height, cover
+
+def foundry(level=1):
+    # Steel foundry (3x3): a hall with round converters standing beside it and one tall stack. Its marks are the
+    # converters' fat round vessels (smelters have square stacks in a row). Level = era + count of converters.
+    reset(); m = materials(); era, count = era_of(level)
+    top, cover = hall('hall', 2.0, 2.2, {1: 1.2, 2: 1.5, 3: 1.8}[era], era, m)
+    along_x(lambda: roof('roof', 2.2, 2.0, top, .5, cover, m['blackiron'], .15))
+    for i, y in enumerate(spaced(count, 2.2)):
+        cylinder(f'converter{i}', .3, .7, (1.25, y, .75), m['blackiron'], 18, rot=(0, .35, 0))
+        cylinder(f'converter{i}-lip', .2, .12, (1.37, y, 1.12), m['rust'], 14, rot=(0, .35, 0))
+        cylinder(f'converter{i}-trunnion', .06, .7, (1.25, y, .75), m['primer'], 10, rot=(math.pi / 2, 0, 0))
+        box(f'converter{i}-glow', (.18, .18, .02), (1.39, y, 1.19), m['furnace'])
+    tapered('stack', .34, .26, {1: 3.2, 2: 4.0, 3: 5.0}[era], (-.6, .6, top - .2), m['brick'] if era < 3 else m['cast2'])
+    anchor('smoke-stack', (-.6, .6, top + {1: 3.2, 2: 4.0, 3: 5.0}[era]))
+    anchor('furnace-glow', (1.3, 0, 1.2))
+    bbox('ingots', (.5, .35, .12), (1.45, -.9, .08), m['steel'], w=.01)
+    export(f'foundry-{level}')
+
+def circuitLab(level=1):
+    # Circuit assembler (3x3): a low clean workshop with a glazed clerestory along the ridge and copper cable drums
+    # outside. Its mark is the long lit clerestory; level = era + count of cable drums.
+    reset(); m = materials(); era, count = era_of(level)
+    top, cover = hall('hall', 2.6, 2.0, {1: 1.0, 2: 1.2, 3: 1.4}[era], era, m)
+    along_x(lambda: roof('roof', 2.0, 2.6, top, .35, cover, m['oldtrim'], .12))
+    bbox('clerestory', (2.2, .5, .3), (0, 0, top + .45), m['lit'], w=.01)
+    along_x(lambda: gable_roof('clerestory-cap', .7, 2.3, top + .6, .18, cover, .06))
+    for i, x in enumerate((-.8, 0, .8)): window(f'w{i}', (x, -1.02, .25 + .55), 'y', .4, .4, m['lit'], m['oldtrim'])
+    copper = flat_material('copper-cable', (.55, .27, .14, 1), .35, .9)
+    for i, x in enumerate(spaced(count, 2.4)):
+        cylinder(f'drum{i}', .2, .22, (x, -1.35, .2), m['timber'], 16, rot=(math.pi / 2, 0, 0))
+        cylinder(f'drum{i}-cable', .14, .23, (x, -1.35, .2), copper, 16, rot=(math.pi / 2, 0, 0))
+    bbox('outlet', (.4, .3, .05), (1.45, 0, .35), m['steel'], rot=(0, .3, 0), w=.01)
+    export(f'circuitLab-{level}')
+
+def componentFactory(level=1):
+    # Component factory (5x5): the largest works, a long tall hall with a gantry crane over its loading yard and a row
+    # of roof ventilators. Level = era + count of ventilators.
+    reset(); m = materials(); era, count = era_of(level)
+    top, cover = hall('hall', 4.4, 3.0, {1: 1.6, 2: 2.0, 3: 2.4}[era], era, m)
+    along_x(lambda: roof('roof', 3.0, 4.4, top, .7, cover, m['blackiron'], .18))
+    for i, x in enumerate(spaced(count, 3.6)):
+        cylinder(f'vent{i}', .18, .35, (x, 0, top + .8), m['steel'], 16)
+        cylinder(f'vent{i}-cap', .26, .06, (x, 0, top + 1.0), m['blackiron'], 16)
+    for i, x in enumerate((-1.6, -.5, .6, 1.6)): window(f'w{i}', (x, -1.52, .3 + .8), 'y', .5, .55, m['lit'] if i % 2 else m['glass'], m['oldtrim'])
+    for s in (-1, 1): bbox(f'gantry-leg{s}', (.1, .1, 2.0), (s * 1.9, -2.15, 1.0), m['primer'], w=.01)
+    bbox('gantry-beam', (4.0, .14, .18), (0, -2.15, 2.05), m['primer'], w=.01)
+    bbox('gantry-trolley', (.35, .3, .2), (.6, -2.15, 1.88), m['machine'], w=.01)
+    bbox('crate', (.6, .5, .4), (.6, -2.15, .2), m['timber'], w=.015)
+    export(f'componentFactory-{level}')
+
+def generator(level=1, kind='generator'):
+    # Generators (3x3): a boiler house with an engine and flywheel; the wood generator has a log stack, the coal
+    # generator a coal heap and a taller chimney. Level = era + count of boilers along the side.
+    reset(); m = materials(); era, count = era_of(level)
+    top, cover = hall('house', 2.2, 1.8, {1: 1.1, 2: 1.35, 3: 1.6}[era], era, m)
+    along_x(lambda: roof('roof', 1.8, 2.2, top, .45, cover, m['blackiron'], .14))
+    stack = {1: 2.6, 2: 3.4, 3: 4.2}[era] * (1.25 if kind == 'coalGenerator' else 1)
+    tapered('chimney', .3, .22, stack, (.7, .5, top - .2), m['brick'] if era < 3 else m['cast2'])
+    anchor('smoke-chimney', (.7, .5, top + stack))
+    for i, x in enumerate(spaced(count, 1.9)):
+        cylinder(f'boiler{i}', .22, .9, (x, -1.25, .5), m['blackiron'] if era < 3 else m['steel'], 16, rot=(math.pi / 2, 0, 0))
+        cylinder(f'boiler{i}-band', .23, .05, (x, -1.25, .5), m['primer'], 16, rot=(math.pi / 2, 0, 0))
+    cylinder('flywheel', .42, .08, (-1.3, 0, .7), m['blackiron'], 28, rot=(0, math.pi / 2, 0))
+    if kind == 'coalGenerator': heap('coal', (-1.2, 1.1), .45, .3, m['coal'], 4)
+    else:
+        for k in range(4): cylinder(f'log{k}', .08, .7, (-1.2 + (k % 2) * .17, 1.1, .1 + (k // 2) * .15), m['timber'], 8, rot=(math.pi / 2, 0, 0))
+    export(f'{kind}-{level}')
+
+def splitter(level=1):
+    # Splitter (1x1): a steel diverter box over the belt with a turning paddle and three mouths (front, left, right).
+    reset(); m = materials(); era, count = era_of(level)
+    bbox('base', (.8, .8, .2), (0, 0, .1), m['cast2'] if era == 3 else m['steel'], w=.02)
+    bbox('box', (.6, .6, .35), (0, 0, .38), m['machine'] if era > 1 else m['timber'], w=.02)
+    cylinder('paddle-hub', .1, .12, (0, 0, .62), m['primer'], 12)
+    for d, (dx, dy) in enumerate(((1, 0), (0, 1), (0, -1))): bbox(f'mouth{d}', (.12 if dx else .3, .3 if dx else .12, .2), (dx * .36, dy * .36, .3), m['blackiron'], w=.01)
+    export(f'splitter-{level}')
+
+def emplacement(prefix, era, m):
+    # A ring of sandbags (era I), a brick parapet (II) or a concrete pit (III) around a 1x1 gun.
+    mat = m['pine'] if era == 1 else m['brick'] if era == 2 else m['cast2']
+    for k in range(8):
+        a = k * math.tau / 8
+        bbox(f'{prefix}{k}', (.3, .18, .2), (.38 * math.cos(a), .38 * math.sin(a), .1), mat, rot=(0, 0, a + math.pi / 2), w=.03)
+
+def turret(level=1, kind='turret'):
+    # Turrets (1x1), barrels along +x (the game turns the model toward its target). Sentry: a light gun on a pivot;
+    # gun turret: a shielded heavier gun; mortar: a squat steep tube; pulse turret: a coil mast with a dish.
+    reset(); m = materials(); era, count = era_of(level)
+    emplacement('ring', era, m)
+    cylinder('pivot', .18, .25, (0, 0, .3), m['blackiron'], 16)
+    if kind == 'turret':
+        bbox('body', (.35, .22, .18), (.05, 0, .5), m['machine'], w=.01)
+        cylinder('barrel', .035, .55, (.4, 0, .52), m['blackiron'], 10, rot=(0, math.pi / 2, 0))
+    elif kind == 'gunTurret':
+        bbox('shield', (.08, .45, .35), (.2, 0, .55), m['primer'], w=.01)
+        bbox('body', (.4, .28, .22), (0, 0, .5), m['machine'], w=.01)
+        for s in (-1, 1): cylinder(f'barrel{s}', .04, .65, (.5, s * .07, .55), m['blackiron'], 10, rot=(0, math.pi / 2, 0))
+        bbox('ammo', (.2, .15, .12), (-.2, .2, .45), m['timber'], w=.01)
+    elif kind == 'mortar':
+        cylinder('tube', .13, .7, (.12, 0, .6), m['blackiron'], 16, rot=(0, .7, 0))
+        cylinder('tube-band', .145, .06, (.18, 0, .7), m['primer'], 16, rot=(0, .7, 0))
+        bbox('baseplate', (.5, .5, .06), (0, 0, .32), m['steel'], w=.01)
+        for k in range(3): cylinder(f'shell{k}', .05, .2, (-.25, -.2 + k * .12, .42), m['rust'], 10)
+    else:
+        cylinder('mast', .06, .7, (0, 0, .7), m['steel'], 10)
+        for k in range(4): cylinder(f'coil{k}', .14, .05, (0, 0, .55 + k * .1), m['copperwire'], 18)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=.22, location=(.22, 0, 1.0), segments=16, ring_count=8)
+        o = bpy.context.object; o.scale = (.35, 1, 1); uv_box(o); o.data.materials.append(m['steel'])
+        cylinder('emitter', .05, .3, (.4, 0, 1.0), m['lit'], 10, rot=(0, math.pi / 2, 0))
+    for k in range(min(count, 4)): box(f'mark{k}', (.05, .02, .05), (-.12 + k * .08, -.15, .62), m['primer'])  # stencilled tally on the body
+    export(f'{kind}-{level}')
+
+def wall(level=1):
+    # Barricade (1x1): a timber palisade (era I), a rubble-stone wall (II) or a cast-concrete block (III).
+    reset(); m = materials(); era, count = era_of(level)
+    if era == 1:
+        for k in range(4): cylinder(f'stake{k}', .09, 1.0 + (k % 2) * .12, (-.33 + k * .22, 0, .5), m['tar'], 8)
+        bbox('rail', (.95, .06, .1), (0, -.1, .65), m['timber'], w=.01)
+    elif era == 2:
+        bbox('wall', (.98, .5, .8), (0, 0, .4), m['stone'], w=.06)
+        bbox('cap', (1.0, .55, .1), (0, 0, .85), m['brick'], w=.02)
+    else:
+        bbox('block', (.98, .55, .95), (0, 0, .475), m['cast2'], w=.04)
+        for s in (-1, 1): bbox(f'rebar{s}', (.04, .04, .2), (s * .3, 0, 1.0), m['rust'], w=.005)
+    export(f'wall-{level}')
+
+def defence_and_works():
+    for level in range(1, 12):
+        drill(level, 'copperDrill', 'schist'); drill(level, 'coalMine', 'coalrock')
+        foundry(level); circuitLab(level); componentFactory(level)
+        generator(level, 'generator'); generator(level, 'coalGenerator'); splitter(level); wall(level)
+        for kind in ('turret', 'gunTurret', 'mortar', 'pulseTurret'): turret(level, kind)
+
 def lighthouse():
     # Stone lighthouse with a keeper's house (ART_BIBLE: no clean red and white; whites are yellowed lime render, and a
     # single red-lead day mark under the gallery). The lantern centre stays at 7.07, where the game hangs its beam.
@@ -803,6 +958,6 @@ def shops():
     # Assemblers and sawmills only, for a quick art iteration (levels builds them too).
     for level in range(1, 12): assembler(level); sawmill(level)
 
-for step in (levels, shops, lighthouse, creatures, nature, fir):
+for step in (levels, shops, defence_and_works, lighthouse, creatures, nature, fir):
     if (not only and step is not shops) or step.__name__ in only: step()
 print('BUILT', sorted(os.listdir(OUT)))

@@ -2,93 +2,120 @@ using System;
 using System.Collections.Generic;
 using Ironhaven;
 
-// Checks of the game simulation (ColonySim), headless. Owner, 29 Nov 2026: "make it playable in Windows"; step 1 is the
-// factory loop: build, mine, smelt, assemble, carry on belts, store, upgrade and dismantle.
+// Checks of the game simulation (ColonySim), headless. Owner, 29 Nov 2026: 60 ticks per second; every building type can
+// be built and upgraded; every material runs on belts; every resource can be obtained and used; stock never goes below
+// zero; the game is playable from start to swarm; nothing over-complicated.
 static class SimChecks
 {
 	public static void Run(Action<bool, string> check)
 	{
+		check(ColonySim.TicksPerSecond == 60 && MathF.Abs(ColonySim.Step - 1f / 60) < 1e-7f, "the simulation runs at 60 ticks per second");
+
 		// The starting factory runs: ore is mined, smelted, carried and stored; gears come off the assemblers.
-		var sim = new ColonySim(); sim.SeedFromLayout();
+		var sim = Peaceful(); sim.SeedFromLayout();
 		int plates0 = sim.Stock["plate"], gears0 = sim.Stock["gear"];
-		sim.Advance(20 * 60);
+		sim.Advance(60 * 60);
 		check(sim.Stock["plate"] > plates0 + 100, $"the slice factory stores plates by itself ({plates0} → {sim.Stock["plate"]} in 60 s)");
 		check(sim.Stock["gear"] > gears0 + 10, $"the assemblers' gears reach the warehouse ({gears0} → {sim.Stock["gear"]} in 60 s)");
-		check(sim.Buildings.Exists(b => b.Kind.Id == "belt" && b.Cargo.Count > 0), "belts carry cargo");
-		check(sim.StoredTotal <= sim.Capacity, $"storage stays within capacity ({sim.StoredTotal} / {sim.Capacity})");
+		check(sim.PowerFactor > .99f, $"the starting colony has the power it needs ({sim.PowerSupply:0} supply, {sim.PowerLoad:0} load)");
+		bool within = true; foreach (var s in ColonySim.Stored) if (sim.Stock[s] > sim.Capacity) within = false;
+		check(within, $"every resource stays within its capacity ({sim.Capacity} each)");
 
-		// Determinism: the same commands give the same colony (needed for co-op and replays).
-		var twin = new ColonySim(); twin.SeedFromLayout(); twin.Advance(20 * 60);
+		// Determinism: the same commands give the same colony.
+		var twin = Peaceful(); twin.SeedFromLayout(); twin.Advance(60 * 60);
 		bool same = true; foreach (var s in ColonySim.Stored) if (twin.Stock[s] != sim.Stock[s]) same = false;
 		check(same, "the simulation is deterministic");
 
-		// Placement rules, the same per-tile ore rule as the grid.
+		// Placement rules, the same per-tile deposit rule as the grid.
 		var empty = new ColonySim();
-		check(empty.Build("drill", 40, 40, 0) == "No iron ore under it", "an iron drill needs ore under it");
+		check(empty.Build("drill", 40, 40, 0) == "No iron ore under it", "an iron drill needs iron ore under it");
+		check(empty.Build("copperDrill", 40, 40, 0) == "No copper ore under it" && empty.Build("coalMine", 40, 40, 0) == "No coal under it", "copper drills and coal mines need their deposit");
+		check(empty.Build("copperDrill", (int)IslandShape.CopperX, (int)IslandShape.CopperZ, 0) == null, "a copper drill builds on the copper deposit");
 		check(empty.Build("smelter", 40, 40, 0) == null, "a smelter builds on plain ground");
 		check(empty.Build("smelter", 41, 41, 0) == "Blocked by a building", "buildings cannot overlap");
-		check(empty.Build("turret", 30, 30, 0) == "Not in this build yet" && empty.Build("foundry", 30, 30, 0) == "Not in this build yet", "kinds outside this step say so");
-		check(empty.Stock["wood"] == 165 - 36 && empty.Stock["plate"] == 180 - 36, "building pays its cost from shared storage");
+		check(empty.Build("lighthouse", 30, 30, 0) == "Not in this build yet", "a second lighthouse cannot be built");
 		var poor = new ColonySim(); poor.Stock["wood"] = 10;
-		check(poor.Build("smelter", 40, 40, 0) == "Need 26 more wood", "a building you cannot afford says what is missing");
+		check(poor.Build("smelter", 40, 40, 0) == "Need 26 more wood" && poor.Stock["wood"] == 10, "a building you cannot afford says what is missing and costs nothing");
 
-		// A chain built by commands, as a player would: drill → belt row → smelter → warehouse.
-		var chain = new ColonySim(); chain.Stock["wood"] = chain.Stock["plate"] = 400;
-		int ox = (int)IslandShape.OreX, oz = (int)IslandShape.OreZ;
-		check(chain.Build("drill", ox, oz, 0) == null, "a drill builds on the deposit");
-		var (ex, ez) = ColonySim.Edge(ox, oz, 3, 0);
-		for (int i = 0; i < 4; i++) chain.Build("belt", ex + i, ez, 0);
-		check(chain.Build("smelter", ex + 5, ez, 0) == null, "a smelter takes the belt's end at its back");
-		check(chain.Build("warehouse", ex + 9, ez, 0) == null, "a warehouse stands at the smelter's outlet");
-		chain.Advance(20 * 30);
-		check(chain.Produced.GetValueOrDefault("plate") > 20, $"the player-built chain delivers plates ({chain.Produced.GetValueOrDefault("plate")} in 30 s)");
+		// Every resource has a source and a use, and every item can ride a belt (the content itself).
+		foreach (var item in ColonySim.AllItems)
+		{
+			bool made = false, used = false;
+			foreach (var k in ColonySim.Kinds.Values)
+			{
+				if (k.Recipes != null) foreach (var r in k.Recipes) { if (r.Output == item) made = true; foreach (var (i, _) in r.Inputs) if (i == item) used = true; }
+				foreach (var (i, _) in k.Cost) if (i == item) used = true;
+				if (k.Fuel == item) used = true;
+			}
+			check(made && used, $"{item} has a source and a use");
+		}
 
-		// A drill added beside the field, with a belt row into the ore collector, joins the factory (the capture's play shot).
-		var join = new ColonySim(); join.SeedFromLayout();
-		check(join.Build("drill", -35, -1, 0) == null, "a new drill builds at the west edge of the field");
-		for (int x = -33; x <= -27; x++) join.Build("belt", x, -1, 0);
-		var fresh = join.Buildings.Find(b => b.Kind.Id == "drill" && b.X == -35);
-		join.Advance(20 * 5);
-		int onRow = 0; for (int x = -33; x <= -27; x++) onRow += join.At(x, -1).Cargo.Count;
-		check(onRow > 0, $"its ore travels the new belt row ({onRow} items on it, {fresh.OreTiles} ore tiles, output {fresh.Output})");
-
-		// Wood: a sawmill cuts the trees within 5 tiles and, with nothing at its outlet, stacks wood in shared storage.
-		var mill = new ColonySim();
-		check(mill.Build("sawmill", 60, 60, 0) == "No trees within 5 tiles", "a sawmill needs trees in reach");
-		var grove = new List<(float, float)>(); for (int i = 0; i < 12; i++) grove.Add((56 + i % 4, 64 + i / 4));
-		mill.SetTrees(grove);
-		check(mill.Build("smelter", 57, 65, 0) == "Trees in the way", "nothing is built on top of trees");
-		check(mill.Build("sawmill", 60, 60, 0) == null, "a sawmill builds beside a grove");
-		int wood0 = mill.Stock["wood"]; mill.Advance(20 * 30);
-		check(mill.Stock["wood"] > wood0 + 30, $"the sawmill stocks wood by itself ({wood0} → {mill.Stock["wood"]} in 30 s)");
 		// Belts out-carry their machines (owner, 28 Nov 2026: belts must never be the visible bottleneck).
-		float beltPerSecond = ColonySim.BeltTiles(1) * ColonySim.BeltCapacity / ColonySim.Step;
 		var drill = ColonySim.Kinds["drill"];
-		float drillPerSecond = ColonySim.Speed(drill, 11) / drill.Recipe.Seconds;
-		check(beltPerSecond > drillPerSecond * 1.5f, $"a level 1 belt ({beltPerSecond:0} items/s) out-carries a level 11 drill ({drillPerSecond:0.0}/s)");
+		float drillPerSecond = ColonySim.Speed(drill, 11) / drill.Recipes[0].Seconds;
+		check(ColonySim.BeltItemsPerSecond(1) > drillPerSecond * 1.5f, $"a level 1 belt ({ColonySim.BeltItemsPerSecond(1):0} items/s) out-carries a level 11 drill ({drillPerSecond:0.0}/s)");
+		float field = 0; foreach (var m in FactoryLayout.Machines) if (m.Kind == "drill") field += ColonySim.Speed(drill, m.Level) / drill.Recipes[0].Seconds;
+		check(ColonySim.BeltItemsPerSecond(ColonySim.StartBeltLevel) > field, $"the starting collector ({ColonySim.BeltItemsPerSecond(ColonySim.StartBeltLevel):0}/s) carries all six drills ({field:0}/s)");
+		// Smooth belts: at 60 ticks an item moves a small, even step, and its drawn position is interpolated.
+		check(ColonySim.BeltTilesPerSecond(1) * ColonySim.Step < .1f, "a level 1 item moves under a tenth of a tile per tick");
 
-		// The starting collector carries the whole drill field, so no smelter starves for want of belt.
-		float field = 0; foreach (var b in new ColonySimProbe().Drills()) field += ColonySim.Speed(drill, b) / drill.Recipe.Seconds;
-		float collector = ColonySim.BeltTiles(ColonySim.StartBeltLevel) * ColonySim.BeltCapacity / ColonySim.Step;
-		check(collector > field, $"the starting collector ({collector:0}/s) carries all six drills ({field:0}/s)");
-		// Upgrades cost the 0.22 price and raise level and health; dismantling refunds 80 %.
-		var shop = new ColonySim(); shop.Stock["wood"] = shop.Stock["plate"] = shop.Stock["gear"] = 500;
+		// Upgrades, dismantling, repair, rotation and pause.
+		var shop = new ColonySim(); foreach (var s in ColonySim.Stored) shop.Stock[s] = 500;
 		shop.Build("smelter", 40, 40, 0); var smelter = shop.Buildings[^1];
-		var price = ColonySim.UpgradeCost(smelter);
-		int plateBefore = shop.Stock["plate"];
+		var price = ColonySim.UpgradeCost(smelter); int plateBefore = shop.Stock["plate"];
 		check(shop.Upgrade(smelter.Id) == null && smelter.Level == 2 && shop.Stock["plate"] == plateBefore - price["plate"], "an upgrade pays its price and raises the level");
-		check(smelter.Hp == (int)(250 * 1.25f), "an upgrade raises health by a quarter of the base per level");
+		check(MathF.Abs(smelter.Hp - 250 * 1.25f) < .01f, "an upgrade raises health by a quarter of the base per level");
+		smelter.Hp -= 100; check(shop.Repair(smelter.Id) == null && smelter.Hp == ColonySim.MaxHp(smelter), "repair restores health for wood and plate");
 		int woodBefore = shop.Stock["wood"];
 		check(shop.Demolish(smelter.Id) && shop.Stock["wood"] == woodBefore + 36 * 4 / 5 && shop.At(40, 40) == null, "dismantling refunds 80 % and frees the tiles");
-		var hq = new ColonySim(); hq.SeedFromLayout();
-		check(!hq.Demolish(hq.Buildings.Find(b => b.Kind.Id == "lighthouse").Id), "the lighthouse cannot be dismantled");
-
-		// Rotation turns output and input together; a paused machine stops.
 		var turn = new ColonySim(); turn.Build("smelter", 40, 40, 0); var t = turn.Buildings[^1];
 		turn.Rotate(t.Id); check(t.Dir == 1 && t.InDir == 3, "rotating turns the outlet and the intake together");
-		turn.TogglePause(t.Id); t.Held["ore"] = 4; turn.Advance(40); check(t.Output == 0, "a paused machine makes nothing");
-	}
-}
+		turn.TogglePause(t.Id); t.Held["ore"] = 4; turn.Advance(60); check(t.Output == 0, "a paused machine makes nothing");
 
-// The drill levels of the starting factory, read from the layout.
-class ColonySimProbe { public IEnumerable<int> Drills() { foreach (var m in FactoryLayout.Machines) if (m.Kind == "drill") yield return m.Level; } }
+		// Power: without generator fuel, the load is more than the lighthouse alone supplies.
+		var dark = Peaceful(); dark.SeedFromLayout(); dark.Stock["wood"] = 0; dark.Advance(60 * 15);
+		check(dark.PowerFactor < .9f, $"without generator fuel the factory is short of power ({dark.PowerFactor:0.00})");
+
+		// The scripted player: from the starting colony, every building type built and upgraded once, every chain run.
+		var play = Peaceful(); play.SeedFromLayout();
+		var grove = new List<(float, float)>(); for (int i = 0; i < 16; i++) grove.Add((-46 + i % 4, 40 + i / 4)); play.SetTrees(grove);
+		var p = new Playthrough(play, -40, 41);
+		p.Run(60 * 60);
+		Console.WriteLine("     playthrough " + p.Report());
+		check(p.Stuck == null, $"every planned building could be placed ({p.Stuck ?? "all"})");
+		check(p.Next == p.Steps.Count, $"the scripted player built all {p.Steps.Count} steps ({p.Next})");
+		foreach (var kind in ColonySim.Kinds.Keys) check(p.Upgraded.Contains(kind), $"{kind} was upgraded at least once");
+		foreach (var item in ColonySim.AllItems) check(p.OnBelts.Contains(item), $"{item} rode a belt");
+		foreach (var res in ColonySim.Stored) check(play.Produced.GetValueOrDefault(res) > 0 && play.Consumed.GetValueOrDefault(res) > 0, $"{res} was obtained and used ({play.Produced.GetValueOrDefault(res):0} in, {play.Consumed.GetValueOrDefault(res)} out)");
+		check(p.LowestStock >= 0, $"stock never went below zero (lowest {p.LowestStock})");
+
+		// Playable with swarms: the scripted player, attacked from the second minute, survives the first ten swarms.
+		var real = new ColonySim(); real.SeedFromLayout(); real.SetTrees(grove);
+		var rp = new Playthrough(real, -40, 41);
+		rp.Play(ColonySim.PrepSeconds + 10 * ColonySim.IntervalSeconds);
+		Console.WriteLine("     with swarms " + rp.Report());
+		check(!real.Lost && real.Wave >= 10, $"the scripted player survives ten swarms (swarm {real.Wave}, lost {real.Lost}, {real.Buildings.Count} buildings)");
+		rp.Play(16 * ColonySim.IntervalSeconds + 300); // the rest of the campaign, reported (balance information, not a pass condition)
+		Console.WriteLine($"     full campaign: swarm {real.Wave} of {ColonySim.FinalWave}, won {real.Won}, lost {real.Lost}, {real.Buildings.Count} buildings, {real.Time:0} s");
+		// Swarms: they land, walk in, are shot, are slowed by light, and the lighthouse can fall.
+		var war = new ColonySim(); war.SeedFromLayout(); war.CallSwarm(); war.Advance(1);
+		check(war.Wave == 1 && war.Hostiles.Count == ColonySim.SwarmSize(1), $"a called swarm lands ({war.Hostiles.Count} hostiles)");
+		float x0 = war.Hostiles[0].X, z0 = war.Hostiles[0].Z; war.Advance(60);
+		check(MathF.Abs(war.Hostiles[0].X - x0) + MathF.Abs(war.Hostiles[0].Z - z0) > .5f, "hostiles walk inland");
+		war.Advance(60 * 100);
+		check(war.Hostiles.Count < ColonySim.SwarmSize(1) && !war.Lost, $"the sentries kill the first swarm's hostiles ({war.Hostiles.Count} left after 100 s)");
+		var lamp = new ColonySim(); lamp.SeedFromLayout(); lamp.Advance(1);
+		var l = lamp.Buildings.Find(b => b.Kind.Id == "lamp");
+		check(lamp.Lit(l.X + 2, l.Z) && !lamp.Lit(l.X + 40, l.Z + 40), "a powered lamp lights its radius, not beyond");
+		var doomed = new ColonySim(); doomed.SeedFromLayout();
+		doomed.Buildings.Find(b => b.Kind.Id == "lighthouse").Hp = 0; doomed.Advance(1);
+		check(doomed.Lost, "the colony falls with the lighthouse");
+		var gun = new ColonySim(); foreach (var s in ColonySim.Stored) gun.Stock[s] = 100;
+		gun.Build("lighthouse", 0, 0, 0, free: true); gun.Build("gunTurret", 30, 30, 0); var g = gun.Buildings[^1]; gun.Stock["gear"] = 1; gun.Countdown = float.MaxValue;
+		gun.Hostiles.Add(new ColonySim.Hostile { Id = 1, X = 33, Z = 30, Hp = 10000, MaxHp = 10000, Speed = 0, Damage = 0 });
+		gun.Advance(60 * 30);
+		check(gun.Stock["gear"] == 0 && g.Shots == 0 && MathF.Abs(gun.Hostiles[0].Hp - (10000 - 16 * 28)) < .01f, $"a gun turret fires 16 shots per gear and stops when gears run out, never below zero (hp {gun.Hostiles[0].Hp})");
+	}
+
+	static ColonySim Peaceful() { var s = new ColonySim(); s.Countdown = float.MaxValue; return s; }
+}

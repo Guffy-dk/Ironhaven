@@ -27,7 +27,6 @@ public partial class HarbourSlice : Node3D
 		BuildSea();
 		BuildFactory();
 		BuildGroves();
-		BuildHostiles();
 		BuildCamera();
 		BuildHud();
 		// --benchmark[=N]: frame time over 10 s at the default play view with the factory and N rigged Shore Runners
@@ -64,6 +63,15 @@ public partial class HarbourSlice : Node3D
 			// Frame the runner close up through the player camera, HUD on.
 			camera.Snap(new Vector3(ShowcaseAt.X + .3f, Height(ShowcaseAt.X, ShowcaseAt.Z), ShowcaseAt.Z + 1.1f), 2.1f);
 			camera.PlayerControl = false;
+		}
+		// --autoplay=SECONDS [--speed=N] [--autoplay-shots=DIR]: the scripted player builds every chain in real time, with
+		// real swarms, and reports what it reached (the three real-time test runs).
+		var auto = Array.Find(args, a => a.StartsWith("--autoplay"));
+		if (auto != null)
+		{
+			float limit = auto.Contains('=') ? float.Parse(auto[(auto.IndexOf('=') + 1)..], System.Globalization.CultureInfo.InvariantCulture) : 900;
+			int speed = int.Parse(Array.Find(args, a => a.StartsWith("--speed="))?.Substring(8) ?? "1");
+			StartAutoplay(limit, speed, Array.Find(args, a => a.StartsWith("--autoplay-shots="))?.Substring(17));
 		}
 		var capture = Array.Find(args, a => a.StartsWith("--capture="));
 		if (capture != null) _ = Capture(capture.Substring("--capture=".Length));
@@ -132,7 +140,7 @@ public partial class HarbourSlice : Node3D
 			verts[v] = new Vector3(x, y, z);
 			normals[v] = new Vector3(Height(x - .5f, z) - Height(x + .5f, z), 1, Height(x, z - .5f) - Height(x, z + .5f)).Normalized();
 			colors[v] = new Color(meadow, sand, granite, gravel);
-			uv[v] = new Vector2(x, z); uv2[v] = new Vector2(IslandShape.OreStain(x, z), 0);
+			uv[v] = new Vector2(x, z); uv2[v] = new Vector2(IslandShape.OreStain(x, z), IslandShape.CopperStain(x, z) - IslandShape.CoalStain(x, z));
 		}
 		var indices = new int[n * n * 6]; int k = 0;
 		for (int i = 0; i < n; i++)
@@ -162,13 +170,16 @@ public partial class HarbourSlice : Node3D
 		// Ore tiles for the placement grid: one texel per tile, the same Deposits.IsOreTile rule the drill check uses.
 		int origin = Mathf.FloorToInt(-size / 2);
 		var tiles = Image.CreateEmpty(n + 2, n + 2, false, Image.Format.R8);
-		for (int i = 0; i < n + 2; i++) for (int j = 0; j < n + 2; j++) if (Deposits.IsOreTile(origin + i, origin + j)) tiles.SetPixel(i, j, Colors.White);
-		mat.SetShaderParameter("ore_tiles", ImageTexture.CreateFromImage(tiles));
+		// One value per deposit kind, so the boundary line also runs where two kinds meet: iron 1, copper .66, coal .33.
+		for (int i = 0; i < n + 2; i++) for (int j = 0; j < n + 2; j++)
+			if (Deposits.ItemAt(origin + i, origin + j) is string item) tiles.SetPixel(i, j, new Color(item == "ore" ? 1f : item == "copperOre" ? .66f : .33f, 0, 0));
+		oreTiles = ImageTexture.CreateFromImage(tiles); tiles.Dispose();
+		mat.SetShaderParameter("ore_tiles", oreTiles);
 		mat.SetShaderParameter("ore_origin", new Vector2(origin, origin));
 		terrainMat = mat;
 		AddChild(new MeshInstance3D { Mesh = terrain, MaterialOverride = mat, Name = "Island" });
 	}
-	ShaderMaterial terrainMat;
+	ShaderMaterial terrainMat; ImageTexture oreTiles;
 
 	// ---------- placement preview (presentation: nothing is built until the simulation exists) ----------
 	Node3D ghost; string ghostKind;
@@ -187,6 +198,8 @@ public partial class HarbourSlice : Node3D
 		if (colony.ActiveTool is not string kind) return;
 		var fit = SimFit(kind, x, z);
 		colony.Placement = fit;
+		terrainMat.SetShaderParameter("placing", fit == null ? 0f : 1f);
+		if (fit == null) return; // repair and dismantle: click a building, no footprint
 		float r = fit.Size / 2f;
 		terrainMat.SetShaderParameter("cursor", new Vector2(fit.X, fit.Z));
 		terrainMat.SetShaderParameter("ghost", new Vector4(fit.X - r, fit.Z - r, fit.X + r, fit.Z + r));
@@ -223,6 +236,7 @@ public partial class HarbourSlice : Node3D
 		node.Position = new Vector3(at.X, Height(at.X, at.Z) + at.Y, at.Z);
 		node.RotationDegrees = new Vector3(0, yaw, 0);
 		node.Scale = Vector3.One * scale;
+		if (!name.StartsWith("nature-") && !name.StartsWith("creature-")) SurfaceLibrary.Apply(node);
 		AddChild(node);
 		return node;
 	}
@@ -264,16 +278,31 @@ public partial class HarbourSlice : Node3D
 	// and coarse in the core, sparse and fine toward the rim, so the field reads as broken ore and not as red mud.
 	void ScatterOreLumps()
 	{
+		ScatterLumps(IslandShape.OreX, IslandShape.OreZ, 12, 15, IslandShape.OreStain, "ore", IronOre(), 900);
+		// Copper: dark schist lumps powdered malachite green; coal: black, glossy lumps (same broken-rock mesh).
+		var copper = (ShaderMaterial)IronOre().Duplicate();
+		copper.SetShaderParameter("ore_steel", new Color(.2f, .23f, .22f)); copper.SetShaderParameter("ore_powder", new Color(.24f, .52f, .4f));
+		copper.SetShaderParameter("powder_amount", .45f); copper.SetShaderParameter("glitter", .3f);
+		var coal = (ShaderMaterial)IronOre().Duplicate();
+		coal.SetShaderParameter("ore_steel", new Color(.045f, .045f, .048f)); coal.SetShaderParameter("powder_amount", 0f); coal.SetShaderParameter("glitter", .7f);
+		ScatterLumps(IslandShape.CopperX, IslandShape.CopperZ, 8, 9, IslandShape.CopperStain, "copperOre", copper, 500);
+		ScatterLumps(IslandShape.CoalX, IslandShape.CoalZ, 8, 9, IslandShape.CoalStain, "coal", coal, 500);
+		cargoLumps = (copper, coal);
+	}
+	(ShaderMaterial copper, ShaderMaterial coal) cargoLumps;
+
+	void ScatterLumps(float ox, float oz, float hx, float hz, Func<float, float, float> stainAt, string item, Material material, int max)
+	{
 		var lumps = new List<Transform3D>();
-		for (int k = 0; k < 400 && lumps.Count < 900; k++)
+		for (int k = 0; k < 400 && lumps.Count < max; k++)
 		{
-			float cx = IslandShape.OreX + rng.RandfRange(-12, 12), cz = IslandShape.OreZ + rng.RandfRange(-15, 15), stain = IslandShape.OreStain(cx, cz);
+			float cx = ox + rng.RandfRange(-hx, hx), cz = oz + rng.RandfRange(-hz, hz), stain = stainAt(cx, cz);
 			if (stain < .15f) continue;
 			int count = 2 + (int)(stain * rng.RandfRange(3, 9));
 			for (int i = 0; i < count; i++)
 			{
-				float x = cx + rng.RandfRange(-1.3f, 1.3f), z = cz + rng.RandfRange(-1.3f, 1.3f), s = IslandShape.OreStain(x, z);
-				if (!Deposits.IsOreTile(Deposits.Tile(x), Deposits.Tile(z)) || FootprintTaken(x, z, .2f)) continue; // loose ore only on ore tiles
+				float x = cx + rng.RandfRange(-1.3f, 1.3f), z = cz + rng.RandfRange(-1.3f, 1.3f), s = stainAt(x, z);
+				if (Deposits.ItemAt(Deposits.Tile(x), Deposits.Tile(z)) != item || FootprintTaken(x, z, .2f)) continue; // loose ore only on its deposit tiles
 				float size = rng.RandfRange(.2f, .34f) + .4f * s * rng.Randf() * rng.Randf();
 				var basis = new Basis(Vector3.Up, rng.Randf() * Mathf.Tau).Rotated(Vector3.Right, rng.RandfRange(-.25f, .25f)).Scaled(new Vector3(size, size * rng.RandfRange(.7f, 1.1f), size));
 				lumps.Add(new Transform3D(basis, new Vector3(x, Height(x, z) - size * .12f, z)));
@@ -284,9 +313,10 @@ public partial class HarbourSlice : Node3D
 			var mine = new List<Transform3D>(); for (int i = v; i < lumps.Count; i += 4) mine.Add(lumps[i]);
 			var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = OreLumpMesh(v), InstanceCount = mine.Count };
 			for (int i = 0; i < mine.Count; i++) mm.SetInstanceTransform(i, mine[i]);
-			AddChild(new MultiMeshInstance3D { Name = "ore-lumps", Multimesh = mm, MaterialOverride = IronOre(), CastShadow = GeometryInstance3D.ShadowCastingSetting.On });
+			AddChild(new MultiMeshInstance3D { Name = "ore-lumps", Multimesh = mm, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.On });
+			Clutter(mm);
 		}
-		oreLumpCount = lumps.Count;
+		oreLumpCount += lumps.Count;
 	}
 	int oreLumpCount;
 
@@ -327,6 +357,7 @@ public partial class HarbourSlice : Node3D
 			var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = Bedrock.Whaleback(v), InstanceCount = mine.Count };
 			for (int i = 0; i < mine.Count; i++) mm.SetInstanceTransform(i, mine[i]);
 			AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = ironStone, CastShadow = GeometryInstance3D.ShadowCastingSetting.On });
+			Clutter(mm);
 		}
 		Scatter("nature-boulder_01", pebbles, null, ironStone);
 		ScatterOreLumps();
@@ -500,6 +531,8 @@ public partial class HarbourSlice : Node3D
 		return new Transform3D(basis, new Vector3(x, Height(x, z) - sink, z));
 	}
 
+	// Ground kept free of trees for industry: the copper street and the coal yard (the scripted player builds there too).
+	static bool Reserved(float x, float z) => (x > 26 && x < 82 && z > -28 && z < -8) || (x > -20 && x < 8 && z > 26 && z < 48);
 	bool Clear(float x, float z) => !(x < -10 && x > -40 && z > -20 && z < 20) && Mathf.Sqrt(x * x + z * z) > 18;
 
 	void BuildGroves()
@@ -511,7 +544,7 @@ public partial class HarbourSlice : Node3D
 		for (int k = 0; k < attempts; k++)
 		{
 			float x = rng.RandfRange(-IslandRadius, IslandRadius), z = rng.RandfRange(-IslandRadius, IslandRadius), y = Height(x, z);
-			if (y < 0.35f || !Clear(x, z)) continue;
+			if (y < 0.35f || !Clear(x, z) || Reserved(x, z)) continue;
 			float forest = Noise(x * 0.05f + 11, z * 0.05f);
 			if (forest > 0.56f && firs.Count + pines.Count < 1100)
 			{
@@ -571,14 +604,7 @@ public partial class HarbourSlice : Node3D
 			coast.Add(new Transform3D(basis, at));
 		}
 		Scatter("nature-coast_rocks_01", coast);
-		var lamps = new List<Transform3D>();
-		// The two southern yard lamps stand in the gaps between the assemblers (moved from -19,12 and -11,12).
-		foreach (var (x, z) in new[] { (-19f, 0f), (-11f, 0f), (-18.5f, 13f), (-13.5f, 13f), (6f, 14f) }) lamps.Add(new Transform3D(Basis.Identity.Scaled(Vector3.One * 0.55f), new Vector3(x, Height(x, z), z)));
-		Scatter("nature-street_lamp_01", lamps);
-		foreach (var l in lamps) lampSpots.Add(l.Origin);
-		// The lamps give real 2700 K light at dusk: warm pools on the yard (ART_BIBLE: lamps and furnaces take over).
-		foreach (var l in lamps)
-			AddChild(new OmniLight3D { Position = l.Origin + new Vector3(0, 2.1f, 0), LightColor = new Color(1f, .72f, .42f), LightEnergy = dusk ? 2.2f : 0, OmniRange = 7, ShadowEnabled = dusk });
+		// The yard lamps are buildings of the simulation now (ColonySim.SeedFromLayout): they use power and slow hostiles.
 		// Work lamps over each drill's discharge, so the drill field reads during a swarm.
 		if (dusk)
 			foreach (var m in FactoryLayout.Machines.FindAll(m => m.Kind == "drill"))
@@ -671,6 +697,10 @@ public partial class HarbourSlice : Node3D
 			{
 				if (sim.At(tile.Item1, tile.Item2) is { } target && !sim.Demolish(target.Id)) Say("The lighthouse cannot be dismantled");
 			}
+			else if (click.Pressed && tool == "repair")
+			{
+				if (sim.At(tile.Item1, tile.Item2) is { } target && sim.Repair(target.Id) is string why) Say(why);
+			}
 			else if (click.Pressed) TryBuild(tool, tile.Item1, tile.Item2);
 			if (!click.Pressed || tool != "belt") UpdatePlacement(at.X, at.Z);
 		}
@@ -706,6 +736,7 @@ public partial class HarbourSlice : Node3D
 			float x = (i / (float)w - .5f) * span, z = (j / (float)h - .5f) * span * h / w;
 			float y = Height(x, z), ore = IslandShape.OreStain(x, z);
 			var c = y < 0 ? new Color("#17323d") : new Color("#35443d").Lerp(Hud.OreMap, Mathf.Clamp(ore * 1.4f, 0, 1));
+			if (y >= 0) c = c.Lerp(Hud.CopperMap, Mathf.Clamp(IslandShape.CopperStain(x, z) * 1.4f, 0, 1)).Lerp(Hud.CoalMap, Mathf.Clamp(IslandShape.CoalStain(x, z) * 1.4f, 0, 1));
 			img.SetPixel(i, j, c);
 		}
 		foreach (var b in colony.Buildings)
@@ -713,7 +744,8 @@ public partial class HarbourSlice : Node3D
 			int px = (int)((b.X / span + .5f) * w), pz = (int)((b.Z / (span * h / w) + .5f) * h);
 			for (int a = -1; a <= 1; a++) for (int c = -1; c <= 1; c++) if (px + a >= 0 && px + a < w && pz + c >= 0 && pz + c < h) img.SetPixel(px + a, pz + c, b.Type == "lighthouse" ? new Color("#eeb96e") : new Color("#abd3ae"));
 		}
-		return ImageTexture.CreateFromImage(img);
+		var texture = ImageTexture.CreateFromImage(img); img.Dispose();
+		return texture;
 	}
 
 	// ---------- animation ----------
@@ -722,7 +754,6 @@ public partial class HarbourSlice : Node3D
 		float dt = (float)delta, t = (float)Time.GetTicksMsec() / 1000f;
 		// The simulation advances in fixed steps; cargo is drawn between them (SimView).
 		StepSim(dt);
-		if (beamPivot != null) beamPivot.RotationDegrees = new Vector3(0, t * 12f, 0);
 		// Light slows enemies (owner, 29 Nov 2026): the beam's cone (it turns with beamPivot) and every street lamp.
 		float heading = Mathf.DegToRad(beamPivot?.RotationDegrees.Y ?? 0);
 		float bx = -Mathf.Sin(heading), bz = -Mathf.Cos(heading), reach = beam?.SpotRange ?? 0, half = Mathf.DegToRad(beam?.SpotAngle ?? 0);
@@ -756,7 +787,6 @@ public partial class HarbourSlice : Node3D
 				GetTree().Quit();
 			}
 		}
-		colony.Countdown = Mathf.PosMod(colony.Countdown - dt, colony.CountdownSpan);
 		// Drill steels turn and hammer: a fast percussion stroke riding on steady rotation.
 		foreach (var (steel, phase) in bits)
 		{
