@@ -80,6 +80,23 @@ static class IslandMath
 		Check(Deposits.At(0, 0) == null && Deposits.At(20, 30) == null, "the colony floor and plain turf have no ore readout");
 		bool graded = false; for (float x = IslandShape.OreX; x > IslandShape.OreX - 30; x -= .25f) if (Deposits.At(x, IslandShape.OreZ) is { Richness: "Thin" or "Medium" }) graded = true;
 		Check(graded, "richness grades down toward the rim of the deposit");
+		// Owner, 29 Nov 2026: a placement grid that shows exactly how far the ore goes.
+		Check(Deposits.Tile(2.49f) == 2 && Deposits.Tile(2.51f) == 3 && Deposits.Tile(-.49f) == 0, "tiles centre on whole coordinates, edges on the halves");
+		var d0 = FactoryLayout.Machines.Find(m => m.Kind == "drill");
+		var onDrill = Deposits.Check("drill", d0.X, d0.Z);
+		Check(!onDrill.Ok && onDrill.Blocked == "Blocked by a building", "a drill cannot be placed on another drill");
+		var turf = Deposits.Check("drill", 40, 40);
+		Check(turf.Blocked == null && turf.OreTiles == 0 && !turf.Ok, "an iron drill on plain turf has no ore and does not fit");
+		Check(Deposits.Check("smelter", 40, 40).Ok, "a smelter fits on plain turf");
+		Check(!Deposits.Check("copperDrill", IslandShape.OreX, IslandShape.OreZ - 14).Ok, "a copper drill finds no copper in the iron field");
+		bool edgeFit = false;
+		for (int x = -60; x < 0 && !edgeFit; x++) for (int z = -40; z < 20 && !edgeFit; z++) { var fit = Deposits.Check("drill", x, z); if (fit.Ok && fit.OreTiles > 0 && fit.OreTiles < 9) edgeFit = true; }
+		Check(edgeFit, "at the deposit edge a drill counts only the tiles that are ore");
+		bool agrees = true;
+		for (int x = -60; x < 10; x++) for (int z = -40; z < 25; z++) if (Deposits.IsOreTile(x, z) != (Deposits.At(x, z) != null)) agrees = false;
+		Check(agrees, "the hover readout and the grid use the same ore tiles");
+		int oreTiles = 0; for (int x = -80; x < 30; x++) for (int z = -60; z < 40; z++) if (Deposits.IsOreTile(x, z)) oreTiles++;
+		Check(oreTiles > 150 && oreTiles < 500, $"the iron field covers {oreTiles} tiles, the visibly iron ground, not a halo in the turf");
 		return failures == 0 ? 0 : 1;
 	}
 }

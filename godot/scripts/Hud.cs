@@ -17,7 +17,7 @@ public partial class Hud : CanvasLayer
 	public ColonyView View = new();
 	public GameCamera Camera;
 	public Texture2D Minimap;
-	public System.Action<string> OnTab;
+	public System.Action<string> OnTab, OnTool;
 
 	Font display, text, textMedium, textBold, mono;
 	Texture2D atlas;
@@ -47,7 +47,7 @@ public partial class Hud : CanvasLayer
 		badges = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
 		badges.SetAnchorsPreset(Control.LayoutPreset.FullRect);
 		root.AddChild(badges);
-		BuildTopBar(); BuildWarning(); BuildSwarms(); BuildInspector(); BuildMap(); BuildLightTools(); BuildToolbar(); BuildDepositTip();
+		BuildTopBar(); BuildWarning(); BuildSwarms(); BuildInspector(); BuildMap(); BuildLightTools(); BuildToolbar(); BuildDepositTip(); BuildPlaceTip();
 	}
 
 	FontVariation Variation(string path, int weight, float spacing)
@@ -481,6 +481,38 @@ public partial class Hud : CanvasLayer
 		col.AddChild(tipName); col.AddChild(tipRock); col.AddChild(facts);
 	}
 
+	// Placement readout beside the cursor while a build card is active: what is being placed, its footprint, how many
+	// of its tiles lie on ore (for drills), and what blocks it.
+	PanelContainer placeTip;
+	Label placeName, placeOre, placeState;
+	void BuildPlaceTip()
+	{
+		placeTip = PlatePanel(9); placeTip.MouseFilter = Control.MouseFilterEnum.Ignore; placeTip.Visible = false;
+		root.AddChild(placeTip);
+		var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", 0); placeTip.AddChild(col);
+		placeName = L("", display, 18, BrassHi); placeOre = L("", textBold, 13, Ink); placeState = L("", text, 12, Muted);
+		col.AddChild(placeName); col.AddChild(placeOre); col.AddChild(placeState);
+	}
+
+	void UpdatePlaceTip()
+	{
+		var f = View.Placement;
+		placeTip.Visible = f != null && View.ActiveTool != null && Camera != null;
+		if (!placeTip.Visible) return;
+		string name = View.ActiveTool;
+		foreach (var cards in BuildCatalog.Cards.Values) foreach (var c in cards) if (c.Type == View.ActiveTool) name = c.Name;
+		placeName.Text = $"{name.ToUpperInvariant()}  ·  {f.Size}×{f.Size}";
+		placeOre.Visible = f.NeedsOre && f.Blocked == null;
+		placeOre.Text = $"Iron ore under it: {f.OreTiles} / {f.Tiles} tiles";
+		placeOre.AddThemeColorOverride("font_color", f.OreTiles == f.Tiles ? Sea : f.OreTiles > 0 ? Signal : Danger);
+		placeState.Text = f.Blocked ?? (f.NeedsOre && f.OreTiles == 0 ? "No ore here" : f.NeedsOre && f.OreTiles < f.Tiles ? "Fits · part of it stands off the ore" : "Fits") + "   ·   Esc / right click to cancel";
+		placeState.AddThemeColorOverride("font_color", f.Ok ? Muted : Danger);
+		var world = new Vector3(f.X + f.Size / 2f, 0, f.Z + f.Size / 2f);
+		if (Camera.IsPositionBehind(world)) { placeTip.Visible = false; return; }
+		placeTip.Position = Camera.UnprojectPosition(world) + new Vector2(14, 6);
+		placeTip.Size = Vector2.Zero;
+	}
+
 	void UpdateDepositTip()
 	{
 		var d = View.Hovered;
@@ -561,6 +593,8 @@ public partial class Hud : CanvasLayer
 			var name = L(card.Name, textMedium, 12, Ink, HorizontalAlignment.Center); name.AutowrapMode = TextServer.AutowrapMode.WordSmart; name.CustomMinimumSize = new Vector2(88, 0); col.AddChild(name);
 			var price = Price(card.Cost, stock); price.Alignment = BoxContainer.AlignmentMode.Center; col.AddChild(price);
 			p.AddChild(col);
+			string type = card.Type;
+			p.GuiInput += e => { if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) OnTool?.Invoke(View.ActiveTool == type ? null : type); };
 			cardRow.AddChild(p);
 		}
 	}
@@ -569,7 +603,7 @@ public partial class Hud : CanvasLayer
 	double refreshTimer;
 	public override void _Process(double delta)
 	{
-		UpdateBadges(); UpdateDepositTip();
+		UpdateBadges(); UpdateDepositTip(); UpdatePlaceTip();
 		// The cycle bar moves every frame without rebuilding the inspector.
 		if (cycleMeter != null && IsInstanceValid(cycleMeter) && View.Selected is { } sel) cycleMeter.Value = sel.Cycle;
 		refreshTimer -= delta; if (refreshTimer > 0) return; refreshTimer = .2;

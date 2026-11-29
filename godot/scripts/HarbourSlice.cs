@@ -160,7 +160,52 @@ public partial class HarbourSlice : Node3D
 		mat.SetShaderParameter("granite_normal", GD.Load<Texture2D>(T("terrain-granite", "normal.jpg")));
 		mat.SetShaderParameter("grass_arm", GD.Load<Texture2D>(T("terrain-grass", "arm.jpg")));
 		mat.SetShaderParameter("rust_albedo", GD.Load<Texture2D>(T("rust", "color.jpg")));
+		// Ore tiles for the placement grid: one texel per tile, the same Deposits.IsOreTile rule the drill check uses.
+		int origin = Mathf.FloorToInt(-size / 2);
+		var tiles = Image.CreateEmpty(n + 2, n + 2, false, Image.Format.R8);
+		for (int i = 0; i < n + 2; i++) for (int j = 0; j < n + 2; j++) if (Deposits.IsOreTile(origin + i, origin + j)) tiles.SetPixel(i, j, Colors.White);
+		mat.SetShaderParameter("ore_tiles", ImageTexture.CreateFromImage(tiles));
+		mat.SetShaderParameter("ore_origin", new Vector2(origin, origin));
+		terrainMat = mat;
 		AddChild(new MeshInstance3D { Mesh = terrain, MaterialOverride = mat, Name = "Island" });
+	}
+	ShaderMaterial terrainMat;
+
+	// ---------- placement preview (presentation: nothing is built until the simulation exists) ----------
+	Node3D ghost; string ghostKind;
+	static StandardMaterial3D ghostOk, ghostBad;
+	void Place(string kind)
+	{
+		colony.ActiveTool = kind;
+		if (kind != null) Select(null);
+		colony.Placement = null; colony.Hovered = kind == null ? colony.Hovered : null;
+		terrainMat.SetShaderParameter("placing", kind == null ? 0f : 1f);
+		if (ghostKind != kind) { ghost?.QueueFree(); ghost = null; ghostKind = kind; }
+	}
+
+	void UpdatePlacement(float x, float z)
+	{
+		if (colony.ActiveTool is not string kind) return;
+		var fit = Deposits.Check(kind, x, z);
+		colony.Placement = fit;
+		float r = fit.Size / 2f;
+		terrainMat.SetShaderParameter("cursor", new Vector2(fit.X, fit.Z));
+		terrainMat.SetShaderParameter("ghost", new Vector4(fit.X - r, fit.Z - r, fit.X + r, fit.Z + r));
+		terrainMat.SetShaderParameter("ghost_ok", fit.Ok ? 1f : 0f);
+		// A see-through model of the building at the snapped spot (level 1), green when it fits and red when it does not.
+		if (ghost == null && ResourceLoader.Exists($"res://assets/models/{kind}-1.glb"))
+		{
+			// Lit (not flat), so the ghost keeps the building's shape; slightly emissive so it stands out of the tint.
+			ghostOk ??= new StandardMaterial3D { AlbedoColor = new Color(.5f, 1f, .6f, .6f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, EmissionEnabled = true, Emission = new Color(.1f, .35f, .15f), Roughness = .6f };
+			ghostBad ??= new StandardMaterial3D { AlbedoColor = new Color(1f, .4f, .3f, .6f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, EmissionEnabled = true, Emission = new Color(.4f, .08f, .05f), Roughness = .6f };
+			ghost = Model($"{kind}-1", Vector3.Zero);
+			foreach (var mi in ghost.FindChildren("*", "MeshInstance3D", true, false)) ((MeshInstance3D)mi).CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+		}
+		if (ghost != null)
+		{
+			ghost.Position = new Vector3(fit.X, Height(fit.X, fit.Z), fit.Z);
+			foreach (var mi in ghost.FindChildren("*", "MeshInstance3D", true, false)) ((MeshInstance3D)mi).MaterialOverride = fit.Ok ? ghostOk : ghostBad;
+		}
 	}
 
 	void BuildSea()
@@ -228,7 +273,7 @@ public partial class HarbourSlice : Node3D
 			for (int i = 0; i < count; i++)
 			{
 				float x = cx + rng.RandfRange(-1.3f, 1.3f), z = cz + rng.RandfRange(-1.3f, 1.3f), s = IslandShape.OreStain(x, z);
-				if (s < .12f || FootprintTaken(x, z, .2f)) continue;
+				if (!Deposits.IsOreTile(Deposits.Tile(x), Deposits.Tile(z)) || FootprintTaken(x, z, .2f)) continue; // loose ore only on ore tiles
 				float size = rng.RandfRange(.2f, .34f) + .4f * s * rng.Randf() * rng.Randf();
 				var basis = new Basis(Vector3.Up, rng.Randf() * Mathf.Tau).Rotated(Vector3.Right, rng.RandfRange(-.25f, .25f)).Scaled(new Vector3(size, size * rng.RandfRange(.7f, 1.1f), size));
 				lumps.Add(new Transform3D(basis, new Vector3(x, Height(x, z) - size * .12f, z)));
@@ -675,7 +720,7 @@ public partial class HarbourSlice : Node3D
 		colony.PowerGenerated = 96; colony.PowerLoad = 71; colony.StorageUsed = 1066; colony.StorageCapacity = 1560;
 		colony.Wave = 4; colony.Day = 3; colony.Countdown = 74; colony.SwarmSide = "North";
 		colony.SelectedId = colony.Buildings.Find(b => b.Type == "smelter" && b.Level == 5)?.Id;
-		hud = new Hud { View = colony, Camera = camera, Minimap = MinimapTexture() };
+		hud = new Hud { View = colony, Camera = camera, Minimap = MinimapTexture(), OnTool = Place };
 		AddChild(hud);
 		selectionRing = new MeshInstance3D
 		{
@@ -700,21 +745,32 @@ public partial class HarbourSlice : Node3D
 
 	public override void _UnhandledInput(InputEvent e)
 	{
-		if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } mb && camera.GroundAt(mb.Position) is Vector3 p)
+		// Build cards: number keys pick a card of the open tab (as the HUD numbers them); Esc or right click puts it away.
+		if (e is InputEventKey { Pressed: true, Echo: false } key && key.Keycode >= Key.Key1 && key.Keycode <= Key.Key9)
+		{
+			var cards = BuildCatalog.Cards[colony.ActiveTab]; int i = (int)(key.Keycode - Key.Key1);
+			if (i < cards.Length) Place(colony.ActiveTool == cards[i].Type ? null : cards[i].Type);
+		}
+		if (e is InputEventKey { Pressed: true, Keycode: Key.Escape } || e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true })
+		{
+			if (colony.ActiveTool != null) Place(null); else Select(null);
+		}
+		if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } mb && colony.ActiveTool == null && camera.GroundAt(mb.Position) is Vector3 p)
 		{
 			var hit = colony.Buildings.Find(b => Mathf.Abs(p.X - b.X) <= b.Footprint / 2f && Mathf.Abs(p.Z - b.Z) <= b.Footprint / 2f);
 			Select(hit?.Id);
 		}
-		if (e is InputEventKey { Pressed: true, Keycode: Key.Escape }) Select(null);
 		if (e is InputEventMouseMotion motion && camera.PlayerControl && camera.GroundAt(motion.Position) is Vector3 g) Hover(g.X, g.Z);
 	}
 
-	// The deposit readout: what lies under the cursor, unless a building stands there.
+	// The deposit readout: what lies under the cursor, unless a building stands there. While placing, the grid and the
+	// placement readout take over.
 	void Hover(float x, float z)
 	{
+		colony.HoverX = x; colony.HoverZ = z;
+		if (colony.ActiveTool != null) { colony.Hovered = null; UpdatePlacement(x, z); return; }
 		bool building = colony.Buildings.Exists(b => Mathf.Abs(x - b.X) <= b.Footprint / 2f && Mathf.Abs(z - b.Z) <= b.Footprint / 2f);
 		colony.Hovered = building ? null : Deposits.At(x, z);
-		colony.HoverX = x; colony.HoverZ = z;
 	}
 
 	// Minimap: land and sea from the island maths, deposits, buildings and the lighthouse.
@@ -832,6 +888,25 @@ public partial class HarbourSlice : Node3D
 			GetViewport().GetTexture().GetImage().SavePng($"{dir}/{(dusk ? "dusk-" : "")}deposit-hover.png");
 			GD.Print($"captured deposit-hover ({colony.Hovered?.Name ?? "nothing"} at {hx:0.0},{hz:0.0}, {oreLumpCount} ore lumps)");
 			colony.Hovered = null;
+		}
+		// Placing an iron drill at the edge of the deposit: the grid, the amber deposit edge and the ghost, as the player sees it.
+		{
+			var spot = (x: IslandShape.OreX, z: IslandShape.OreZ);
+			for (float a = 0; a < Mathf.Tau && spot.x == IslandShape.OreX; a += .05f)
+				for (float d = 4; d < 20; d += .5f)
+				{
+					float x = IslandShape.OreX + Mathf.Cos(a + 2.4f) * d, z = IslandShape.OreZ + Mathf.Sin(a + 2.4f) * d;
+					var f = Deposits.Check("drill", x, z);
+					if (f.Ok && f.OreTiles >= 3 && f.OreTiles <= 6) { spot = (x, z); break; }
+				}
+			Select(null); Place("drill");
+			camera.Snap(new Vector3(spot.x + 2, Height(spot.x, spot.z), spot.z - 1), CameraMath.DefaultZoom);
+			Hover(spot.x, spot.z);
+			for (int f = 0; f < 16; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			GetViewport().GetTexture().GetImage().SavePng($"{dir}/{(dusk ? "dusk-" : "")}place-drill-edge.png");
+			var fit = colony.Placement;
+			GD.Print($"captured place-drill-edge (drill at {fit.X},{fit.Z}: {fit.OreTiles}/{fit.Tiles} ore tiles, {(fit.Ok ? "fits" : fit.Blocked)})");
+			Place(null);
 		}
 		var stock = new List<ColonyView.Resource>(colony.Resources);
 		foreach (var s in inspectorShots)

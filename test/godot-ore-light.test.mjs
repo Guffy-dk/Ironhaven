@@ -77,6 +77,21 @@ test('iron ore is plain to see and named on hover (owner, 29 Nov 2026)',async()=
  assert.match(slice,/Lerp\(Hud\.OreMap,/,'the minimap paints ore in the legend colour');
 });
 
+test('placement grid shows exactly how far the ore goes (owner, 29 Nov 2026)',async()=>{
+ const slice=await read('godot/scripts/HarbourSlice.cs'),terrain=await read('godot/shaders/terrain.gdshader'),hud=await read('godot/scripts/Hud.cs');
+ // The grid reads the same per-tile rule as the drill check: baked from Deposits.IsOreTile, sampled per tile.
+ assert.match(slice,/if \(Deposits\.IsOreTile\(origin \+ i, origin \+ j\)\) tiles\.SetPixel/);
+ assert.match(terrain,/uniform sampler2D ore_tiles : filter_nearest/);assert.match(terrain,/texelFetch\(ore_tiles, t, 0\)/);
+ assert.match(terrain,/float boundary = max\(abs\(is_ore - side_x\), abs\(is_ore - side_z\)\);/,'a bold line where ore meets non-ore');
+ assert.match(terrain,/if \(placing > 0\.5\)/,'the grid shows only while placing');
+ const samplers=(terrain.match(/uniform sampler2D/g)??[]).length;assert.ok(samplers<=16,`terrain uses ${samplers} samplers`);
+ // Loose ore lies only on ore tiles, so the grid edge and the visible edge agree.
+ assert.match(slice,/if \(!Deposits\.IsOreTile\(Deposits\.Tile\(x\), Deposits\.Tile\(z\)\) \|\| FootprintTaken/);
+ // Build cards and number keys start placement; Esc or right click cancels; the readout counts ore tiles.
+ assert.match(slice,/OnTool = Place/);assert.match(hud,/OnTool\?\.Invoke/);assert.match(slice,/key\.Keycode >= Key\.Key1/);
+ assert.match(hud,/Iron ore under it: \{f\.OreTiles\} \/ \{f\.Tiles\} tiles/);
+});
+
 test('AgX tone mapping and a lower, warmer daylight sun',async()=>{
  const slice=await read('godot/scripts/HarbourSlice.cs');
  assert.match(slice,/ToneMapper\.Agx/);assert.doesNotMatch(slice,/ToneMapper\.Aces/);

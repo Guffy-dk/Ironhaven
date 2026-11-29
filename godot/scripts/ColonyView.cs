@@ -38,6 +38,8 @@ public class ColonyView
 	// The deposit under the cursor (null over buildings or plain ground) and the ground point it was read at.
 	public Deposits.Deposit Hovered;
 	public float HoverX, HoverZ;
+	// While a build card is active: the snapped footprint under the cursor and whether it fits.
+	public Deposits.Fit Placement;
 }
 
 // Build-bar content: one card per building, grouped as in 0.22 (Z/X/C/V/N/J), extended by the new game later.

@@ -342,6 +342,20 @@ State reconciled 23 November 2026; this is a snapshot, not a scheduler configura
 - Evidence: `docs/design/hero/ore-final/` (deposit-hover, drills, close, etc.; 1080p through the game camera with the HUD). Tests: `godot/tests` 50/50 (3 new readout checks); Node Godot tests 19/19 (1 new). Benchmark (RTX 5070, 200 runners): default zoom 80 fps mean / 72 fps 1%-low; zoom 48: 82 / 55, unchanged.
 - Open: the deposit is still small on the island-wide minimap. **Proposal:** a Factorio-style resource overlay while placing a drill, for the simulation.
 
+### 2026-11-29 — Claude Code — placement grid that shows exactly how far the ore goes
+
+- **Owner:** "It is hard to see exactly how far it goes. Can there be a grid when placing buildings that fits the area?"
+- **One ore rule for everything (verified):** `Deposits.IsOreTile` says a tile is ore when the stain at the tile centre is at least 0.42. Tiles are centred on whole coordinates, as the machines are. The hover readout, the placement grid, the drill check and the loose ore all use this rule.
+  - The first threshold, 0.2, marked ore up to six tiles out into plain turf (pass 1 capture). 0.42 matches the visibly iron ground, and loose ore now lies only on ore tiles.
+  - The field is 464 tiles. Richness bands are Rich > 0.85 and Medium > 0.62.
+- **Placement preview (verified in capture; presentation only, nothing is built until the simulation exists):**
+  - Picking a build card (click, or number keys 1–9 of the open tab) starts placement. Esc or right click cancels.
+  - The terrain shader draws a tile grid around the cursor that fades with distance.
+  - Ore tiles are washed amber, and a bold amber line marks every edge where ore meets non-ore, at any distance. It is baked per tile from `IsOreTile` into an R8 texture read with `texelFetch`, so the line follows exact tiles.
+  - The snapped footprint is tinted green or red, and a see-through, lit ghost of the level-1 model stands on it.
+  - A readout beside it shows the building and footprint, "Iron ore under it: n / 9 tiles", and the fit or the blocker: building, belt, sea, no ore, or no copper or coal here.
+- Evidence: `docs/design/hero/place-final/place-drill-edge.png` (drill at the west edge, 6/9 ore tiles). Tests: `godot/tests` 58/58 (8 new placement and grid checks); Node Godot tests 20/20. Benchmark at default zoom with 200 runners: 80 fps mean / 71 fps 1%-low, unchanged. **Not verified:** live mouse use in a window (captures drive the same code path); clicking to place does nothing yet.
+
 ### 2026-11-29 — Owner — light slows enemies (requirement for the Godot game)
 
 - **Owner:** "Remember that light must slow enemies. Light from the lighthouse and street lamps. The game is inspired by Factorio and They Are Billions." Recorded in the reference (section 5): every hostile moves slower while lit by the beam or a lamp; 0.22's species responses (armour exposure, drowned attraction, spitter mist) remain. Starting value is a proposal: 65% speed while lit, eased over about 0.3 s. The slice shows it on its walking creatures (presentation only until the simulation exists): `godot/scripts/LightRules.cs` (pure, tested: cone and reach of the beam, six-tile lamps, eased speed) drives the walkers; the turning beam and the street lamps slow them, and the rigged walk cycle slows with them so feet do not slide. Tests: `godot/tests` 47/47 (5 new), Node Godot tests 18/18; benchmark unchanged (79 fps mean, 69 fps 1%-low at default zoom with 200 runners).
