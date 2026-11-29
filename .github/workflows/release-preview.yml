@@ -66,7 +66,8 @@ jobs:
           set -euo pipefail
           git fetch origin main
           git checkout -B channel origin/main
-          node -e "const fs=require('fs');const f='previews/channel.json';const c=JSON.parse(fs.readFileSync(f,'utf8'));c.tag=process.argv[1];fs.writeFileSync(f,JSON.stringify(c)+'\n')" "$PREVIEW_TAG"
+          mkdir -p previews  # main had no pointer before preview-v0.2.0 (its first release failed here)
+          node -e "const fs=require('fs');const f='previews/channel.json';const c=fs.existsSync(f)?JSON.parse(fs.readFileSync(f,'utf8')):{note:'Current Godot preview release tag, read by the patcher.'};c.tag=process.argv[1];fs.writeFileSync(f,JSON.stringify(c)+'\n')" "$PREVIEW_TAG"
           git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add previews/channel.json
           git commit -m "Patcher: Godot preview channel → $PREVIEW_TAG [skip ci]"
@@ -76,6 +77,8 @@ jobs:
   # on Windows, run its tests, and attach it to the preview release.
   patcher:
     needs: preview
+    # The patcher is attached whenever the release was published, even if updating the pointer failed.
+    if: ${{ !cancelled() }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

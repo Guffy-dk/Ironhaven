@@ -65,4 +65,6 @@ test('the preview release builds on a tag push, ships a patcher and points the p
  assert.match(wf,/git push origin channel:main/,'previews\/channel.json on main is updated after verification');
  assert.match(wf,/--notes-file godot\/PREVIEW_NOTES\.md/);assert.match(notes,/Godot preview/);
  assert.match(await read('godot/preview-version.json'),/"version":"0\.2\.0"/);
+ assert.match(wf,/mkdir -p previews/,'the pointer file is created on main if it is missing');assert.match(wf,/if: \$\{\{ !cancelled\(\) \}\}/);
+ const patcher=await read('.github/workflows/release-preview-patcher.yml');assert.match(patcher,/tags: \['preview-patcher-v\*'\]/);assert.match(patcher,/gh release upload "preview-v\$version" release\\Ironhaven-Patcher\.exe --clobber/);
 });

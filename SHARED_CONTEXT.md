@@ -387,6 +387,10 @@ State reconciled 23 November 2026; this is a snapshot, not a scheduler configura
   - The scripted player builds all 41 steps, upgrades all 21 types, sees all 10 items on belts, produces and spends all 8 resources, and never goes below zero (headless, 430 s).
   - With swarms it survives 10.
   - Reported (not a pass condition): with its simple strategy the full campaign ends at **swarm 16 of 25**.
+- **Release (verified, 29 Nov 2026):**
+  - The `preview-v0.2.0` tag push ran "Release Godot preview" (run 46267055302). It built on Linux CI with Blender 4.3.2, published the pre-release https://github.com/Guffy-dk/Ironhaven/releases/tag/preview-v0.2.0 (Windows zip 885 MB, Linux tar.gz 877 MB, manifests), and the patcher install test passed.
+  - The last step failed: `previews/channel.json` had never existed on main (only on this branch). Claude Code added it on main pointing at `preview-v0.2.0` (commit `f2dc572`, one file). The workflow now creates the file when missing, and its patcher job runs even if the pointer step fails.
+  - The skipped patcher job is replaced by `release-preview-patcher.yml`, started by tag `preview-patcher-v0.2.0`. It builds and tests `Ironhaven-Patcher.exe` (with the Godot preview button) and attaches it to the release.
 - **Not done / not verified:**
   - Played by a person in a window: no. All runs are the scripted player.
   - Saving, multiplayer (owner: later), the tutorial and moving buildings are missing.
