@@ -160,16 +160,6 @@ def roof(prefix, width, depth, base, rise, cover, trim, overhang=.22, gable=None
         cylinder(f'{prefix}-gutter{sx}', .055, depth + 2 * overhang, (sx * (half + .05), 0, base - .06), trim, 10, rot=(math.pi / 2, 0, 0))
         cylinder(f'{prefix}-down{sx}', .035, base - .1, (sx * (half + .05), depth / 2 + overhang - .1, (base - .1) / 2), trim, 10)
 
-def level_marks(prefix, width, depth, base, rise, level, mat, overhang=.22, at=(0, 0)):
-    # Painted bands across both roof slopes near the front gable: one band per level, countable at a glance.
-    half = width / 2 + overhang; slope = math.atan2(rise, half); length = math.hypot(half, rise) * .8
-    band, gap = (.16, .26) if depth > 1.5 else (.08, .14)
-    for k in range(level):
-        y = at[1] - depth / 2 + band + k * gap
-        for sx in (-1, 1):
-            n = (sx * math.sin(slope), math.cos(slope))
-            box(f'{prefix}-mark{k}{sx}', (length, band, .02), (at[0] + sx * half / 2 + n[0] * .035, y, base + rise / 2 + n[1] * .035), mat, rot=(0, sx * slope, 0))
-
 def chimney(prefix, at, w, top, brick, cap):
     x, y = at
     bbox(f'{prefix}-stack', (w, w, top), (x, y, top / 2), brick, w=.02)
@@ -191,8 +181,6 @@ def materials():
         'greentin': texture_material('green-tin', 'corrugated-iron', (0.2, 0.32, 0.24, 1), 1.0, metal=0),
         'bluetin': texture_material('blue-tin', 'corrugated-iron', (0.28, 0.36, 0.44, 1), 1.0, metal=0),
         # Level bands are worn paint: still the brightest thing on a roof, but carrying the scan's grime.
-        'mark': texture_material('level-paint', 'concrete', (0.95, 0.92, 0.84, 1), 1.5),
-        'mineyellow': texture_material('mine-yellow', 'concrete', (0.86, 0.6, 0.1, 1), 1.4),
         'plate': texture_material('galvanised-plate', 'steel-plate', (0.55, 0.57, 0.58, 1), 1.3),
         'motorgrey': texture_material('motor-grey', 'concrete', (0.22, 0.24, 0.26, 1), 1.6),
         'silo': texture_material('silo-grey', 'concrete', (0.5, 0.52, 0.53, 1), 1.2),
@@ -221,6 +209,17 @@ def materials():
         # Deep orange, not white: a furnace seen through its door, not a lit screen.
         'furnace': flat_material('furnace-glow', (0.2, 0.05, 0.01, 1), .6, 0, ((1.0, .3, .05, 1), 2.2)),
         'lamp': flat_material('lantern', (1, .93, .78, 1), .2, 0, ((1, .9, .65, 1), 8)),
+        # Warehouse and lighthouse pass (ART_BIBLE palette, owner approved the hero test 29 Nov 2026):
+        # tarred timber #2A2622, silvered pine #8B867E, weathered trim (no clean white), yellowed lime render,
+        # a red-lead day mark, fibre-cement roofing.
+        'tar': texture_material('tarred-logs', 'timber', (0.24, 0.2, 0.17, 1), 1.4, saturation=.5),
+        'pine': texture_material('silvered-pine', 'timber', (0.72, 0.7, 0.65, 1), 1.6, saturation=.25),
+        'oldtrim': texture_material('weathered-trim', 'painted-wood', (0.44, 0.42, 0.37, 1), 1.8, saturation=.4),
+        'lime': texture_material('yellowed-lime-render', 'concrete', (0.8, 0.77, 0.68, 1), 2.2, saturation=.2),
+        'daymark': texture_material('red-daymark', 'concrete', (0.5, 0.14, 0.09, 1), .8, saturation=.3),
+        'fibre': texture_material('fibre-cement', 'concrete', (0.5, 0.51, 0.5, 1), 1.8, saturation=.1),
+        'cast2': texture_material('cast-concrete-fine', 'concrete', (0.5, 0.5, 0.48, 1), 1.9, saturation=.1),
+        'blackiron': texture_material('black-iron', 'steel-plate', (0.17, 0.17, 0.18, 1), 1.2, metal=0, saturation=.2),
     }
 
 def era_of(level):
@@ -347,42 +346,6 @@ def smelter(level=1):
     for i, y in enumerate(ys): smelter_stack(f'stack{i}', x, y, base, height, era, m)
     export(f'smelter-{level}')
 
-def smelter_v1(level=1):
-    # Superseded 28 Nov 2026 by the era smelter above; kept for reference until the hero test is approved.
-    reset(); m = materials()
-    plinth('plinth', 2.8, 2.4, .3, m['stone'])
-    bbox('hall', (2.5, 2.1, 1.45), (0, 0, 1.02), m['brick'], w=.02)
-    for sx in (-1, 1):
-        for sy in (-1, 1): bbox(f'pier{sx}{sy}', (.2, .2, 1.5), (sx * 1.25, sy * 1.05, 1.03), m['brick'], w=.02)
-    bbox('string', (2.62, 2.22, .08), (0, 0, 1.72), m['stone'], w=.02)
-    roof('roof', 2.5, 2.1, 1.76, .78, m['charcoal'], m['white'], .2, m['brick'])
-    level_marks('roof', 2.5, 2.1, 1.76, .78, level, m['mark'], .2)
-    chimney('stack', (.7, .45), .42, 4.2, m['brick'], m['steel'])
-    # Furnace mouth: brick arch surround, iron door frame and a hot opening.
-    bbox('arch', (.9, .14, 1.05), (0, -1.09, .82), m['brick'], w=.03)
-    box('mouth', (.56, .06, .55), (0, -1.15, .68), m['furnace'])
-    bbox('lintel', (.8, .18, .1), (0, -1.14, 1.0), m['rust'], w=.02)
-    for x in (-.32, .32): bbox(f'jamb{x}', (.08, .18, .62), (x, -1.14, .68), m['rust'], w=.015)
-    for i, x in enumerate((-.85, .85)): window(f'wf{i}', (x, -1.06, 1.15), 'y', .42, .55, m['lit'], m['white'])
-    for i, x in enumerate((-.7, 0, .7)): window(f'wb{i}', (x, 1.06, 1.15), 'y', .42, .55, m['glass'], m['white'])
-    # Ore hopper on legs feeding the side wall.
-    bevel(box('hopper', (.7, .7, .5), (-1.6, 0, 1.55), m['rust']), .02)
-    bpy.ops.mesh.primitive_cone_add(radius1=.48, radius2=.14, depth=.45, vertices=4, location=(-1.6, 0, 1.08), rotation=(math.pi, 0, math.pi / 4))
-    o = bpy.context.object; uv_box(o); o.data.materials.append(m['rust'])
-    for sx in (-1, 1):
-        for sy in (-1, 1): bbox(f'hleg{sx}{sy}', (.07, .07, 1.3), (-1.6 + sx * .3, sy * .3, .65), m['steel'], w=.01)
-    bbox('chute', (.5, .18, .14), (-1.3, 0, .95), m['steel'], rot=(0, -.5, 0), w=.01)
-    if level >= 2:
-        bbox('annex', (.8, 1.7, 1.0), (1.6, 0, .8), m['brick'], w=.02)
-        bbox('annex-roof', (1.0, 1.9, .08), (1.65, 0, 1.38), m['charcoal'], rot=(0, -.35, 0), w=.02)
-        box('annex-glow', (.06, .6, .4), (2.01, 0, .7), m['furnace'])
-        for y in (-.45, .45): bbox(f'annex-jamb{y}', (.1, .08, .55), (2.02, y * .75, .7), m['rust'], w=.01)
-    if level >= 3:
-        chimney('stack2', (-.7, .45), .42, 4.8, m['brick'], m['steel'])
-        bbox('gantry', (.5, 1.8, .4), (-1.6, -1.4, 1.95), m['steel'], rot=(.55, 0, 0), w=.02)
-        for sy in (-1, 1): bbox(f'gantry-leg{sy}', (.08, .08, 2.0), (-1.6 + sy * .2, -2.1, 1.0), m['steel'], w=.01)
-    export(f'smelter-{level}')
-
 def drill_head(prefix, x, y, era, m):
     # One rock drill working the bench: a tripod (era I) or a mast (era II-III) with a drill steel into the ore,
     # and an anchor `bit-*` the game turns and hammers (presentation only).
@@ -457,135 +420,236 @@ def drill(level=1):
     anchor('dust', (1.55, 0, .45))
     export(f'drill-{level}')
 
-def drill_v1(level=1):
-    # Superseded 28 Nov 2026 by the era drill above; kept for reference until the hero test is approved.
-    # Ore drill rig (3x3 tiles), a low heavy machine sitting on the deposit (owner, 25 Nov 2026: "towers as drills look
-    # wrong"): concrete pad, steel skid and deck with handrails, mining-yellow drill housing with motor, gearbox and drill
-    # rod into the ground, hydraulic ram, operator cab, and an ore hopper with a chute towards +x (the belt side).
-    # Level 2 adds a second motor and a dust duct; level 3 a dust-collector silo. Level bands are worn paint on the cab roof.
-    reset(); m = materials(); y = m['mineyellow']; st = m['steel']
-    bbox('pad', (2.8, 2.8, .22), (0, 0, .11), m['concrete'], w=.03)
-    box('bore', (.7, .7, .02), (-.3, .2, .225), flat_material('bore-dark', (.03, .025, .02, 1), .95))
-    for sx in (-1, 1): bbox(f'skid{sx}', (.22, 2.5, .2), (sx * .95, 0, .32), st, w=.02)
-    for k in (-1, 0, 1): bbox(f'cross{k}', (2.1, .16, .14), (0, k * 1.0, .33), st, w=.015)
-    bbox('deck', (2.3, 2.3, .07), (0, 0, .45), m['plate'], w=.01)
-    # Drill unit: rod, collar, housing with flanges and bolts, gearbox, motor with cooling fins.
-    cx, cy = -.3, .2
-    cylinder('rod', .1, .9, (cx, cy, .2), st, 16)
-    cylinder('collar', .3, .12, (cx, cy, .52), st, 24)
-    cylinder('housing', .42, 1.0, (cx, cy, 1.0), y, 32)
-    for z in (.52, 1.5): cylinder(f'flange{z}', .48, .07, (cx, cy, z), y, 32)
-    for k in range(14):
-        a = k * math.tau / 14
-        for z in (.57, 1.55): cylinder(f'bolt{k}{z}', .025, .05, (cx + .45 * math.cos(a), cy + .45 * math.sin(a), z), st, 6)
-    bbox('gearbox', (.7, .55, .32), (cx, cy, 1.7), y, w=.03)
-    cylinder('motor', .26, .55, (cx + .05, cy, 2.13), m['motorgrey'], 24)
-    for k in range(12):
-        a = k * math.tau / 12
-        box(f'fin{k}', (.04, .1, .48), (cx + .05 + .29 * math.cos(a), cy + .29 * math.sin(a), 2.13), m['motorgrey'], rot=(0, 0, a))
-    cylinder('fan-cap', .2, .08, (cx + .05, cy, 2.44), st, 20)
-    # Hydraulic ram braced from the deck to the gearbox.
-    cylinder('ram', .06, 1.3, (cx + .55, cy - .45, 1.1), m['chrome'], 12, rot=(.35, -.35, 0))
-    cylinder('ram-body', .09, .7, (cx + .68, cy - .6, .8), y, 12, rot=(.35, -.35, 0))
-    cylinder('hose', .03, 1.2, (cx + .4, cy + .45, 1.05), m['rubber'], 8, rot=(-.4, .2, 0))
-    # Operator cab.
-    bbox('cab', (.72, .62, .7), (.62, .72, .83), y, w=.03)
-    bbox('cab-roof', (.82, .72, .06), (.62, .72, 1.21), m['plate'], w=.01)
-    box('cab-window', (.6, .02, .38), (.62, .405, .92), m['glass'])
-    box('cab-side', (.02, .45, .34), (.985, .72, .92), m['glass'])
-    for k in range(level): box(f'level{k}', (.7, .09, .012), (.62, .5 + k * .15, 1.245), m['mark'])
-    # Ore hopper and discharge chute on the +x side.
-    bpy.ops.mesh.primitive_cone_add(radius1=.55, radius2=.18, depth=.55, vertices=4, location=(.65, -.55, .95), rotation=(math.pi, 0, math.pi / 4))
-    o = bpy.context.object; o.name = 'hopper'; uv_box(o); o.data.materials.append(m['rust'])
-    bbox('hopper-rim', (.8, .8, .08), (.65, -.55, 1.24), y, w=.01)
-    bbox('chute', (.9, .32, .06), (1.15, -.55, .62), m['rust'], rot=(0, .42, 0), w=.01)
-    for sx in (-1, 1): bbox(f'chute-side{sx}', (.9, .03, .12), (1.15, -.55 + sx * .16, .67), m['rust'], rot=(0, .42, 0), w=.005)
-    # Walkway handrails along the open edges.
-    for k in range(6):
-        x = -1.1 + k * .44
-        cylinder(f'post-s{k}', .02, .55, (x, -1.12, .75), y, 6)
-    bbox('rail-s', (2.25, .04, .04), (0, -1.12, 1.02), y, w=.01); bbox('rail-s2', (2.25, .03, .03), (0, -1.12, .78), y, w=.01)
-    for k in range(4):
-        cylinder(f'post-w{k}', .02, .55, (-1.12, -1.1 + k * .5, .75), y, 6)
-    bbox('rail-w', (.04, 1.6, .04), (-1.12, -.35, 1.02), y, w=.01)
-    bbox('ladder', (.32, .05, .45), (0, -1.3, .25), st, rot=(.35, 0, 0), w=.01)
-    if level >= 2:
-        cylinder('motor2', .2, .45, (.15, -.2, .75), m['motorgrey'], 20, rot=(0, math.pi / 2, 0))
-        bbox('motor2-base', (.55, .4, .1), (.15, -.2, .52), st, w=.01)
-        cylinder('duct', .1, 1.4, (-.9, .3, 1.3), m['silo'], 12)
-        cylinder('duct-elbow', .1, .7, (-.62, .2, 1.98), m['silo'], 12, rot=(0, math.pi / 2, .3))
-    if level >= 3:
-        cylinder('silo', .36, 1.3, (-.85, -.6, 1.45), m['silo'], 24)
-        bpy.ops.mesh.primitive_cone_add(radius1=.36, radius2=.08, depth=.45, vertices=24, location=(-.85, -.6, .6), rotation=(math.pi, 0, 0))
-        o = bpy.context.object; uv_box(o); o.data.materials.append(m['silo'])
-        for sx in (-1, 1):
-            for sy in (-1, 1): bbox(f'silo-leg{sx}{sy}', (.05, .05, .9), (-.85 + sx * .27, -.6 + sy * .27, .9), st, w=.005)
-        for k in range(level): cylinder(f'silo-band{k}', .37, .06, (-.85, -.6, 2.0 - k * .14), m['mark'], 24)
-    export(f'drill-{level}')
+def along_x(build):
+    # Run `build` (which lays a roof with its ridge along y) and turn what it made 90 degrees about z, so the ridge
+    # runs along x: the long eaves then face the game camera, which looks north from the south.
+    before = set(bpy.data.objects); build()
+    for o in set(bpy.data.objects) - before:
+        x, y = o.location.x, o.location.y; o.location.x, o.location.y = -y, x; o.rotation_euler.z += math.pi / 2
+    # Turn the roof covering's texture with it (swap U and V), so corrugations run down the slope, not along the ridge.
+    for o in set(bpy.data.objects) - before:
+        if o.type == 'MESH' and '-' not in o.name:
+            for d in o.data.uv_layers.active.data: d.uv = (d.uv.y, d.uv.x)
+
+def spaced(count, span):
+    # Centres of `count` equal bays across `span`, so each counted element stands apart on screen.
+    return [-span / 2 + (i + .5) * span / count for i in range(count)]
+
+def log_walls(prefix, length, depth, z0, height, mat, log=.15):
+    # Tarred log walls: courses of round logs with the ends running past the corners, side walls offset half a log.
+    n = max(3, round(height / log)); step = height / n
+    bbox(f'{prefix}-core', (length - .08, depth - .08, height), (0, 0, z0 + height / 2), mat, w=.01)
+    for k in range(n):
+        z = z0 + (k + .5) * step
+        for s in (-1, 1):
+            cylinder(f'{prefix}-x{s}{k}', step * .55, length + .26, (0, s * depth / 2, z), mat, 10, rot=(0, math.pi / 2, 0))
+            if k < n - 1: cylinder(f'{prefix}-y{s}{k}', step * .55, depth + .26, (s * length / 2, 0, z + step / 2), mat, 10, rot=(math.pi / 2, 0, 0))
+
+def sliding_door(prefix, x, y, w, h, z0, panel, brace, track):
+    # A planked sliding door on a top track, Z-braced, slightly proud of the wall.
+    bbox(f'{prefix}', (w, .05, h), (x, y - .03, z0 + h / 2), panel, w=.01)
+    box(f'{prefix}-track', (w * 1.7, .04, .05), (x + w * .3, y - .05, z0 + h + .05), track)
+    for k, f in enumerate((.12, .88)): bbox(f'{prefix}-rail{k}', (w * .96, .04, .07), (x, y - .07, z0 + h * f), brace, w=.008)
+    bbox(f'{prefix}-brace', (.06, .04, math.hypot(w * .9, h * .76)), (x, y - .07, z0 + h / 2), brace, rot=(0, math.atan2(w * .9, h * .76), 0), w=.008)
+    for sx in (-1, 1): bbox(f'{prefix}-stile{sx}', (.06, .04, h), (x + sx * (w / 2 - .03), y - .07, z0 + h / 2), brace, w=.008)
 
 def warehouse(level=1):
-    # Falu-red board-and-batten harbour store (5x5 tiles) under green tin: white Z-braced doors, loft hoist, loading dock.
-    # Level 2 adds a lean-to shed; level 3 a second shed and a jib crane on the dock.
+    # Warehouse (5x5 tiles = 15 m), ART_BIBLE v1.1: the dominant line is horizontal, a long gable along x with its
+    # eaves to the camera. Era sets the build; the count is the level within the era (1-4, 1-4, 1-3): sliding doors
+    # (era I), roof lanterns on the ridge (era II), travelling rail cranes over the loading yard (era III).
+    # Plates arrive by the intake on the -x wall, where the plate belt ends.
     reset(); m = materials()
-    plinth('plinth', 4.7, 4.1, .35, m['stone'])
-    clad('hall', 4.5, 3.9, .35, 1.95, m['red'], m['redboard'])
-    roof('roof', 4.5, 3.9, 2.3, 1.35, m['greentin'], m['white'], gable=m['redboard'])
-    level_marks('roof', 4.5, 3.9, 2.3, 1.35, level, m['mark'])
-    for i, x in enumerate((-1.5, 1.5)):
-        y = -1.98
-        bbox(f'door{i}', (1.0, .06, 1.45), (x, y - .02, 1.1), m['redboard'], w=.01)
-        for k, (zz, w) in enumerate(((.42, 1.08), (1.1, 1.08), (1.78, 1.08))): bbox(f'door{i}rail{k}', (w, .05, .1), (x, y - .06, zz), m['white'], w=.01)
-        for sx in (-1, 1): bbox(f'door{i}st{sx}', (.09, .05, 1.5), (x + sx * .52, y - .06, 1.1), m['white'], w=.01)
-        bbox(f'door{i}brace', (.08, .05, 1.0), (x, y - .07, 1.1), m['white'], rot=(0, .78, 0), w=.01)
-    window('wmid', (0, -1.98, 1.45), 'y', .55, .6, m['lit'], m['white'])
-    for i, x in enumerate((-1.4, 0, 1.4)): window(f'wb{i}', (x, 1.98, 1.35), 'y', .55, .6, m['glass'], m['white'])
-    for i, y in enumerate((-.9, .9)):
-        for sx in (-1, 1): window(f'ws{i}{sx}', (sx * 2.28, y, 1.35), 'x', .55, .6, m['glass'], m['white'])
-    bbox('loft', (.75, .06, .85), (0, -1.99, 2.95), m['redboard'], w=.01)
-    for sx in (-1, 1): bbox(f'loft{sx}', (.08, .06, .95), (sx * .42, -2.02, 2.95), m['white'], w=.01)
-    bbox('hoist', (.12, 1.0, .12), (0, -2.45, 3.62), m['timber'], w=.01)
-    cylinder('hoist-rope', .012, 1.6, (0, -2.88, 2.8), m['timber'], 6)
-    bbox('dock', (4.7, .9, .32), (0, -2.55, .16), m['timber'], w=.02)
-    for i in range(10): box(f'deck{i}', (.43, .92, .03), (-2.12 + i * .47, -2.55, .33), m['timber'])
-    for k, sx in enumerate((1, -1)[:max(0, level - 1)]):
-        bbox(f'shed{k}', (.9, 3.2, 1.3), (sx * 2.75, .2, .65), m['red'], w=.02)
-        bbox(f'shed{k}-roof', (1.15, 3.4, .07), (sx * 2.8, .2, 1.42), m['greentin'], rot=(0, sx * .32, 0), w=.02)
-        bbox(f'shed{k}-door', (.06, 1.0, 1.0), (sx * 3.21, .2, .6), m['white'], w=.01)
-    if level >= 3:
-        cylinder('jib-mast', .08, 3.2, (1.9, -2.7, 1.6), m['steel'], 12)
-        bbox('jib-arm', (.1, 1.7, .12), (1.9, -3.35, 3.0), m['steel'], rot=(-.25, 0, 0), w=.01)
-        cylinder('jib-rope', .012, 1.4, (1.9, -4.1, 2.4), m['steel'], 6)
+    era, count = era_of(level)
+    if era == 1:
+        # c. 1905: a tarred log store on a fieldstone plinth under rusted corrugated iron, silvered-pine sliding doors.
+        L, D, wall, z0 = 4.0, 3.0, 1.25, .28
+        plinth('plinth', L + .2, D + .2, z0, m['stone'])
+        log_walls('logs', L, D, z0, wall, m['tar'])
+        along_x(lambda: roof('roof', D, L, z0 + wall, .95, m['rusttin'], m['tar'], .25, m['tar']))
+        w = min(.85, L / count - .22)
+        for i, x in enumerate(spaced(count, L)):
+            sliding_door(f'door{i}', x, -D / 2 - .08, w, .95, z0, m['pine'], m['pine'], m['blackiron'])
+            bbox(f'ramp{i}', (w + .12, .55, .06), (x, -D / 2 - .33, .15), m['timber'], rot=(.5, 0, 0), w=.01)
+        # Intake on -x: a timber chute and hatch where the plate belt ends.
+        bbox('intake-hatch', (.06, .6, .5), (-L / 2 - .1, 0, z0 + .45), m['pine'], w=.01)
+        bbox('intake-chute', (.6, .44, .05), (-L / 2 - .38, 0, .4), m['pine'], rot=(0, -.35, 0), w=.01)
+        for s in (-1, 1): bbox(f'intake-cheek{s}', (.6, .03, .12), (-L / 2 - .38, s * .22, .45), m['pine'], rot=(0, -.35, 0), w=.005)
+        cylinder('tar-barrel', .16, .42, (L / 2 + .25, -D / 2 + .3, .21), m['tar'], 16)
+        heap('firewood', (L / 2 + .2, D / 2 - .4), .35, .25, m['timber'], 7)
+    elif era == 2:
+        # c. 1925: a Falu-red board-and-batten hall on granite, weathered zinc roof, roof lanterns along the ridge,
+        # two big loading doors on a concrete ramp.
+        L, D, wall, z0, rise = 4.5, 3.3, 1.75, .32, 1.15
+        plinth('plinth', L + .2, D + .2, z0, m['stone'])
+        clad('hall', L, D, z0, wall, m['red'], m['redboard'])
+        along_x(lambda: roof('roof', D, L, z0 + wall, rise, m['tin'], m['oldtrim'], .22, m['redboard']))
+        ridge = z0 + wall + rise
+        for i, x in enumerate(spaced(count, L - .6)):
+            bbox(f'lantern{i}', (.48, .56, .42), (x, 0, ridge + .14), m['redboard'], w=.01)
+            for s in (-1, 1):
+                for k in range(3): box(f'lantern{i}-louvre{s}{k}', (.38, .03, .05), (x, s * .29, ridge + .05 + k * .1), m['oldtrim'])
+            gable_roof(f'lantern{i}-cap', .48, .56, ridge + .35, .2, m['tin'], .07)
+        for i, x in enumerate((-1.2, 1.2)):
+            sliding_door(f'door{i}', x, -D / 2 - .04, 1.05, 1.4, z0, m['redboard'], m['oldtrim'], m['blackiron'])
+        window('wmid', (0, -D / 2 - .02, z0 + 1.0), 'y', .5, .55, m['lit'], m['oldtrim'])
+        for i, x in enumerate((-1.4, 0, 1.4)): window(f'wb{i}', (x, D / 2 + .02, z0 + 1.0), 'y', .5, .55, m['glass'], m['oldtrim'])
+        for i, y in enumerate((-.8, .8)): window(f'ws{i}', (L / 2 + .02, y, z0 + 1.0), 'x', .5, .55, m['glass'], m['oldtrim'])
+        bbox('ramp', (L - .2, .7, .3), (0, -D / 2 - .4, .15), m['concrete'], w=.03)
+        # Intake on -x: a steel hatch and a short roller table from the plate belt.
+        bbox('intake-hatch', (.08, .7, .6), (-L / 2 - .06, 0, z0 + .55), m['steel'], w=.01)
+        bbox('intake-table', (.55, .5, .06), (-L / 2 - .32, 0, .42), m['steel'], w=.01)
+        for k in range(4): cylinder(f'intake-roller{k}', .03, .46, (-L / 2 - .1 - k * .13, 0, .47), m['steel'], 8, rot=(math.pi / 2, 0, 0))
+    else:
+        # c. 1945: a cast-concrete store with pilasters and a glazing band under fibre cement, a covered loading dock,
+        # and red-lead travelling cranes on runways over the yard in front.
+        L, D, wall, yc = 4.7, 3.0, 2.3, .35
+        front = yc - D / 2
+        bbox('pad', (4.95, 4.95, .12), (0, 0, .06), m['cast2'], w=.02)
+        bbox('hall', (L, D, wall), (0, yc, .12 + wall / 2), m['cast2'], w=.02)
+        top = .12 + wall
+        for i in range(7):
+            x = -L / 2 + i * L / 6
+            for s, y in ((-1, front), (1, yc + D / 2)): bbox(f'pilaster{i}{s}', (.16, .1, wall), (x, y + s * .05, .12 + wall / 2), m['cast2'], w=.01)
+        box('glazing', (L - .3, .02, .32), (0, front - .02, top - .42), m['lit'])
+        for k in range(16): box(f'mullion{k}', (.03, .03, .34), (-L / 2 + .15 + k * (L - .3) / 15, front - .04, top - .42), m['blackiron'])
+        bbox('parapet', (L + .06, D + .06, .14), (0, yc, top + .07), m['cast2'], w=.01)
+        along_x(lambda: gable_roof('roof', D - .1, L - .1, top + .05, .3, m['fibre'], .02))
+        bpy.data.objects['roof'].location.y += yc
+        bbox('dock', (L, .9, .32), (0, front - .45, .16), m['cast2'], w=.02)
+        bbox('canopy', (L + .1, .62, .06), (0, front - .3, 1.28), m['fibre'], rot=(-.08, 0, 0), w=.01)
+        for i, x in enumerate((-L / 4, L / 4)):
+            bbox(f'shutter{i}', (.7, .05, .95), (x, front - .03, .32 + .475), m['steel'], w=.01)
+            for k in range(8): box(f'shutter{i}-rib{k}', (.68, .02, .02), (x, front - .06, .38 + k * .11), m['blackiron'])
+        bbox('side-door', (.32, .05, .6), (-L / 12, front - .03, .32 + .3), m['tar'], w=.01)
+        # Crane runways: one beam on brackets off the wall, one on columns at the front edge.
+        runway, ry = 1.7, -2.3
+        box('runway-wall', (L, .1, .12), (0, front - .12, runway), m['blackiron'])
+        box('runway-front', (L, .1, .12), (0, ry, runway), m['blackiron'])
+        for i, x in enumerate((-L / 2 + .1, 0, L / 2 - .1)):
+            bbox(f'column{i}', (.09, .09, runway), (x, ry, runway / 2), m['blackiron'], w=.01)
+            box(f'bracket{i}', (.08, .2, .08), (x, front - .07, runway - .1), m['blackiron'])
+        xs = {1: [0], 2: [-1.0, 1.0], 3: [-1.5, 0, 1.5]}[count]
+        for i, x in enumerate(xs):
+            span = front - .12 - ry
+            for s in (-1, 1): bbox(f'crane{i}-girder{s}', (.12, span + .14, .3), (x + s * .12, (front - .12 + ry) / 2, runway + .2), m['primer'], w=.015)
+            for s in (-1, 1): box(f'crane{i}-truck{s}', (.32, .14, .12), (x, ry if s < 0 else front - .12, runway + .06), m['primer'])
+            bbox(f'crane{i}-trolley', (.42, .3, .18), (x, ry + .35, runway + .43), m['machine'], w=.01)
+            cylinder(f'crane{i}-rope', .015, .75, (x, ry + .35, runway - .02), m['steel'], 6)
+            bbox(f'crane{i}-load', (.5, .32, .14), (x, ry + .35, runway - .47), m['plate'], w=.01)
+        # Intake on -x: a concrete conveyor house where the plate belt ends.
+        bbox('intake-house', (.3, .7, .6), (-L / 2 - .1, 0, .12 + .3), m['cast2'], w=.02)
+        bbox('intake-hatch', (.04, .5, .4), (-L / 2 - .26, 0, .4), m['steel'], w=.01)
     export(f'warehouse-{level}')
 
+def tooth(name, length, y0, y1, base, h, cover, glass, ends):
+    # One bay of a north-light (sawtooth) roof: a covered slope rising northward from y0 to y1 and a glazed face
+    # dropping back to the eaves, so daylight comes from the north. Run along x.
+    x0, x1 = -length / 2, length / 2
+    verts = [(x0, y0, base), (x1, y0, base), (x1, y1, base + h), (x0, y1, base + h), (x0, y1, base), (x1, y1, base)]
+    faces = [(0, 1, 2, 3), (3, 2, 5, 4), (0, 3, 4), (1, 5, 2), (0, 4, 5, 1)]
+    me = bpy.data.meshes.new(name); me.from_pydata(verts, [], faces); me.update()
+    o = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(o)
+    for mat in (cover, glass, ends): me.materials.append(mat)
+    for i, k in enumerate((0, 1, 2, 2, 2)): me.polygons[i].material_index = k
+    bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:]); bm.to_mesh(me); bm.free()
+    uv_box(o, 1.6)
+    for k in range(1, 4):  # glazing bars on the north face
+        box(f'{name}-bar{k}', (.03, .03, h), (x0 + k * length / 4, y1 + .015, base + h / 2), ends)
+    bbox(f'{name}-ridge', (length + .04, .06, .06), (0, y1, base + h), ends, w=.01)
+    return o
+
+def assembler(level=1):
+    # Assembler (3x3 tiles), the machine shop: its unique silhouette is the north-light sawtooth roof (owner, 29 Nov 2026:
+    # miners, smelters, warehouses and assemblers must be told apart without clicking). Level = era + count of roof
+    # bays (1-4, 1-4, 1-3), stacked front to back so the teeth read as a row of steps from the camera. Plates come in
+    # by the intake on -y (the plate belt); a line-shaft flywheel and crates of finished gears stand on +x.
+    reset(); m = materials()
+    era, count = era_of(level)
+    L, D = 2.7, 2.5
+    if era == 1:
+        z0, wall = .25, 1.0
+        plinth('plinth', L + .1, D + .1, z0, m['stone'])
+        clad('hall', L, D, z0, wall, m['tar'], m['pine'])
+        cover, ends = m['rusttin'], m['tar']
+    elif era == 2:
+        z0, wall = .3, 1.3
+        plinth('plinth', L + .1, D + .1, z0, m['stone'])
+        bbox('hall', (L, D, wall), (0, 0, z0 + wall / 2), m['brick'], w=.02)
+        for i in range(5):
+            for s in (-1, 1): bbox(f'pilaster{i}{s}', (.14, .08, wall), (-L / 2 + i * L / 4, s * (D / 2 + .03), z0 + wall / 2), m['brick'], w=.01)
+        cover, ends = m['tin'], m['brick']
+    else:
+        z0, wall = .12, 1.6
+        bbox('pad', (2.95, 2.95, z0), (0, 0, z0 / 2), m['cast2'], w=.02)
+        bbox('hall', (L, D, wall), (0, 0, z0 + wall / 2), m['cast2'], w=.02)
+        box('glazing', (L - .3, .02, .3), (0, -D / 2 - .02, z0 + wall - .4), m['lit'])
+        for k in range(10): box(f'mullion{k}', (.03, .03, .32), (-L / 2 + .15 + k * (L - .3) / 9, -D / 2 - .04, z0 + wall - .4), m['blackiron'])
+        cover, ends = m['fibre'], m['cast2']
+    top = z0 + wall
+    bay = D / count; h = min(.6, .85 * bay)
+    for i in range(count): tooth(f'tooth{i}', L + .1, -D / 2 + i * bay, -D / 2 + (i + 1) * bay, top, h, cover, m['glass'], ends)
+    # Front: a lit workshop window and the plate intake from the belt; side door.
+    if era < 3: window('wfront', (-.75, -D / 2 - .02, z0 + wall * .55), 'y', .5, min(.5, wall * .45), m['lit'], m['oldtrim'])
+    bbox('intake-hatch', (.6, .08, .5), (.55, -D / 2 - .05, z0 + .3), m['steel'], w=.01)
+    bbox('intake-table', (.5, .5, .06), (.55, -D / 2 - .3, .38), m['steel'], w=.01)
+    for k in range(4): cylinder(f'intake-roller{k}', .03, .46, (.55, -D / 2 - .1 - k * .12, .43), m['steel'], 8, rot=(0, math.pi / 2, 0))
+    bbox('door', (.06, .5, .8), (-L / 2 - .03, .5, z0 + .4), m['tar'] if era < 3 else m['steel'], w=.01)
+    # The line shaft that drives the machine tools inside: a belt-driven flywheel on the +x wall.
+    cylinder('flywheel', .32, .07, (L / 2 + .12, -.3, z0 + .55), m['blackiron'], 24, rot=(0, math.pi / 2, 0))
+    cylinder('shaft', .04, .3, (L / 2 + .05, -.3, z0 + .55), m['steel'], 10, rot=(0, math.pi / 2, 0))
+    bbox('shaft-bearing', (.12, .16, .5), (L / 2 + .04, -.3, z0 + .28), m['blackiron'], w=.01)
+    # Finished gears: open crates on +x.
+    for k, (y, z) in enumerate(((.55, .14), (.95, .14), (.75, .4))):
+        bbox(f'crate{k}', (.34, .34, .26), (L / 2 + .25, y, z), m['timber'], w=.015)
+        cylinder(f'crate{k}-gear', .12, .05, (L / 2 + .25, y, z + .14), m['steel'], 12)
+    export(f'assembler-{level}')
+
 def lighthouse():
-    # Rendered masonry tower in red and white bands with a gallery rail, glazed lantern, copper-green cap and keeper's cottage.
-    reset(); m = materials(); m['concrete'] = flat_material('lighthouse-white', (0.8, 0.79, 0.75, 1), .6)
+    # Stone lighthouse with a keeper's house (ART_BIBLE: no clean red and white; whites are yellowed lime render, and a
+    # single red-lead day mark under the gallery). The lantern centre stays at 7.07, where the game hangs its beam.
+    reset(); m = materials()
     plinth('base', 2.6, 2.6, .5, m['stone'])
-    for i in range(6):
-        r0 = 1.0 - i * .09
-        bpy.ops.mesh.primitive_cone_add(radius1=r0, radius2=r0 - .09, depth=1.0, location=(0, 0, .5 + i + .5), vertices=48)
-        o = bpy.context.object; o.name = f'band{i}'; uv_box(o); o.data.materials.append(m['redrender'] if i % 2 == 0 else m['concrete'])
-    for i, z in enumerate((2.1, 4.1)):
-        window(f'tw{i}', (0, -(1.0 - .09 * (z - .5)) - .02, z), 'y', .22, .4, m['lit'], m['white'], (1, 2))
-    cylinder('gallery', .85, .12, (0, 0, 6.56), m['steel'], 48)
+    radius = lambda z: 1.0 - (z - .5) / 6.0 * .34
+    cylinder('footing', 1.07, .45, (0, 0, .72), m['stone'], 40)
+    bpy.ops.mesh.primitive_cone_add(radius1=1.0, radius2=.66, depth=6.0, location=(0, 0, 3.5), vertices=40)
+    o = bpy.context.object; o.name = 'tower'; uv_box(o); o.data.materials.append(m['lime'])
+    bpy.ops.mesh.primitive_cone_add(radius1=radius(5.0) + .012, radius2=radius(6.4) + .012, depth=1.4, location=(0, 0, 5.7), vertices=40)
+    o = bpy.context.object; o.name = 'daymark'; uv_box(o); o.data.materials.append(m['daymark'])
+    for k, z in enumerate((2.5, 4.4)): cylinder(f'course{k}', radius(z) + .03, .1, (0, 0, z), m['stone'], 40)
+    for i, z in enumerate((1.7, 3.0, 4.2)):
+        window(f'tw{i}', (0, -radius(z) - .02, z), 'y', .2, .38, m['lit'] if i == 1 else m['glass'], m['oldtrim'], (1, 2))
+    bbox('door', (.4, .08, .75), (0, -1.06, .92), m['tar'], w=.01)
+    bbox('door-hood', (.6, .3, .06), (0, -1.12, 1.36), m['stone'], w=.01)
+    for k in range(2): bbox(f'step{k}', (.6, .22, .09), (0, -1.38 + k * .12, .55 + k * .09), m['stone'], w=.01)
+    # Granite gallery on corbels, black iron railing, red-lead lantern base, glazed lantern, copper roof and vent ball.
+    for k in range(16):
+        a = k * math.tau / 16
+        bbox(f'corbel{k}', (.14, .12, .26), (.66 * math.cos(a), .66 * math.sin(a), 6.32), m['stone'], rot=(0, 0, a), w=.01)
+    cylinder('gallery', .9, .12, (0, 0, 6.56), m['stone'], 40)
     for k in range(20):
-        a = k * math.tau / 20; cylinder(f'post{k}', .018, .5, (.8 * math.cos(a), .8 * math.sin(a), 6.85), m['steel'], 6)
-    bpy.ops.mesh.primitive_torus_add(major_radius=.8, minor_radius=.025, location=(0, 0, 7.1)); o = bpy.context.object; uv_box(o); o.data.materials.append(m['steel'])
-    cylinder('lantern', .42, .9, (0, 0, 7.07), m['lamp'], 24)
+        a = k * math.tau / 20; cylinder(f'post{k}', .018, .5, (.85 * math.cos(a), .85 * math.sin(a), 6.85), m['blackiron'], 6)
+    bpy.ops.mesh.primitive_torus_add(major_radius=.85, minor_radius=.025, location=(0, 0, 7.1)); o = bpy.context.object; uv_box(o); o.data.materials.append(m['blackiron'])
+    cylinder('lantern-base', .5, .2, (0, 0, 6.72), m['primer'], 32)
+    cylinder('lantern', .44, .62, (0, 0, 7.13), m['lamp'], 24)
     for k in range(8):
-        a = k * math.tau / 8; bbox(f'mullion{k}', (.04, .04, .92), (.44 * math.cos(a), .44 * math.sin(a), 7.07), m['steel'], w=.01)
-    copper = flat_material('verdigris', (.32, .52, .45, 1), .55, .3)
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=.52, location=(0, 0, 7.5), segments=32, ring_count=12); o = bpy.context.object
-    o.scale.z = .7; uv_box(o); o.data.materials.append(copper)
-    cylinder('vent', .08, .3, (0, 0, 7.95), copper, 12)
-    # Keeper's cottage.
+        a = k * math.tau / 8; bbox(f'mullion{k}', (.04, .04, .64), (.45 * math.cos(a), .45 * math.sin(a), 7.13), m['blackiron'], w=.01)
+    cylinder('cornice', .54, .07, (0, 0, 7.47), m['primer'], 32)
+    copper = flat_material('verdigris', (.29, .45, .39, 1), .6, .25)
+    bpy.ops.mesh.primitive_cone_add(radius1=.54, radius2=.07, depth=.42, location=(0, 0, 7.71), vertices=32)
+    o = bpy.context.object; o.name = 'roof'; uv_box(o); o.data.materials.append(copper)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=.08, location=(0, 0, 7.97), segments=12, ring_count=8); o = bpy.context.object; uv_box(o); o.data.materials.append(m['blackiron'])
+    # Keeper's house: lime-rendered walls, slate roof, a brick chimney; a brick oil store beside it.
     def cottage(o): o.location.x += 2.3; o.location.y += 1.2
     before = set(bpy.data.objects)
     plinth('cplinth', 2.0, 1.5, .25, m['stone'])
-    clad('cottage', 1.9, 1.4, .25, 1.05, m['concrete'], m['white'], .22)
-    roof('croof', 1.9, 1.4, 1.3, .6, m['slate'], m['white'], .16, m['concrete'])
-    window('cw', (0, -.71, .85), 'y', .38, .42, m['lit'], m['white'])
+    bbox('cottage', (1.9, 1.4, 1.05), (0, 0, .25 + .525), m['lime'], w=.02)
+    roof('croof', 1.9, 1.4, 1.3, .6, m['slate'], m['oldtrim'], .16, m['lime'])
+    window('cw', (-.45, -.71, .85), 'y', .36, .42, m['lit'], m['oldtrim'])
+    window('cw2', (.45, -.71, .85), 'y', .36, .42, m['glass'], m['oldtrim'])
+    bbox('cdoor', (.34, .06, .7), (0, -.72, .6), m['tar'], w=.01)
     chimney('cstack', (.5, .2), .26, 2.15, m['brick'], m['steel'])
+    bbox('oilstore', (.7, .6, .7), (1.4, .2, .35), m['brick'], w=.02)
+    bbox('oilstore-roof', (.8, .7, .05), (1.4, .2, .73), m['slate'], rot=(.12, 0, 0), w=.01)
     for o in set(bpy.data.objects) - before: cottage(o)
     export('lighthouse')
 
@@ -695,10 +759,14 @@ def nature():
 
 only = set(argv[2:])
 def levels():
-    # Smelters cover all eleven levels (era + stack count); drills and warehouses keep levels 1-3 until their hero pass.
-    for level in range(1, 12): smelter(level); drill(level)
-    for level in (1, 2, 3): warehouse(level)
+    # Every building with levels covers all eleven (era + count): smelter stacks, drill heads, warehouse doors,
+    # lanterns and cranes, assembler roof bays.
+    for level in range(1, 12): smelter(level); drill(level); warehouse(level); assembler(level)
 
-for step in (levels, lighthouse, creatures, nature, fir):
-    if not only or step.__name__ in only: step()
+def shops():
+    # Assemblers only, for a quick art iteration (levels builds them too).
+    for level in range(1, 12): assembler(level)
+
+for step in (levels, shops, lighthouse, creatures, nature, fir):
+    if (not only and step is not shops) or step.__name__ in only: step()
 print('BUILT', sorted(os.listdir(OUT)))

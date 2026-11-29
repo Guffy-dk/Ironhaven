@@ -342,6 +342,52 @@ State reconciled 23 November 2026; this is a snapshot, not a scheduler configura
 - Evidence: `docs/design/hero/ore-final/` (deposit-hover, drills, close, etc.; 1080p through the game camera with the HUD). Tests: `godot/tests` 50/50 (3 new readout checks); Node Godot tests 19/19 (1 new). Benchmark (RTX 5070, 200 runners): default zoom 80 fps mean / 72 fps 1%-low; zoom 48: 82 / 55, unchanged.
 - Open: the deposit is still small on the island-wide minimap. **Proposal:** a Factorio-style resource overlay while placing a drill, for the simulation.
 
+### 2026-11-29 — Owner approves the hero test; Claude Code extends the art (warehouse, lighthouse, assembler) and makes types readable without clicking
+
+- **Owner decision (29 Nov 2026):** "Kør på" ("go ahead"), replying to the question whether the grid fit and whether the hero test was approved so the art could be extended to the other buildings. The hero-test gate is lifted; the art pass proceeds building by building under ART_BIBLE v1.1.
+- **Owner requirement (29 Nov 2026, same session):** "We must also easily tell whether it is miners, smelters, warehouses or assemblers without having to click the machine."
+- **Implemented and verified in in-game captures (1080p, game camera, HUD on; `docs/design/hero/buildings-final/`, before: `buildings-pass1/`):**
+  - **Warehouse, all 11 levels** (`warehouse(level)`, era + count). The dominant line is horizontal: a long gable along x with its eaves to the camera.
+    - Era I (1–4): tarred log store on fieldstone under rusted corrugated iron, with 1–4 silvered-pine sliding doors and ramps.
+    - Era II (5–8): Falu-red board-and-batten hall under weathered zinc, with 1–4 roof lanterns on the ridge and a concrete ramp.
+    - Era III (9–11): cast-concrete store with pilasters, a lit glazing band, fibre-cement roof, shutters, and 1–3 red-lead travelling cranes on runways over the yard.
+    - Each era has a plate intake on the −x wall, where the plate belts end. The painted roof bands are gone.
+    - The slice shows levels 4, 7 and 10. The new level-10 store stands at (2, 10). Warehouses now always face the camera.
+  - **Lighthouse:** the candy-striped red and white tower is replaced.
+    - Tower: a tapered tower in yellowed lime render on a granite footing, with stone string courses and one red-lead day mark under the gallery.
+    - Top: a granite gallery on corbels with a black iron rail, a red-lead lantern base, a glazed lantern around the beam height (7.07), and a verdigris copper roof.
+    - Keeper's house: rendered, with a slate roof and a small brick oil store.
+  - **Assembler (new in Godot, all 11 levels):** a machine shop under a north-light sawtooth roof. No other type has this silhouette.
+    - The count is the number of roof bays (1–4, 1–4, 1–3). Era I is tarred boards, era II brick, era III concrete.
+    - Details: a plate intake from the belt, a line-shaft flywheel, and crates of gears.
+    - In the slice: levels 2, 7 and 11 on the south side of the south plate belt, taking plates from it.
+    - First placed north of the smelters, the stacks hid them in the capture. Moved south, nearest the camera.
+    - First pass lit the glazing as cream panels, which read as paper. It is now dark glass.
+    - The two yard lamps there moved into the gaps between the assemblers.
+    - Inspector data: 2 plates → 1 gear in 2.4 s, +10 % speed per level (0.22 content).
+  - **Type badges:** every building, level 1 included, carries a brass badge with its type pictogram (the same icon as its build card and inspector) and its level number at play zoom (< 45). Out to overview zoom (< 90) only the pictogram shows; at island zoom the minimap takes over.
+  - With these, the four types read apart at default zoom by silhouette and on the badge:
+    - drill: diagonal gallery on the ore;
+    - smelter: vertical stacks with furnace glow;
+    - assembler: sawtooth roof;
+    - warehouse: long low gable.
+  - Removed the superseded `smelter_v1`, `drill_v1`, `level_marks` and the unused mining-yellow and level-paint materials.
+- **Tooling fix:** `scripts/godot-review.ps1` deletes the unpacked textures and the `.import` of every GLB rebuilt in a run.
+  - The problem: Godot unpacks a GLB's textures once and never refreshes them, so passes 2–3 showed stale (baked, tinted) textures.
+  - Deleting only the images left the `.import` pointing at missing UIDs and crashed the slice.
+  - Iteration step `shops` builds only the assemblers.
+- **Tests:**
+  - Node 24/24: the warehouse era and count, lighthouse palette and beam height, the review-script texture refresh, and the assembler sawtooth and type badges are new. The obsolete "drill is mining yellow" and warehouse level-mark checks were replaced.
+  - `godot/tests` 60/60: 2 new assembler checks (takes plates from the belt; shows all three eras).
+- **Benchmark** (RTX 5070, 1080p, 200 runners, default zoom): 81 fps mean / 73 fps 1%-low. Unchanged.
+- **Not good enough / not done:**
+  - The roof-lantern caps read as small brick boxes.
+  - Era III concrete is still speckled.
+  - No baked wear, AO or trim sheets yet (as for the hero buildings).
+  - The flywheel does not turn.
+  - The other catalog buildings (copper drill, coal mine, sawmill, steel foundry, circuit assembler, component factory, power, defence, belts) have no Godot models yet.
+  - Badges were checked in captures only, not live.
+
 ### 2026-11-29 — Claude Code — placement grid that shows exactly how far the ore goes
 
 - **Owner:** "It is hard to see exactly how far it goes. Can there be a grid when placing buildings that fits the area?"

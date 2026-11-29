@@ -651,30 +651,40 @@ public partial class Hud : CanvasLayer
 		if (Camera != null) coords.Text = $"{Mathf.RoundToInt(Camera.Focus.X)}, {Mathf.RoundToInt(Camera.Focus.Z)}";
 	}
 
-	// Level badges float over buildings above level 1 while zoomed in, as in 0.22 (normal UI numbers).
-	readonly Dictionary<int, Label> badgeLabels = new();
+	// Type and level badges over every building (owner, 29 Nov 2026: "we must easily tell miners, smelters, warehouses
+	// and assemblers apart without clicking the machine"). The badge carries the building's pictogram, the same one as
+	// its build card and inspector, then its level as a normal number. Zoomed out to the overview only the pictogram
+	// shows; at island zoom the badges are hidden, as the minimap takes over.
+	public const float BadgeLevelZoom = 45, BadgeIconZoom = 90;
+	readonly Dictionary<int, (PanelContainer plate, Label level)> badgeLabels = new();
 	void UpdateBadges()
 	{
 		if (Camera == null) return;
 		var seen = new HashSet<int>();
-		bool show = Camera.Zoom < 45;
+		bool icons = Camera.Zoom < BadgeIconZoom, levels = Camera.Zoom < BadgeLevelZoom;
 		foreach (var b in View.Buildings)
 		{
-			if (!show || b.Level <= 1) continue;
+			if (!icons) continue;
 			var world = new Vector3(b.X, 1.2f + b.Footprint * .55f, b.Z);
 			if (Camera.IsPositionBehind(world)) continue;
 			var at = Camera.UnprojectPosition(world);
-			if (!badgeLabels.TryGetValue(b.Id, out var label))
+			if (!badgeLabels.TryGetValue(b.Id, out var badge))
 			{
-				label = L("", textBold, 13, PlateLo, HorizontalAlignment.Center);
-				var s = Box(BrassHi, Brass.Darkened(.4f), 1, 3); s.ContentMarginLeft = s.ContentMarginRight = 5; s.ContentMarginTop = s.ContentMarginBottom = 0;
-				label.AddThemeStyleboxOverride("normal", s);
-				badges.AddChild(label); badgeLabels[b.Id] = label;
+				var s = Box(BrassHi, Brass.Darkened(.4f), 1, 3); s.ContentMarginLeft = s.ContentMarginRight = 4; s.ContentMarginTop = s.ContentMarginBottom = 1;
+				var plate = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+				plate.AddThemeStyleboxOverride("panel", s);
+				var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+				row.AddThemeConstantOverride("separation", 3);
+				row.AddChild(Pic(Icon(b.Icon), 16, PlateLo));
+				var level = L("", textBold, 13, PlateLo, HorizontalAlignment.Center);
+				row.AddChild(level); plate.AddChild(row);
+				badges.AddChild(plate); badge = (plate, level); badgeLabels[b.Id] = badge;
 			}
-			label.Text = b.Level.ToString();
-			label.Position = at - new Vector2(label.Size.X / 2, label.Size.Y);
-			label.Visible = true; seen.Add(b.Id);
+			badge.level.Text = b.Level.ToString(); badge.level.Visible = levels;
+			badge.plate.ResetSize();
+			badge.plate.Position = at - new Vector2(badge.plate.Size.X / 2, badge.plate.Size.Y);
+			badge.plate.Visible = true; seen.Add(b.Id);
 		}
-		foreach (var (id, label) in badgeLabels) if (!seen.Contains(id)) label.Visible = false;
+		foreach (var (id, badge) in badgeLabels) if (!seen.Contains(id)) badge.plate.Visible = false;
 	}
 }

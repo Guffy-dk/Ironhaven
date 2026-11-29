@@ -340,7 +340,10 @@ public partial class HarbourSlice : Node3D
 			{
 				"drill" => m.OutX > 0 ? 0 : 180,
 				"smelter" => m.InZ > 0 ? 90 : -90,
-				_ => m.Z < 6 ? 0 : 180,
+				// Warehouses keep their doors, dock and cranes to the camera (south) and their intake on −x, where the plate belts end.
+				// Assemblers turn their intake (model −y, south) to the belt; north of it they face the camera with their glazing.
+				"assembler" => m.InZ < 0 ? 180 : 0,
+				_ => 0,
 			};
 			var node = Model($"{m.Kind}-{m.Level}", new Vector3(m.X, 0, m.Z), yaw);
 			AttachEffects(node);
@@ -612,7 +615,8 @@ public partial class HarbourSlice : Node3D
 		}
 		Scatter("nature-coast_rocks_01", coast);
 		var lamps = new List<Transform3D>();
-		foreach (var (x, z) in new[] { (-19f, 0f), (-11f, 0f), (-19f, 12f), (-11f, 12f), (6f, 14f) }) lamps.Add(new Transform3D(Basis.Identity.Scaled(Vector3.One * 0.55f), new Vector3(x, Height(x, z), z)));
+		// The two southern yard lamps stand in the gaps between the assemblers (moved from -19,12 and -11,12).
+		foreach (var (x, z) in new[] { (-19f, 0f), (-11f, 0f), (-18.5f, 13f), (-13.5f, 13f), (6f, 14f) }) lamps.Add(new Transform3D(Basis.Identity.Scaled(Vector3.One * 0.55f), new Vector3(x, Height(x, z), z)));
 		Scatter("nature-street_lamp_01", lamps);
 		foreach (var l in lamps) lampSpots.Add(l.Origin);
 		// The lamps give real 2700 K light at dusk: warm pools on the yard (ART_BIBLE: lamps and furnaces take over).
@@ -654,6 +658,7 @@ public partial class HarbourSlice : Node3D
 	{
 		["smelter"] = ("Smelter", "smelter", 3, "1 IRON ORE → 1 IRON PLATE / 1.6 s\n1 COPPER ORE → 1 COPPER / 2 s", "Running"),
 		["drill"] = ("Iron drill", "drill", 3, "IRON DEPOSIT → IRON ORE / 1.6 s", "Running"),
+		["assembler"] = ("Assembler", "assembler", 3, "2 IRON PLATE → 1 GEAR / 2.4 s", "Running"),
 		["warehouse"] = ("Warehouse", "storage", 5, "SHARED STORAGE · OPTIONAL OUTPUT TO MACHINES", "Operational"),
 		["lighthouse"] = ("Lighthouse", "hq", 3, "MAIN STORE AND POWER · BEAM FOLLOWS THE ATTACK", "Operational"),
 	};
@@ -664,6 +669,7 @@ public partial class HarbourSlice : Node3D
 		["drill"] = new() { ["wood"] = 45, ["plate"] = 30 },
 		["smelter"] = new() { ["wood"] = 36, ["plate"] = 36 },
 		["warehouse"] = new() { ["wood"] = 150, ["plate"] = 180 },
+		["assembler"] = new() { ["wood"] = 45, ["plate"] = 75 },
 	};
 
 	// The 0.22 upgrade price for an ordinary building at `level` (public/shared/sim.js upgradeCost; carried over as content).
@@ -688,6 +694,8 @@ public partial class HarbourSlice : Node3D
 
 	// 0.22 speed: extractors and smelters +25% of base per level; a 3×3 machine does the work of four.
 	static float Speed(int level) => (1 + (level - 1) * .25f) * 4;
+	// Other ordinary production (assemblers) +10% of base per level.
+	static float ShopSpeed(int level) => (1 + (level - 1) * .1f) * 4;
 
 	void Register(string kind, int level, float x, float z)
 	{
@@ -703,6 +711,8 @@ public partial class HarbourSlice : Node3D
 				Benefit = $"Speed {Speed(level):0.00}× → {Speed(level + 1):0.00}×  ·  {60 / 1.6f * Speed(level):0} → {60 / 1.6f * Speed(level + 1):0} plates / min" },
 			"drill" => b with { Output = new("ore", 1), Seconds = 1.6f, Speed = Speed(level),
 				Benefit = $"Speed {Speed(level):0.00}× → {Speed(level + 1):0.00}×  ·  {60 / 1.6f * Speed(level):0} → {60 / 1.6f * Speed(level + 1):0} ore / min" },
+			"assembler" => b with { Inputs = new[] { new ColonyView.Ingredient("plate", 2, 2 + level) }, Output = new("gear", 1), Seconds = 2.4f, Speed = ShopSpeed(level),
+				Benefit = $"Speed {ShopSpeed(level):0.00}× → {ShopSpeed(level + 1):0.00}×  ·  {60 / 2.4f * ShopSpeed(level):0} → {60 / 2.4f * ShopSpeed(level + 1):0} gears / min" },
 			"warehouse" => b with { Recipe = $"Holds {200 + (level - 1) * 30} items here; deliveries count in shared storage at once.", Benefit = $"Capacity {200 + (level - 1) * 30} → {200 + level * 30} items", Condition = ColonyView.State.Running },
 			_ => b with { Benefit = $"Power {18 + (level - 1) * 3} → {18 + level * 3} · beam reach +3 tiles" },
 		};
@@ -868,6 +878,9 @@ public partial class HarbourSlice : Node3D
 			("factory", new Vector3(-16, 0, 2), CameraMath.DefaultZoom),
 			("close", new Vector3(-13.8f, 0, 4.5f), 5.5f),
 			("drills", new Vector3(-26, 0, -10), 8f),
+			("warehouses", new Vector3(-2, 0, 7), 8f),
+			("assemblers", new Vector3(-16, 0, 11), 8f),
+			("lighthouse", new Vector3(1.5f, 0, 0), 6f),
 		};
 		// Review shots of the inspector: a running smelter, a drill, and the shortage state (stock lowered for this shot only).
 		var inspectorShots = new (string name, string kind, int level, bool shortage)[] { ("inspector-smelter", "smelter", 5, false), ("inspector-drill", "drill", 8, false), ("inspector-shortage", "smelter", 9, true) };

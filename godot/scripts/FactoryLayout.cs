@@ -40,8 +40,16 @@ public static class FactoryLayout
 			Machines.Add(new("smelter", south[i], x, 8, 3, 0, 1, 0, -1));   // ore in from z=6, plates out to z=10
 			i++;
 		}
-		Machines.Add(new("warehouse", 1, -6, 2, 5, 0, 0));
-		Machines.Add(new("warehouse", 3, -6, 10, 5, 0, 0));
+		// Assemblers (owner, 29 Nov 2026: miners, smelters, warehouses and assemblers must read apart without clicking),
+		// one per era (2, 3 and 3 sawtooth roof bays at levels 2, 7 and 11), taking plates from the south plate belt.
+		// South of the smelters, nearest the camera: north of them the stacks hid the roofs (first capture).
+		int[] shop = { 2, 7, 11 };
+		for (int k = 0; k < 3; k++) Machines.Add(new("assembler", shop[k], -21 + k * 5, 12, 3, 0, 0, 0, -1));
+		// Warehouses across the three eras (owner approved the hero test, 29 Nov 2026): 4 doors, 3 lanterns, 2 cranes.
+		// The two fed by the plate belts take them in at their west wall; the third stands by the harbour road.
+		Machines.Add(new("warehouse", 4, -6, 2, 5, 0, 0));
+		Machines.Add(new("warehouse", 7, -6, 10, 5, 0, 0));
+		Machines.Add(new("warehouse", 10, 2, 10, 5, 0, 0));
 		Machines.Add(new("lighthouse", 1, 0, 0, 3, 0, 0));
 	}
 

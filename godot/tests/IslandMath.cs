@@ -40,6 +40,10 @@ static class IslandMath
 			Check(fed, $"the {b.Item} belt ending at {b.X1},{b.Z1} runs into a receiver");
 			foreach (var (tx, tz) in FactoryLayout.Tiles(b)) if (FactoryLayout.Machines.Exists(m => FactoryLayout.Occupies(m, tx, tz))) Check(false, $"belt tile {tx},{tz} is free of buildings");
 		}
+		// Owner, 29 Nov 2026: assemblers in the slice, readable apart from the other types; they take plates off a belt.
+		var shops = FactoryLayout.Machines.FindAll(m => m.Kind == "assembler");
+		Check(shops.Count == 3 && shops.TrueForAll(m => { var (ix, iz) = FactoryLayout.Edge(m, m.InX, m.InZ); return FactoryLayout.OnBelt(ix, iz, "plate"); }), "every assembler takes plates from the plate belt at its wall");
+		Check(shops.Exists(m => m.Level <= 4) && shops.Exists(m => m.Level is > 4 and <= 8) && shops.Exists(m => m.Level > 8), "the assemblers show all three eras");
 		var all = FactoryLayout.Machines; bool overlap = false;
 		for (int a = 0; a < all.Count; a++) for (int c = a + 1; c < all.Count; c++)
 			if (Math.Abs(all[a].X - all[c].X) * 2 < all[a].Size + all[c].Size && Math.Abs(all[a].Z - all[c].Z) * 2 < all[a].Size + all[c].Size) overlap = true;

@@ -16,8 +16,16 @@ $dotnet = 'C:\Program Files\dotnet\dotnet.exe'
 $log = Join-Path $env:TEMP 'ironhaven-review.log'
 '' | Set-Content $log
 if ($Steps.Count -gt 0 -and $Steps[0]) {
+	$started = Get-Date
 	& $blender -b --python scripts/blender/build_summer_harbour.py -- assets-cache godot/assets/models @Steps *>> $log
 	if (Select-String -Path $log -Pattern 'Traceback' -Quiet) { Get-Content $log | Select-String -Pattern 'Traceback|Error' -Context 0,4 | Select-Object -Last 3; throw 'Blender build failed' }
+	# Godot unpacks a GLB's textures to <model>_*.jpg once and never refreshes them, so a rebuilt model would keep its
+	# old (baked, tinted) textures. Drop the unpacked files of every model rebuilt in this run, and the model's own
+	# .import (it points at the old textures by UID), so the import starts fresh.
+	foreach ($glb in Get-ChildItem godot/assets/models -Filter *.glb | Where-Object { $_.LastWriteTime -ge $started }) {
+		Get-ChildItem godot/assets/models -Filter "$($glb.BaseName)_*" | Where-Object { $_.Name -match '\.(jpg|png)(\.import)?$' } | Remove-Item -Force
+		Remove-Item -Force -ErrorAction SilentlyContinue "$($glb.FullName).import"
+	}
 }
 $env:DOTNET_NOLOGO = 1
 & $dotnet build godot/Ironhaven.csproj -c Debug -v q -nologo *>> $log
