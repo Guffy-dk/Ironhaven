@@ -58,6 +58,19 @@ test('building inspector redesign (owner, 28 Nov 2026: buttons, costs and text w
  for(const src of [hud,slice])assert.match(src,/CultureInfo\.CurrentCulture = System\.Globalization\.CultureInfo\.InvariantCulture/);
 });
 
+test('performance: chunked scatter, far-zoom simplification and a GPU benchmark (owner: ≥ 60 fps at 1080p on an RTX 5070)',async()=>{
+ const slice=await read('godot/scripts/HarbourSlice.cs'),hud=await read('godot/scripts/Hud.cs');
+ assert.match(slice,/const float CellSize = 32f, FarZoom = 30f;/,'scatter is split into 32-tile cells so Godot can cull them');
+ assert.match(slice,/var cells = new Dictionary<\(int, int\), List<Transform3D>>\(\)/);
+ assert.match(slice,/Mesh far = tree && cardsMesh \? ThinCards\(mi\.Mesh, 2\) : null;/,'only needle-card meshes are thinned');
+ assert.match(slice,/hiddenFar = tree && !cardsMesh && meshName\.Contains\("LOD0_"\)/,'branch scans under the crown are off at far zoom');
+ assert.match(slice,/Scatter\("nature-fir_sapling", saplings, detail: true\)/,'undergrowth is off at far zoom');
+ assert.match(slice,/camera\.Zoom > FarZoom \* \.9f : camera\.Zoom > FarZoom/,'hysteresis at the threshold');
+ for(const flag of ['--benchmark','--bench-zoom=','--perf-off='])assert.ok(slice.includes(flag),flag);
+ assert.match(slice,/DisplayServer\.VSyncMode\.Disabled/,'the benchmark measures the GPU, not the monitor refresh');
+ assert.match(hud,/resourceLabels\[i\]/,'the top bar updates labels in place instead of rebuilding');
+});
+
 test('screenshots go through the player camera with the HUD on',async()=>{
  const slice=await read('godot/scripts/HarbourSlice.cs');
  assert.match(slice,/camera = new GameCamera/);

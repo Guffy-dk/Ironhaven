@@ -379,6 +379,7 @@ public partial class HarbourSlice : Node3D
 	// `part` picks one variant out of a multi-variant scan (e.g. fir_tree_01 _b_) and re-centres it.
 	const float CellSize = 32f, FarZoom = 30f;
 	readonly List<(MultiMesh mm, Mesh near, Mesh far)> farSwaps = new();
+	readonly List<MultiMeshInstance3D> farHidden = new();
 	bool farTrees;
 
 	// Keep every `keep`-th quad (two triangles) of the large card surfaces; small surfaces (trunk, bark) stay whole.
@@ -401,7 +402,7 @@ public partial class HarbourSlice : Node3D
 		}
 		return thin;
 	}
-	void Scatter(string model, List<Transform3D> where, string part = null, Material material = null, float visibleTo = 0)
+	void Scatter(string model, List<Transform3D> where, string part = null, Material material = null, float visibleTo = 0, bool detail = false)
 	{
 		if (where.Count == 0) return;
 		var scene = GD.Load<PackedScene>($"res://assets/models/{model}.glb").Instantiate<Node3D>();
@@ -423,13 +424,20 @@ public partial class HarbourSlice : Node3D
 				}
 				// Needle-card meshes (tens of thousands of vertices) get a thinned far version: at overview zoom a card is
 				// smaller than a pixel, so every fourth card keeps the crown's silhouette and colour for a quarter of the cost.
-				Mesh far = mi.Mesh.GetFaces().Length > 24000 ? ThinCards(mi.Mesh, 4) : null;
+				// Trees, measured 29 Nov 2026: each spruce is ~20k faces of scanned trunk and branch meshes (LOD0_001..)
+				// plus 5.2k faces of needle cards. From overview zoom the branch scans sit under the crown: they are
+				// switched off there, the cards are halved, the main trunk mesh (LOD0) stays.
+				string meshName = mi.Name.ToString();
+				bool tree = part != null, cardsMesh = meshName.EndsWith("_cards"), hiddenFar = tree && !cardsMesh && meshName.Contains("LOD0_");
+				Mesh far = tree && cardsMesh ? ThinCards(mi.Mesh, 2) : null;
 				foreach (var list in cells.Values)
 				{
 					var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mi.Mesh, InstanceCount = list.Count };
 					for (int i = 0; i < list.Count; i++) mm.SetInstanceTransform(i, list[i] * local);
-					AddChild(new MultiMeshInstance3D { Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.On, MaterialOverride = material, VisibilityRangeEnd = visibleTo, VisibilityRangeEndMargin = 20 });
+					var instance = new MultiMeshInstance3D { Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.On, MaterialOverride = material, VisibilityRangeEnd = visibleTo, VisibilityRangeEndMargin = 20 };
+					AddChild(instance);
 					if (far != null) farSwaps.Add((mm, mi.Mesh, far));
+					if (hiddenFar || detail) farHidden.Add(instance);
 				}
 			}
 			foreach (var child in node.GetChildren()) Visit(child, local);
@@ -476,8 +484,10 @@ public partial class HarbourSlice : Node3D
 			Scatter("nature-fir_tree_01", firs.FindAll(t => firs.IndexOf(t) % 3 == v), variants[v]);
 			Scatter("nature-fir_tree_01", pines.FindAll(t => pines.IndexOf(t) % 3 == v), variants[(v + 1) % 3]);
 		}
-		Scatter("nature-fir_sapling", saplings); Scatter("nature-fern_02", ferns);
-		Scatter("nature-shrub_04", shrubs); Scatter("nature-shrub_02", shrubs2); Scatter("nature-rock_moss_set_01", rocks); Scatter("nature-boulder_01", boulders); Scatter("nature-tree_stump_01", stumps);
+		// Undergrowth is sub-pixel from overview zoom: it is switched off there (detail: true).
+		Scatter("nature-fir_sapling", saplings, detail: true); Scatter("nature-fern_02", ferns, detail: true);
+		Scatter("nature-shrub_04", shrubs, detail: true); Scatter("nature-shrub_02", shrubs2, detail: true); Scatter("nature-rock_moss_set_01", rocks, detail: true);
+		Scatter("nature-boulder_01", boulders, detail: true); Scatter("nature-tree_stump_01", stumps, detail: true);
 		// Harbour clutter around the warehouses.
 		var crates = new List<Transform3D>(); var barrels = new List<Transform3D>();
 		foreach (var (x, z) in new[] { (-3.2f, 12.2f), (-3.4f, 15.2f), (-3.1f, -0.6f), (-9.6f, -3.2f) })
@@ -485,7 +495,7 @@ public partial class HarbourSlice : Node3D
 			crates.Add(Placed(x, z, 1.1f)); crates.Add(Placed(x + 0.9f, z + 0.3f, 1.0f));
 			barrels.Add(Placed(x - 0.2f, z + 1.4f, 1.0f));
 		}
-		Scatter("nature-wooden_crate_01", crates); Scatter("nature-wooden_barrels_01", barrels);
+		Scatter("nature-wooden_crate_01", crates, detail: true); Scatter("nature-wooden_barrels_01", barrels, detail: true);
 		BuildHarbour();
 	}
 
@@ -687,7 +697,12 @@ public partial class HarbourSlice : Node3D
 		StepShowcase(dt);
 		// Far trees past FarZoom (with a little hysteresis so it does not flicker at the threshold).
 		bool wantFar = farTrees ? camera.Zoom > FarZoom * .9f : camera.Zoom > FarZoom;
-		if (wantFar != farTrees) { farTrees = wantFar; foreach (var (mm, near, far) in farSwaps) mm.Mesh = wantFar ? far : near; }
+		if (wantFar != farTrees)
+		{
+			farTrees = wantFar;
+			foreach (var (mm, near, far) in farSwaps) mm.Mesh = wantFar ? far : near;
+			foreach (var hidden in farHidden) hidden.Visible = !wantFar;
+		}
 		if (benchmarkFrames != null && ++benchmarkTick > 120)
 		{
 			benchmarkFrames.Add(delta * 1000);
