@@ -216,21 +216,30 @@ public partial class HarbourSlice : Node3D
 		// iron-stained ground (terrain UV2), so the deposit reads at a glance without flat orange paint.
 		var ironStone = IronRock();
 		var outcrops = new List<Transform3D>(); var pebbles = new List<Transform3D>();
-		for (int k = 0; k < 160 && outcrops.Count < 60; k++)
+		for (int k = 0; k < 900 && outcrops.Count < 26; k++)
 		{
 			float x = IslandShape.OreX + rng.RandfRange(-9, 9), z = IslandShape.OreZ + rng.RandfRange(-12, 12), stain = IslandShape.OreStain(x, z);
-			if (FootprintTaken(x, z, .6f) || rng.Randf() > stain) continue;
-			// Ice-scoured bedrock breaking through the turf: broad, low slabs in the core, smaller broken pieces at the rim.
-			var slab = Placed(x, z, rng.RandfRange(0.5f, 0.75f) + 0.6f * stain, 0.06f + 0.05f * stain);
-			slab.Basis = slab.Basis.Scaled(new Vector3(1.25f, 0.42f, 1.1f));
-			outcrops.Add(slab);
+			// Ice-scoured whalebacks breaking through the turf, aligned with the ice flow (from the north-west), larger
+			// in the core of the deposit and smaller at the rim. `size` is the radius in tiles; they stay clear of machines.
+			float size = rng.RandfRange(.5f, 1.0f) + 1.4f * stain * rng.Randf(), heightScale = rng.RandfRange(.14f, .26f) * (.7f + .4f * stain);
+			if (FootprintTaken(x, z, size * .7f) || rng.Randf() > stain + .15f) continue;
+			var basis = new Basis(Vector3.Up, Mathf.DegToRad(-35 + rng.RandfRange(-15, 15))).Scaled(new Vector3(size, heightScale, size));
+			outcrops.Add(new Transform3D(basis, new Vector3(x, Height(x, z) - .05f, z)));
 		}
 		for (int k = 0; k < 200 && pebbles.Count < 90; k++)
 		{
 			float x = IslandShape.OreX + rng.RandfRange(-11, 11), z = IslandShape.OreZ + rng.RandfRange(-14, 14), stain = IslandShape.OreStain(x, z);
 			if (!FootprintTaken(x, z, .1f) && stain > 0.08f && rng.Randf() < 0.4f + stain) pebbles.Add(Placed(x, z, rng.RandfRange(0.1f, 0.2f), 0.04f));
 		}
-		Scatter("nature-boulder_01", outcrops, null, ironStone);
+		// Six whaleback variants, instanced: no two neighbouring outcrops share a shape.
+		for (int v = 0; v < 6; v++)
+		{
+			var mine = outcrops.FindAll(t => outcrops.IndexOf(t) % 6 == v);
+			if (mine.Count == 0) continue;
+			var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = Bedrock.Whaleback(v), InstanceCount = mine.Count };
+			for (int i = 0; i < mine.Count; i++) mm.SetInstanceTransform(i, mine[i]);
+			AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = ironStone, CastShadow = GeometryInstance3D.ShadowCastingSetting.On });
+		}
 		Scatter("nature-boulder_01", pebbles, null, ironStone);
 		// Machines stand against the belts (FactoryLayout): drill chutes and smelter hoppers sit over the belt tile,
 		// plates leave on the far side. Model yaw turns each model's authored outlet (drill +x) or hopper (smelter −x)

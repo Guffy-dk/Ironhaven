@@ -16,7 +16,7 @@ uniform float streak_amount = 0.45;
 // Pass 2: pass 1's dense saturated jasper read as orange blotches (the rejected "confetti"); fewer, thinner,
 // darker red layers in a dominant dark magnetite read as stripes at play zoom.
 uniform float band_density = 2.6;      // layers per tile across the bedding
-uniform float band_strength = 0.8;
+uniform float band_strength = 0.65;
 uniform vec3 jasper_col : source_color = vec3(0.3, 0.12, 0.09);
 uniform vec3 chert_col : source_color = vec3(0.6, 0.57, 0.53);
 varying vec3 world_pos;
@@ -46,7 +46,9 @@ void fragment() {
 	vec3 base = ironstone * (0.55 + 0.9 * lum);
 	// Banded iron formation (ART_BIBLE v1.1, the Sydvaranger ore): thin layers of dark magnetite and red-brown
 	// jasper with pale chert, folded gently and tilted, so the deposit reads as real bedrock ore at play zoom.
-	vec3 bedding = normalize(vec3(0.28, 1.0, 0.16));
+	// Steeply dipping beds (as the Sydvaranger iron formation stands), so the layers cut across the polished
+	// tops of the whalebacks as stripes, not only around their sides.
+	vec3 bedding = normalize(vec3(1.0, 0.35, 0.55));
 	float fold = 0.35 * sin(world_pos.x * 0.9 + world_pos.z * 0.4) + 0.25 * vnoise(world_pos.xz * 1.7);
 	float layer = dot(world_pos, bedding) * band_density + fold;
 	float jasper = smoothstep(0.66, 0.72, fract(layer)) * (1.0 - smoothstep(0.8, 0.86, fract(layer)));
@@ -65,7 +67,8 @@ void fragment() {
 	vec3 rust_tex = triplanar(rust_albedo, p * 1.7, w);
 	vec3 fresh = rust_fresh * (0.6 + 0.8 * dot(rust_tex, vec3(0.333)));
 	vec3 old = rust_old * (0.7 + 0.6 * dot(rust_tex, vec3(0.333)));
-	vec3 col = mix(base, old, caked * 0.8);
+	// Magnetite dominates: caked rust only in the deepest hollows (pass 3 read too red overall).
+	vec3 col = mix(base, old, caked * 0.35);
 	col = mix(col, fresh, streak);
 	ALBEDO = col;
 	NORMAL_MAP = triplanar(rock_normal, p, w);

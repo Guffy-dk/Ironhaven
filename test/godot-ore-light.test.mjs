@@ -38,6 +38,18 @@ test('ore outcrops are dark ironstone weeping rust, not a flat orange tint',asyn
  assert.match(rock,/ROUGHNESS = mix\(0\.48, 0\.9, rustiness\)/,'bare stone glossier than rust crust');
 });
 
+test('the deposit is ice-scoured banded-iron bedrock (ART_BIBLE v1.1, hero test)',async()=>{
+ const rock=await read('godot/shaders/iron_rock.gdshader'),bedrock=await read('godot/scripts/Bedrock.cs'),slice=await read('godot/scripts/HarbourSlice.cs');
+ // Whalebacks: smooth stoss side, steep plucked lee side, jointed facets, partly buried; built per variant and instanced.
+ assert.match(bedrock,/public static ArrayMesh Whaleback\(int seed/);assert.match(bedrock,/Mathf\.Lerp\(1\.6f, 4\.5f, lee\)/);assert.match(bedrock,/Mathf\.Floor\(/,'joint facets');
+ assert.match(slice,/Mesh = Bedrock\.Whaleback\(v\)/);assert.doesNotMatch(slice,/Scatter\("nature-boulder_01", outcrops/,'no squashed boulder scans as bedrock');
+ assert.match(slice,/FootprintTaken\(x, z, size \* \.7f\)/,'outcrops stay clear of machines and belts');
+ // Banded iron: steeply dipping beds so layers stripe the tops; magnetite dominates, jasper is thin and dark.
+ assert.match(rock,/vec3 bedding = normalize\(vec3\(1\.0, 0\.35, 0\.55\)\)/);
+ const jasper=rock.match(/jasper_col : source_color = vec3\(([\d.]+), ([\d.]+), ([\d.]+)\)/).slice(1).map(Number);
+ assert.ok(Math.max(...jasper)<=.35,'jasper is dark red, not orange confetti');assert.match(rock,/caked \* 0\.35/);
+});
+
 test('AgX tone mapping and a lower, warmer daylight sun',async()=>{
  const slice=await read('godot/scripts/HarbourSlice.cs');
  assert.match(slice,/ToneMapper\.Agx/);assert.doesNotMatch(slice,/ToneMapper\.Aces/);
