@@ -42,7 +42,7 @@ public partial class HarbourSlice : Node3D
 		if (Array.IndexOf(off, "trees") >= 0) foreach (var mm in FindChildren("*", "MultiMeshInstance3D", false, false)) ((Node3D)mm).Visible = false; // all scatter
 		if (Array.IndexOf(off, "hud") >= 0) hud.Visible = false;
 		// The player's settings (display, vsync, quality); review captures, benchmarks and autoplay keep their own.
-		bool tooling = Array.Exists(args, a => a.StartsWith("--capture") || a.StartsWith("--benchmark") || a.StartsWith("--autoplay") || a == "--showcase" || a.StartsWith("--uitest"));
+		bool tooling = Array.Exists(args, a => a.StartsWith("--capture") || a.StartsWith("--model-sheet") || a.StartsWith("--model-shots") || a.StartsWith("--benchmark") || a.StartsWith("--autoplay") || a == "--showcase" || a.StartsWith("--uitest"));
 		if (!tooling) LoadSettings();
 		var bench = Array.Find(args, a => a.StartsWith("--benchmark"));
 		if (bench != null)
@@ -74,11 +74,16 @@ public partial class HarbourSlice : Node3D
 		{
 			float limit = auto.Contains('=') ? float.Parse(auto[(auto.IndexOf('=') + 1)..], System.Globalization.CultureInfo.InvariantCulture) : 900;
 			int speed = int.Parse(Array.Find(args, a => a.StartsWith("--speed="))?.Substring(8) ?? "1");
-			StartAutoplay(limit, speed, Array.Find(args, a => a.StartsWith("--autoplay-shots="))?.Substring(17));
+			// --autoplay-goal=max: the max-level test; otherwise the scripted player plays the campaign to win.
+			StartAutoplay(limit, speed, Array.Find(args, a => a.StartsWith("--autoplay-shots="))?.Substring(17), Array.Exists(args, a => a == "--autoplay-goal=max"));
 		}
 		if (Array.Exists(args, a => a is "--uitest" or "--uitest-display")) _ = UiTest();
 		var capture = Array.Find(args, a => a.StartsWith("--capture="));
 		if (capture != null) _ = Capture(capture.Substring("--capture=".Length));
+		var sheet = Array.Find(args, a => a.StartsWith("--model-sheet="));
+		if (sheet != null) _ = ModelSheet(sheet.Substring("--model-sheet=".Length));
+		var shots = Array.Find(args, a => a.StartsWith("--model-shots="));
+		if (shots != null) _ = ModelShots(shots.Substring("--model-shots=".Length));
 	}
 
 	// ---------- environment ----------
@@ -97,13 +102,13 @@ public partial class HarbourSlice : Node3D
 			TonemapExposure = dusk ? 1.2f : 1.15f,
 			SsaoEnabled = true, SsaoRadius = 1.2f, SsaoIntensity = 1.6f,
 			SdfgiEnabled = true, SdfgiUseOcclusion = true, SdfgiCascades = 4, SdfgiMinCellSize = 0.25f,
-			GlowEnabled = true, GlowIntensity = dusk ? 1.1f : 0.35f, GlowBloom = 0.05f,
+			GlowEnabled = true, GlowIntensity = dusk ? 1.1f : 0.2f, GlowBloom = 0.05f,
 			VolumetricFogEnabled = true,
 			// Dusk fog thinner than pass 1 (0.022 washed the scene out); dark blue-grey so lamps and furnaces stand out.
-			VolumetricFogDensity = dusk ? 0.008f : 0.004f,
+			VolumetricFogDensity = dusk ? 0.008f : 0.0015f, // day haze laid a milky film over the colony (owner: "everything looks blurry")
 			VolumetricFogAlbedo = dusk ? new Color(0.42f, 0.47f, 0.55f) : new Color(0.88f, 0.92f, 0.96f),
 			VolumetricFogAnisotropy = 0.6f,
-			AdjustmentEnabled = true, AdjustmentSaturation = dusk ? 0.85f : 0.96f, AdjustmentContrast = 1.04f,
+			AdjustmentEnabled = true, AdjustmentSaturation = dusk ? 0.85f : 0.96f, AdjustmentContrast = 1.08f,
 		};
 		env.SkyRotation = new Vector3(0, Mathf.DegToRad(140), 0);
 		if (dusk) env.BackgroundEnergyMultiplier = 0.75f;
@@ -115,7 +120,7 @@ public partial class HarbourSlice : Node3D
 			// light picks out the wet iron ground. Noon-high light flattened everything into a diorama.
 			LightColor = dusk ? new Color(1f, 0.62f, 0.42f) : new Color(1f, 0.9f, 0.76f),
 			LightEnergy = dusk ? 1.0f : 2.3f,
-			ShadowEnabled = true, DirectionalShadowMaxDistance = 160f, ShadowBlur = 1.2f,
+			ShadowEnabled = true, DirectionalShadowMaxDistance = 160f, ShadowBlur = .6f,
 			RotationDegrees = dusk ? new Vector3(-12, 120, 0) : new Vector3(-30, 128, 0),
 		};
 		AddChild(sun);
@@ -617,14 +622,14 @@ public partial class HarbourSlice : Node3D
 
 	void BuildHostiles()
 	{
-		var kinds = new[] { ("runner", 1.0f, 1.6f), ("guard", 1.0f, 1.1f), ("walker", 1.6f, 0.9f), ("drowned", 4.5f, 1.2f), ("runner", 1.0f, 1.7f) };
+		var kinds = new[] { ("runner", 1.0f, 1.6f), ("guard", 1.0f, 1.1f), ("walker", 1.6f, 0.9f), ("drowned", 1.5f, 1.2f), ("runner", 1.0f, 1.7f) };
 		for (int i = 0; i < 12; i++)
 		{
 			var (kind, scale, speed) = kinds[i % kinds.Length];
 			float angle = Mathf.DegToRad(30 + i * 7), start = 58; // the slice shows them closing on the colony, not still on the far coast
 			var at = new Vector3(Mathf.Cos(angle) * start, 0, Mathf.Sin(angle) * start);
 			var node = Model($"creature-{kind}", at, 0, scale);
-			walkers.Add(new Walker { Node = node, Start = at, Speed = speed, Phase = i * 0.7f, Heavy = kind is "walker" or "guard", Rig = kind == "runner" ? RigOf(node) : null });
+			walkers.Add(new Walker { Node = node, Start = at, Speed = speed, Phase = i * 0.7f, Heavy = kind is "walker" or "guard", Rig = RigOf(node) });
 		}
 	}
 
@@ -810,6 +815,89 @@ public partial class HarbourSlice : Node3D
 		// Furnace mouths breathe: a slow swell with a quick flicker on top.
 		foreach (var (light, phase) in furnaces)
 			light.LightEnergy = (dusk ? 3.5f : 1.4f) * (.8f + .15f * Mathf.Sin(t * 1.3f + phase) + .08f * Mathf.Sin(t * 9.7f + phase * 3));
+	}
+
+	// --model-sheet=DIR: each defence type at levels 1, 5 and 9 (one per era) side by side on open ground, then a close-up
+	// of each, through the game camera with the HUD (owner, 30 Nov 2026: "send a picture of the models, e.g. the turrets,
+	// so I can explain the details I want"). Review only: the models are placed free and the swarm is held back.
+	async System.Threading.Tasks.Task ModelSheet(string dir)
+	{
+		DirAccess.MakeDirRecursiveAbsolute(dir);
+		camera.PlayerControl = false; sim.Countdown = float.MaxValue;
+		// Trees, rocks and undergrowth out of the way, so nothing stands in front of the models.
+		foreach (var n in FindChildren("*", "MultiMeshInstance3D", true, false)) ((Node3D)n).Visible = false;
+		var kinds = new[] { "turret", "gunTurret", "mortar", "pulseTurret", "wall", "lamp" };
+		int row = 0;
+		foreach (var kind in kinds)
+		{
+			// Open grass south-east of the lighthouse, well apart so each shot shows one type.
+			int z0 = 22 + row * 14, x0 = 24; row++;
+			var placed = new List<(int x, int z)>();
+			foreach (int level in new[] { 1, 5, 9 })
+				for (int x = x0 + placed.Count * 3; x < x0 + 40; x++)
+					if (sim.Blocker(kind, x, z0) == null && sim.Build(kind, x, z0, 0, level, free: true) == null) { placed.Add((x, z0)); break; }
+			if (placed.Count == 0) { GD.Print($"model sheet: no room for {kind}"); continue; }
+			float cx = (placed[0].x + placed[^1].x) / 2f;
+			camera.Snap(new Vector3(cx, Height(cx, z0), z0), 4.2f);
+			for (int f = 0; f < 20; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			GetViewport().GetTexture().GetImage().SavePng($"{dir}/{kind}-levels-1-5-9.png");
+			camera.Snap(new Vector3(placed[0].x, Height(placed[0].x, z0), z0), 2.4f);
+			for (int f = 0; f < 20; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			GetViewport().GetTexture().GetImage().SavePng($"{dir}/{kind}-close.png");
+			GD.Print($"captured {kind} at {string.Join(" ", placed)}");
+		}
+		GetTree().Quit();
+	}
+
+	// --model-shots=DIR: one high-resolution image per model, alone on open grass in the game's light: every building
+	// type at levels 1, 5 and 9 (one per era), the lighthouse and the four hostile species (owner, 30 Nov 2026: "I need a
+	// high-res image of each model separately", to describe the details he wants). The HUD is hidden for these, as it
+	// would cover the model; run with --resolution 3840x2160.
+	async System.Threading.Tasks.Task ModelShots(string dir)
+	{
+		DirAccess.MakeDirRecursiveAbsolute(dir);
+		camera.PlayerControl = false; sim.Countdown = float.MaxValue; hud.Visible = false;
+		// Transparent background (owner: "transparent, only turrets"): everything but the lights is hidden, the sky
+		// becomes a clear colour and the window keeps its alpha. Fog and glow would tint the empty pixels, so they are off.
+		var env = world.Environment;
+		env.BackgroundMode = Godot.Environment.BGMode.ClearColor; env.VolumetricFogEnabled = false; env.GlowEnabled = false; env.SsaoEnabled = false;
+		// With the sky gone the sky's ambient light goes too (first try: near-black models); a daylight ambient replaces it.
+		env.SdfgiEnabled = false; env.AmbientLightSource = Godot.Environment.AmbientSource.Color;
+		env.AmbientLightColor = new Color(.78f, .82f, .9f); env.AmbientLightEnergy = .85f; env.ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled;
+		// The game camera's angle, through a long lens: the player's view of the model, filling the frame.
+		camera.Fov = CameraMath.FovDegrees / 4f;
+		RenderingServer.SetDefaultClearColor(new Color(0, 0, 0, 0));
+		GetViewport().TransparentBg = true;
+		foreach (var n in GetChildren()) if (n is Node3D n3 && n3 is not Light3D && n3 is not Camera3D && n3 != camera) n3.Visible = false;
+		// A free tile (no tree, rock or building) for every turret type, searched outward from open grass.
+		int X = 26, Z = 40;
+		for (int r = 0, found = 0; r < 30 && found == 0; r++)
+			for (int dx = -r; dx <= r && found == 0; dx++)
+				for (int dz = -r; dz <= r && found == 0; dz++)
+					if (Array.TrueForAll(new[] { "turret", "gunTurret", "mortar", "pulseTurret" }, k => sim.Blocker(k, 26 + dx, 40 + dz) == null)) { X = 26 + dx; Z = 40 + dz; found = 1; }
+		async System.Threading.Tasks.Task Shoot(string name, float x, float z, float zoom)
+		{
+			camera.Snap(new Vector3(x, Height(x, z), z), zoom);
+			for (int f = 0; f < 24; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			var image = GetViewport().GetTexture().GetImage();
+			image.SavePng($"{dir}/{name}.png");
+			GD.Print($"captured {name} {image.GetWidth()}x{image.GetHeight()}");
+		}
+		foreach (var (id, kind) in ColonySim.Kinds)
+		{
+			if (kind.Role != ColonySim.Role.Turret) continue;
+			foreach (int level in new[] { 1, 5, 9 })
+			{
+				if (level > kind.MaxLevel) continue;
+				string error = sim.Build(id, X, Z, 0, level, free: true);
+				if (error != null) { GD.Print($"model shot: {id} not placed ({error})"); continue; }
+				var b = sim.Buildings[^1];
+				if (simNodes.TryGetValue(b.Id, out var model)) model.Visible = true;
+				await Shoot($"{id}-level-{level}", X, Z, 1.15f); // close-up: the turret fills the frame
+				sim.Demolish(b.Id);
+			}
+		}
+		GetTree().Quit();
 	}
 
 	async System.Threading.Tasks.Task Capture(string dir)

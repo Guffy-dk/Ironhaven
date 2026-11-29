@@ -85,13 +85,14 @@ public class ColonySim
 		public int DepositTiles, Trees, Turn;       // Turn: the splitter's next port
 		public float Hp, Cooldown, Fuel, Recoil;    // Fuel: generator seconds left; Recoil: turret shot flash (presentation)
 		public int Shots;                           // gun and mortar shots left from the last gear
+		public float LastHit = float.NegativeInfinity; // simulated time of the last blow it took (repair waits RepairCalm after it)
 		public int TargetId;                        // turret's current target (presentation)
 		public int Size => Kind.Size;
 	}
 	public class Hostile
 	{
 		public int Id; public string Species; public float X, Z, PrevX, PrevZ, Hp, MaxHp, Speed, Damage, Cooldown, Light = 1;
-		public int TargetId; public bool Attacking, CoreHunter, Hit;
+		public int TargetId; public bool Attacking, CoreHunter, Hit, IsLit;
 	}
 
 	public readonly Dictionary<string, int> Stock = new();
@@ -128,7 +129,8 @@ public class ColonySim
 	}
 
 	public Building At(int x, int z) => cells.GetValueOrDefault((x, z));
-	public Building Find(int id) => Buildings.Find(b => b.Id == id);
+	public Building Find(int id) => byId.GetValueOrDefault(id); // every hostile looks its target up every step
+	readonly Dictionary<int, Building> byId = new();
 	public int StoredTotal { get { int n = 0; foreach (var s in Stored) n += Stock[s]; return n; } }
 	// Capacity per resource (0.22 numbers: 500 + 30·(lighthouse level − 1) + Σ warehouse 200 + 30·(level − 1)). Per resource,
 	// not shared (the first playthrough: plates and gears filled one shared total and locked copper and steel out).
@@ -220,7 +222,7 @@ public class ColonySim
 		if (k.Role == Role.Machine) b.InDir = (b.Dir + 2) % 4; // input behind, output ahead
 		foreach (var t in Footprint(x, z, k.Size)) { cells[t] = b; if (k.Deposit != null && Deposits.ItemAt(t.x, t.z) == k.Deposit) b.DepositTiles++; }
 		b.Trees = TreesNear(x, z);
-		Buildings.Add(b); Added?.Invoke(b);
+		Buildings.Add(b); byId[b.Id] = b; Added?.Invoke(b);
 		return null;
 	}
 
@@ -236,7 +238,7 @@ public class ColonySim
 	void Remove(Building b)
 	{
 		foreach (var t in Footprint(b.X, b.Z, b.Size)) cells.Remove(t);
-		Buildings.Remove(b); Removed?.Invoke(b);
+		Buildings.Remove(b); byId.Remove(b.Id); Removed?.Invoke(b);
 	}
 
 	public void Rotate(int id)
@@ -246,12 +248,16 @@ public class ColonySim
 	}
 	public void TogglePause(int id) { var b = Find(id); if (b != null) { b.Paused = !b.Paused; Changed?.Invoke(b); } }
 
-	// Repair (0.22): 4 wood + 2 plate restore 300 HP.
+	// Repair (0.22): 4 wood + 2 plate restore 300 HP. Not under attack (owner, 29 Nov 2026: "buildings should not be
+	// repaired while being damaged; no damage taken within 3 seconds").
 	public static readonly (string, int)[] RepairCost = { ("wood", 4), ("plate", 2) };
+	public const float RepairCalm = 3f;
+	public bool UnderAttack(Building b) => Time - b.LastHit < RepairCalm;
 	public string Repair(int id)
 	{
 		var b = Find(id); if (b == null) return "Nothing to repair";
 		if (b.Hp >= MaxHp(b)) return "Not damaged";
+		if (UnderAttack(b)) return "Under attack: repair 3 s after the last hit";
 		if (!Pay(RepairCost)) return Shortage(RepairCost);
 		b.Hp = MathF.Min(MaxHp(b), b.Hp + 300); return null;
 	}
@@ -298,6 +304,13 @@ public class ColonySim
 	// ---------- the step ----------
 	public void Advance(int steps = 1) { for (int i = 0; i < steps; i++) StepOnce(); }
 
+	// Combat events for the presentation (damage numbers, hit flashes, deaths). The view takes them after each step;
+	// nothing in the simulation reads them, and with nobody taking them (headless) the list stops growing at its cap.
+	public enum Combat { HostileHit, BuildingHit, HostileDied, BuildingFell }
+	public record struct CombatEvent(Combat Kind, int Id, float X, float Z, float Amount, int From);
+	public readonly List<CombatEvent> Events = new();
+	void Emit(Combat kind, int id, float x, float z, float amount, int from) { if (Events.Count < 2000) Events.Add(new(kind, id, x, z, amount, from)); }
+
 	void StepOnce()
 	{
 		if (Lost || Won) return;
@@ -318,9 +331,10 @@ public class ColonySim
 
 	void UpdatePower()
 	{
-		PowerSupply = 0; PowerLoad = 0;
+		PowerSupply = 0; PowerLoad = 0; lamps.Clear();
 		foreach (var b in Buildings)
 		{
+			if (b.Kind.Role == Role.Lamp) lamps.Add(b);
 			if (b.Kind.Role == Role.Hq) PowerSupply += b.Kind.Supply + 10 * (b.Level - 1);
 			else if (b.Kind.Role == Role.Generator)
 			{
@@ -500,11 +514,13 @@ public class ColonySim
 		}
 		foreach (var h in Hostiles) MoveHostile(h);
 		foreach (var b in Buildings) if (b.Kind.Role == Role.Turret) Fire(b);
+		foreach (var h in Hostiles) if (h.Hp <= 0) Emit(Combat.HostileDied, h.Id, h.X, h.Z, 0, 0);
 		Hostiles.RemoveAll(h => h.Hp <= 0);
 		// Destroyed buildings fall; the lighthouse falling loses the colony.
 		for (int i = Buildings.Count - 1; i >= 0; i--)
 			if (Buildings[i].Hp <= 0)
 			{
+				Emit(Combat.BuildingFell, Buildings[i].Id, Buildings[i].X, Buildings[i].Z, 0, 0);
 				if (Buildings[i].Kind.Role == Role.Hq) { Lost = true; return; }
 				Remove(Buildings[i]);
 			}
@@ -542,9 +558,12 @@ public class ColonySim
 	public bool Lit(float x, float z)
 	{
 		if (LightRules.InBeam(x, z, 0, 0, MathF.Cos(BeamHeading), MathF.Sin(BeamHeading), BeamReach, BeamHalfAngle)) return true;
-		foreach (var b in Buildings) if (b.Kind.Role == Role.Lamp && PowerFactor > .5f && LightRules.InLamp(x, z, b.X, b.Z, LampRadius(b))) return true;
+		// Lamps only (this ran over every building for every hostile and every turret's target search: at swarm 12+ the
+		// game fell to 1-4 fps at 4× speed).
+		if (PowerFactor > .5f) foreach (var b in lamps) if (LightRules.InLamp(x, z, b.X, b.Z, LampRadius(b))) return true;
 		return false;
 	}
+	readonly List<Building> lamps = new(); // rebuilt every step with the power
 
 	Building TargetFor(Hostile h)
 	{
@@ -564,7 +583,8 @@ public class ColonySim
 	void MoveHostile(Hostile h)
 	{
 		h.PrevX = h.X; h.PrevZ = h.Z; h.Hit = false;
-		h.Light = LightRules.Ease(h.Light, Lit(h.X, h.Z), Step);
+		h.IsLit = Lit(h.X, h.Z); // once per step; the turrets read it
+		h.Light = LightRules.Ease(h.Light, h.IsLit, Step);
 		var target = Find(h.TargetId);
 		if (target == null || Tick % 30 == h.Id % 30) { target = TargetFor(h); h.TargetId = target?.Id ?? 0; }
 		if (target == null) return;
@@ -578,7 +598,7 @@ public class ColonySim
 		if (victim != null)
 		{
 			h.Attacking = true;
-			if (h.Cooldown <= 0) { victim.Hp -= h.Damage; h.Cooldown = .8f; }
+			if (h.Cooldown <= 0) { victim.Hp -= h.Damage; victim.LastHit = Time; h.Cooldown = .8f; Emit(Combat.BuildingHit, victim.Id, victim.X, victim.Z, h.Damage, h.Id); }
 			return;
 		}
 		h.Attacking = false;
@@ -597,8 +617,9 @@ public class ColonySim
 		foreach (var h in Hostiles)
 		{
 			if (h.Hp <= 0) continue;
-			float range = w.Range * (Lit(h.X, h.Z) ? 1.2f : 1f); // lit enemies are seen further (0.22)
 			float d = (h.X - t.X) * (h.X - t.X) + (h.Z - t.Z) * (h.Z - t.Z);
+			if (d > w.Range * w.Range * 1.44f) continue;
+			float range = w.Range * (h.IsLit ? 1.2f : 1f); // lit enemies are seen further (0.22)
 			if (d <= range * range && d < bestD) { bestD = d; best = h; }
 		}
 		if (best == null) { t.TargetId = 0; return; }
@@ -610,10 +631,10 @@ public class ColonySim
 		}
 		if (w.ShotsPerGear > 0) t.Shots--;
 		t.Cooldown = w.Interval; t.Recoil = .08f; t.TargetId = best.Id;
-		best.Hp -= w.Damage; best.Hit = true;
+		best.Hp -= w.Damage; best.Hit = true; Emit(Combat.HostileHit, best.Id, best.X, best.Z, w.Damage, t.Id);
 		if (w.Splash > 0)
 			foreach (var h in Hostiles)
-				if (h != best && (h.X - best.X) * (h.X - best.X) + (h.Z - best.Z) * (h.Z - best.Z) <= w.Splash * w.Splash) { h.Hp -= w.Damage * .65f; h.Hit = true; }
+				if (h != best && (h.X - best.X) * (h.X - best.X) + (h.Z - best.Z) * (h.Z - best.Z) <= w.Splash * w.Splash) { h.Hp -= w.Damage * .65f; h.Hit = true; Emit(Combat.HostileHit, h.Id, h.X, h.Z, w.Damage * .65f, t.Id); }
 	}
 
 	// ---------- starting colony ----------

@@ -11,6 +11,7 @@ node scripts/fetch-assets.mjs
 mkdir -p godot/assets/models
 rm -rf godot/assets/textures godot/assets/sky
 cp -R assets-cache/textures assets-cache/sky godot/assets/
+node scripts/texture-imports.mjs godot/assets/textures   # mipmapped, VRAM-compressed: sharp at any distance
 "$BLENDER" -b --python scripts/blender/build_summer_harbour.py -- assets-cache godot/assets/models
 cd godot
 "$DOTNET" run --project tests/SliceTests.csproj

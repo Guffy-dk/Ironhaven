@@ -759,6 +759,8 @@ public partial class Hud : CanvasLayer
 		foreach (var b in View.Buildings)
 		{
 			if (!icons) continue;
+			// Barricades stand in long rows; a badge on each became a wall of yellow tags (real-time run, 29 Nov 2026).
+			if (b.Icon == "wall") continue;
 			var world = new Vector3(b.X, 1.2f + b.Footprint * .55f, b.Z);
 			if (Camera.IsPositionBehind(world)) continue;
 			var at = Camera.UnprojectPosition(world);

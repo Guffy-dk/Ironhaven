@@ -38,7 +38,7 @@ test('building models share one material library instead of embedding textures (
  assert.match(blender,/json\.dump\(known, open\(path, 'w'\)/,'materials.json is written beside the models');
  assert.match(lib,/res:\/\/assets\/models\/materials\.json/);assert.match(lib,/res:\/\/shaders\/surface\.gdshader/);
  assert.match(slice,/SurfaceLibrary\.Apply\(node\)/);
- assert.match(await read('godot/export_presets.cfg'),/include_filter="assets\/models\/materials\.json"/,'the library ships with the export'); assert.match(await read('godot/export_presets.cfg'),/exclude_filter="tests\/\*, export\/\*, assets\/models\/nature-coast_land_rocks_02\*/,'unused scans stay out of the download');
+ assert.match(await read('godot/export_presets.cfg'),/include_filter="assets\/models\/materials\.json, preview-version\.json"/,'the library ships with the export'); assert.match(await read('godot/export_presets.cfg'),/exclude_filter="tests\/\*, export\/\*, assets\/models\/nature-coast_land_rocks_02\*/,'unused scans stay out of the download');
 });
 
 test('belts move their surface at the speed the simulation moves cargo (owner: smooth belts)',async()=>{
@@ -72,9 +72,41 @@ test('the max goal is tested: one building of every type to its top level (owner
  const play=await read('godot/scripts/Playthrough.cs'),checks=await read('godot/tests/SimChecks.cs'),view=await read('godot/scripts/SimView.cs');
  assert.match(play,/public bool MaxGoal;/);assert.match(play,/if \(n > Sim\.Capacity\) \{ MoreStorage\(\); return; \}/,'builds storage when a price exceeds capacity');
  assert.match(checks,/foreach \(var kind in ColonySim\.Kinds\.Keys\) check\(tp\.Maxed\.Contains\(kind\)/,'every type must reach max');
- assert.match(view,/new Playthrough\(sim\) \{ MaxGoal = true \}/,'--autoplay pursues the same goal');
+ assert.match(view,/new Playthrough\(sim\) \{ MaxGoal = maxGoal, Survive = !maxGoal \}/,'--autoplay-goal=max pursues the same goal');
  assert.match(play,/public static readonly Line\[\] Expansion =/,'extra production lines before the climb');assert.match(play,/bool full = Sim\.Stock\[made\] > Stockpile;/,'overstocked machines are paused');
  assert.match(checks,/top\.Time < 120 \* 60/,'every type at max within two hours of play');
+});
+test('the scripted player plays the campaign to win: defence on each swarm\'s approach and the production behind it (owner, 29 Nov 2026)',async()=>{
+ const play=await read('godot/scripts/Playthrough.cs'),checks=await read('godot/tests/SimChecks.cs');
+ assert.match(play,/public bool Survive;/);assert.match(play,/public \(int x, int z, float r\) Front\(int side\)/,'fortifies where the next swarm meets the colony');
+ assert.match(play,/float need = SwarmHitPoints\(wave\) \/ 28f;/,'firepower grows with the swarm');
+ assert.match(play,/new\("timber line", TimberParts, "trees"\)/,'sawmills at groves: wood was the bottleneck');assert.match(play,/new\("gear line", Shop\("assembler"\), null\)/,'gears are the guns\' ammunition');
+ assert.match(checks,/check\(win\.Won, /,'the headless campaign must be won');
+});
+test('combat reads on screen: rigged animated hostiles, damage numbers, health bars, deaths (owner, 29 Nov 2026)',async()=>{
+ const sim=await read('godot/scripts/ColonySim.cs'),combat=await read('godot/scripts/CombatView.cs'),view=await read('godot/scripts/SimView.cs'),build=await read('scripts/blender/build_summer_harbour.py');
+ for(const k of ['HostileHit','BuildingHit','HostileDied','BuildingFell'])assert.match(sim,new RegExp(`Emit\\(Combat\\.${k}`),k);
+ assert.match(view,/sim\.Advance\(\); simClock -= ColonySim\.Step; TakeCombatEvents\(\);/,'events are taken after every step');
+ assert.match(combat,/new Label3D/);assert.match(combat,/res:\/\/shaders\/healthbar\.gdshader/);assert.match(combat,/rig\.Play\("death"/);
+ assert.match(view,/flinch \? "hit" : "walk"/,'a hit hostile flinches');
+ // Every species is exported with its skeleton and four actions; the bare bodies (no legs, no animation) are gone.
+ for(const [script,kind] of [['rig_shore_runner.py','runner'],['rig_shore_runner.py','guard'],['rig_assembled_hostile.py','drowned'],['rig_assembled_hostile.py','walker']])assert.ok(build.includes(`('${script}', '${kind}')`),kind);
+ assert.doesNotMatch(build,/drowned\.body\.horror-monster/);
+ const rig=await read('scripts/blender/rig_assembled_hostile.py');for(const a of ['walk','attack','hit','death'])assert.match(rig,new RegExp(`action\\('${a}'\\)`),a);
+});
+test('sharp, not blurry (owner, 30 Nov 2026): no FXAA, 16x anisotropy, mipmapped textures, lighter haze',async()=>{
+ const proj=await read('godot/project.godot'),build=await read('scripts/build-godot-preview.sh'),slice=await read('godot/scripts/HarbourSlice.cs');
+ assert.match(proj,/screen_space_aa=0/);assert.match(proj,/anisotropic_filtering_level=4/);assert.match(proj,/mesh_lod\/lod_change\/threshold_pixels=0\.25/);
+ assert.match(build,/node scripts\/texture-imports\.mjs godot\/assets\/textures/,'the build writes the texture import settings');
+ const {importFile}=await import('../scripts/texture-imports.mjs');
+ assert.match(importFile('a/normal.jpg'),/compress\/normal_map=1/);assert.match(importFile('a/color.jpg'),/mipmaps\/generate=true/);assert.match(importFile('a/color.jpg'),/compress\/mode=2/);
+ assert.match(slice,/VolumetricFogDensity = dusk \? 0\.008f : 0\.0015f/);
+});
+test('barricades join into one wall in any direction (owner, 29 Nov 2026: "walls look hideous")',async()=>{
+ const walls=await read('godot/scripts/Walls.cs'),view=await read('godot/scripts/SimView.cs');
+ assert.match(walls,/foreach \(var \(dx, dz\) in WallDiagonal\)/,'diagonal neighbours join too');assert.match(walls,/!IsWall\(b\.X \+ dx, b\.Z\) && !IsWall\(b\.X, b\.Z \+ dz\)/,'unless a straight neighbour closes the corner');
+ assert.match(view,/Role\.Wall\) \{ simNodes\[b\.Id\] = WallNode\(b\); RejoinWalls\(b\.X, b\.Z\); return; \}/);
+ assert.match(view,/if \(b\.Kind\.Role == ColonySim\.Role\.Wall\) RejoinWalls\(b\.X, b\.Z\);/,'neighbours rejoin when one is removed');
 });
 test('every menu and HUD button works (owner, 29 Nov 2026), checked by --uitest through the real GUI',async()=>{
  const hud=await read('godot/scripts/Hud.cs'),view=await read('godot/scripts/SimView.cs'),slice=await read('godot/scripts/HarbourSlice.cs'),sim=await read('godot/scripts/ColonySim.cs');

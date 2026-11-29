@@ -106,12 +106,37 @@ static class SimChecks
 		check(tp.MaxDone && top.Time < 120 * 60, $"every type at max within two hours of play ({top.Time / 60:0} min)");
 		// Playable with swarms: the scripted player, attacked from the second minute, survives the first ten swarms.
 		var real = new ColonySim(); real.SeedFromLayout(); real.SetTrees(grove);
-		var rp = new Playthrough(real, -40, 41);
+		// (Playing to win: the plain build-everything player held only by repairing mid-fight, which repair now forbids.)
+		var rp = new Playthrough(real, -40, 41) { Survive = true };
 		rp.Play(ColonySim.PrepSeconds + 10 * ColonySim.IntervalSeconds);
 		Console.WriteLine("     with swarms " + rp.Report());
 		check(!real.Lost && real.Wave >= 10, $"the scripted player survives ten swarms (swarm {real.Wave}, lost {real.Lost}, {real.Buildings.Count} buildings)");
 		rp.Play(16 * ColonySim.IntervalSeconds + 300); // the rest of the campaign, reported (balance information, not a pass condition)
 		Console.WriteLine($"     full campaign: swarm {real.Wave} of {ColonySim.FinalWave}, won {real.Won}, lost {real.Lost}, {real.Buildings.Count} buildings, {real.Time:0} s");
+		// Playing to win (owner, 29 Nov 2026, after watching the bot lose at swarm 14: "why is no proper production built to
+		// get more defence"): fortifying each swarm's approach, sawmills at the groves for wood, gear lines for ammunition.
+		// Groves scattered over the island as in the game (kept off the deposits and the building ground).
+		var forest = new List<(float, float)>(grove); var rnd = new Random(5);
+		for (int gi = 0; gi < 25; gi++)
+		{
+			float ga = (float)(rnd.NextDouble() * Math.PI * 2), gr = 30 + (float)rnd.NextDouble() * 140, cx = MathF.Cos(ga) * gr, cz = MathF.Sin(ga) * gr;
+			if (IslandShape.Height(cx, cz) < .35f) continue;
+			for (int i = 0; i < 44; i++)
+			{
+				float tx = cx + (float)(rnd.NextDouble() * 12 - 6), tz = cz + (float)(rnd.NextDouble() * 12 - 6);
+				bool reserved = MathF.Sqrt(tx * tx + tz * tz) < 26 || (tx > 28 && tx < 82 && MathF.Abs(tz + 18) < 8) || (tx > -64 && tx < 50 && tz > 20 && tz < 100)
+					|| (MathF.Abs(tx - IslandShape.CoalX) < 14 && MathF.Abs(tz - IslandShape.CoalZ) < 14) || (MathF.Abs(tx - IslandShape.OreX) < 20 && MathF.Abs(tz - IslandShape.OreZ) < 20)
+					|| (MathF.Abs(tx - IslandShape.CopperX) < 20 && MathF.Abs(tz - IslandShape.CopperZ) < 20);
+				if (!reserved) forest.Add((tx, tz));
+			}
+		}
+		var win = new ColonySim(); win.SeedFromLayout(); win.SetTrees(forest);
+		var wp = new Playthrough(win, -40, 41) { Survive = true };
+		wp.Play(ColonySim.PrepSeconds + ColonySim.FinalWave * ColonySim.IntervalSeconds + 600);
+		var hq = win.Buildings.Find(b => b.Kind.Role == ColonySim.Role.Hq);
+		Console.WriteLine($"     playing to win: swarm {win.Wave}, won {win.Won}, {wp.TurretsBuilt} turrets and {wp.WallsBuilt} barricades built, {wp.LinesBuilt} lines, lighthouse {hq?.Hp ?? 0:0} HP, {win.Time:0} s");
+		check(win.Won, $"the scripted player, playing to win, clears all {ColonySim.FinalWave} swarms (swarm {win.Wave}, lost {win.Lost})");
+		check(wp.TurretsBuilt >= 20 && wp.LinesBuilt >= 6, $"it wins by building defence and the production behind it ({wp.TurretsBuilt} turrets, {wp.LinesBuilt} lines)");
 		// Save and load (owner: every menu button must work): a colony mid-swarm comes back the same.
 		var saved = new ColonySim(); saved.SeedFromLayout(); saved.Advance(60 * 30); saved.CallSwarm(); saved.Advance(60 * 5);
 		string json = null;
@@ -137,6 +162,22 @@ static class SimChecks
 		check(MathF.Abs(war.Hostiles[0].X - x0) + MathF.Abs(war.Hostiles[0].Z - z0) > .5f, "hostiles walk inland");
 		war.Advance(60 * 100);
 		check(war.Hostiles.Count < ColonySim.SwarmSize(1) && !war.Lost, $"the sentries kill the first swarm's hostiles ({war.Hostiles.Count} left after 100 s)");
+		// Combat events for damage numbers, flinches and deaths (owner: "no damage numbers or anything combat related").
+		check(war.Events.Exists(e => e.Kind == ColonySim.Combat.HostileHit && e.Amount > 0) && war.Events.Exists(e => e.Kind == ColonySim.Combat.HostileDied),
+			$"the simulation reports hits and deaths for the presentation ({war.Events.Count} events)");
+		var bite = new ColonySim(); bite.SeedFromLayout(); bite.Countdown = float.MaxValue; var victim = bite.Buildings.Find(b => b.Kind.Id == "lamp");
+		bite.Hostiles.Add(new ColonySim.Hostile { Id = 1, Species = "runner", X = victim.X + .5f, Z = victim.Z, Hp = 1e6f, MaxHp = 1e6f, Speed = 1, Damage = 10 });
+		bite.Advance(60);
+		check(bite.Events.Exists(e => e.Kind == ColonySim.Combat.BuildingHit && e.Id == victim.Id && e.Amount == 10), "a hostile's blow on a building is reported with its damage");
+		check(war.Events.Count <= 2000, "with nobody taking them, the events stop at their cap");
+		// Repair waits until the building has taken no damage for 3 s (owner, 29 Nov 2026).
+		foreach (var s in ColonySim.Stored) bite.Stock[s] = 100;
+		float hurtHp = victim.Hp;
+		check(bite.Repair(victim.Id) == "Under attack: repair 3 s after the last hit" && victim.Hp == hurtHp && bite.Stock["wood"] == 100, "a building under attack cannot be repaired, and nothing is paid");
+		bite.Hostiles.Clear(); bite.Advance(60 * 2);
+		check(bite.Repair(victim.Id) != null, "still not 2 s after the last hit");
+		bite.Advance(70);
+		check(bite.Repair(victim.Id) == null && victim.Hp > hurtHp, "3 s after the last hit it can be repaired");
 		var lamp = new ColonySim(); lamp.SeedFromLayout(); lamp.Advance(1);
 		var l = lamp.Buildings.Find(b => b.Kind.Id == "lamp");
 		check(lamp.Lit(l.X + 2, l.Z) && !lamp.Lit(l.X + 40, l.Z + 40), "a powered lamp lights its radius, not beyond");

@@ -82,6 +82,11 @@ public class Playthrough
 		foreach (var b in Sim.Buildings) if (b.Kind.Role == ColonySim.Role.Belt) foreach (var c in b.Cargo) OnBelts.Add(c.Item);
 		// Repair what the swarms damaged, as a player would.
 		foreach (var b in Sim.Buildings.ToArray()) if (b.Hp < ColonySim.MaxHp(b) * .6f) Sim.Repair(b.Id);
+		// Playing to win, the defence comes first whenever a swarm is close or on the island.
+		if (Survive && Next >= 8 && Power()) return;
+		if (Survive && Next >= 8 && Core()) return;
+		if (Survive && Sim.Hostiles.Count > 0 && Hotspot()) return;
+		if (Survive && (Sim.Hostiles.Count > 0 || Sim.Countdown < 45) && Guard()) return;
 		while (Next < Steps.Count)
 		{
 			var s = Steps[Next];
@@ -96,6 +101,7 @@ public class Playthrough
 			if (!error.StartsWith("Need")) { Stuck = $"{s.Kind} at {s.X},{s.Z}: {error}"; Log.Add($"{Sim.Time,7:0}s cannot build {Stuck}"); Next++; continue; }
 			return; // wait for materials
 		}
+		if (Survive) { if (!Guard() && !Economy()) Reinforce(); return; }
 		Defend();
 		ClimbToMax();
 		foreach (var kind in ColonySim.Kinds.Keys)
@@ -144,6 +150,8 @@ public class Playthrough
 	//   Shop line:  warehouse → machine → warehouse (the machine draws from the warehouse at its back)
 	public record Line(string Name, (string Kind, int Dx, int Dz)[] Parts, string Deposit);
 	static readonly (string, int, int)[] MineParts = { ("DRILL", 0, 0), ("smelter", 3, 0), ("warehouse", 7, 0) };
+	// Timber line: a sawmill at a grove; with nothing at its outlet its wood goes straight to storage.
+	static readonly (string, int, int)[] TimberParts = { ("sawmill", 0, 0) };
 	static (string, int, int)[] Shop(string machine) => new[] { ("warehouse", 0, 0), (machine, 4, 0), ("warehouse", 8, 0) };
 	public static readonly Line[] Expansion =
 	{
@@ -154,6 +162,18 @@ public class Playthrough
 		new("gear line", Shop("assembler"), null),
 		new("iron line", MineParts, "ore"), new("iron line", MineParts, "ore"), new("steel line", Shop("foundry"), null), new("steel line", Shop("foundry"), null),
 	};
+	// Playing to win, gears (ammunition) and plates (turrets) come first, then steel and circuits for mortars.
+	public static readonly Line[] SurviveExpansion =
+	{
+		new("timber line", TimberParts, "trees"), new("gear line", Shop("assembler"), null), new("timber line", TimberParts, "trees"),
+		new("iron line", MineParts, "ore"), new("iron line", MineParts, "ore"), new("timber line", TimberParts, "trees"),
+		new("gear line", Shop("assembler"), null), new("iron line", MineParts, "ore"), new("steel line", Shop("foundry"), null), new("timber line", TimberParts, "trees"),
+		new("copper line", MineParts, "copperOre"), new("circuit line", Shop("circuitLab"), null), new("gear line", Shop("assembler"), null),
+		new("iron line", MineParts, "ore"), new("steel line", Shop("foundry"), null), new("iron line", MineParts, "ore"), new("gear line", Shop("assembler"), null),
+		// Late swarms spend plates on upgrades faster than five iron lines make them (headless run: plates at 0 by swarm 21).
+		new("iron line", MineParts, "ore"), new("iron line", MineParts, "ore"), new("copper line", MineParts, "copperOre"), new("iron line", MineParts, "ore"),
+	};
+	Line[] Lines => Survive ? SurviveExpansion : Expansion;
 	int expansion; readonly List<Step> pending = new(); readonly List<int> lineMachines = new();
 	public const int Stockpile = 1500; // the player pauses a machine whose product has more than this in storage
 	public const int LineLevel = 6; // lines are upgraded to 6 (2.25× speed for mines and smelters) before components are needed
@@ -166,6 +186,23 @@ public class Playthrough
 		string drill = line.Deposit == "ore" ? "drill" : "copperDrill";
 		IEnumerable<(int x, int z)> Anchors()
 		{
+			if (line.Deposit == "trees")
+			{
+				// The best free grove spot, ring by ring, as TimberYard picks the first.
+				var spots = new List<(int x, int z, int n)>();
+				for (int r = 22; r < 150; r += 3)
+					for (int a = 0; a < 96; a++)
+					{
+						int x = (int)MathF.Round(MathF.Cos(a * MathF.Tau / 96) * r), z = (int)MathF.Round(MathF.Sin(a * MathF.Tau / 96) * r);
+						int n = Sim.TreesNear(x, z);
+						if (n < 6) continue;
+						bool taken = false; foreach (var b in Sim.Buildings) if (b.Kind.Id == "sawmill" && Math.Abs(b.X - x) < 10 && Math.Abs(b.Z - z) < 10) taken = true;
+						if (!taken) spots.Add((x, z, n));
+					}
+				spots.Sort((p, q) => q.n.CompareTo(p.n));
+				foreach (var (x, z, _) in spots) yield return (x, z);
+				yield break;
+			}
 			if (line.Deposit != null)
 			{
 				float cx = line.Deposit == "ore" ? IslandShape.OreX : IslandShape.CopperX, cz = line.Deposit == "ore" ? IslandShape.OreZ : IslandShape.CopperZ;
@@ -204,11 +241,11 @@ public class Playthrough
 	{
 		if (pending.Count == 0)
 		{
-			if (expansion >= Expansion.Length) return false;
-			var steps = Place(Expansion[expansion]);
-			if (steps == null) { Log.Add($"{Sim.Time,7:0}s no room for {Expansion[expansion].Name}"); expansion++; return true; }
+			if (expansion >= Lines.Length) return false;
+			var steps = Place(Lines[expansion]);
+			if (steps == null) { Log.Add($"{Sim.Time,7:0}s no room for {Lines[expansion].Name}"); expansion++; return true; }
 			pending.AddRange(steps); expansion++;
-			Log.Add($"{Sim.Time,7:0}s planning {Expansion[expansion - 1].Name} at {steps[0].X},{steps[0].Z}");
+			Log.Add($"{Sim.Time,7:0}s planning {Lines[expansion - 1].Name} at {steps[0].X},{steps[0].Z}");
 		}
 		var next = pending[0];
 		var error = Sim.Build(next.Kind, next.X, next.Z, next.Dir);
@@ -218,9 +255,10 @@ public class Playthrough
 	}
 
 	int storeRing;
-	void ClimbToMax()
+	// The economy a player grows: pause what is overstocked, build the expansion lines, then speed the lines up.
+	// True while there is still economy work to do.
+	bool Economy()
 	{
-		if (!MaxGoal || Next < Steps.Count) return;
 		// Pause what is overstocked so its inputs go where they are short (third max test: steel, gears and components
 		// piled up to 8000 while plates ran dry); smelters keep running, plates and copper are the base of everything.
 		foreach (var b in Sim.Buildings)
@@ -230,10 +268,195 @@ public class Playthrough
 				bool full = Sim.Stock[made] > Stockpile;
 				if (full != b.Paused) Sim.TogglePause(b.Id);
 			}
-		if (Expand()) return;		// Then speed the lines up: every line machine to level 6, cheapest first (second max test: plates were the limit).
+		if (Expand()) return true;
+		// Then speed the lines up: every line machine to level 6, cheapest first (second max test: plates were the limit).
 		ColonySim.Building slow = null;
-		foreach (var id in lineMachines) if (Sim.Find(id) is { } m && m.Level < LineLevel && (slow == null || m.Level < slow.Level)) slow = m;
-		if (slow != null) { foreach (var (item, n) in ColonySim.UpgradeCost(slow)) if (n > Sim.Capacity) { MoreStorage(); return; } Sim.Upgrade(slow.Id); return; }		// Economy first: the copper street's smelter is the circuits' bottleneck (first max test: copper held at 2/s, the
+		// Playing to win, the lines go on to 9: the iron field fills up after five lines, and late swarms eat plates.
+		int top = Survive ? 9 : LineLevel;
+		foreach (var id in lineMachines) if (Sim.Find(id) is { } m && m.Level < top && (slow == null || m.Level < slow.Level)) slow = m;
+		if (slow != null) { foreach (var (item, n) in ColonySim.UpgradeCost(slow)) if (n > Sim.Capacity) { MoreStorage(); return true; } Sim.Upgrade(slow.Id); return true; }
+		return false;
+	}
+
+	// ---------- playing to win (owner, 29 Nov 2026, watching the bot lose at swarm 14: "why is no proper production built
+	// to get more defence") ----------
+	// Before each swarm the player reads where it will land (the swarm side is shown in the game) and fortifies that
+	// approach: a battery of turrets just outside the outermost buildings on that side, so the hostiles meet the guns
+	// before the factories, with a barricade line in front and a lamp so the guns get more time. The battery grows with the
+	// swarm's total health; gears (gun and mortar ammunition) are the first thing the economy makes.
+	public bool Survive;
+	public int TurretsBuilt, WallsBuilt;
+	public static float SwarmHitPoints(int wave)
+	{
+		float health = ColonySim.SwarmHealth(wave) * (1 + .03f * (wave - 1));
+		return ColonySim.SwarmSize(wave) * health * 1.45f; // the mix averages about 1.45× a runner's health
+	}
+	static float Dps(ColonySim.Building t)
+	{
+		var w = ColonySim.WeaponAt(t);
+		return w.Damage / w.Interval * (w.Splash > 0 ? 2.2f : 1f); // splash hits the crowd
+	}
+	// Where the swarm from a side meets the colony: the point on its bearing just outside the outermost building that
+	// a landing hostile would pass within reach of.
+	public (int x, int z, float r) Front(int side)
+	{
+		float a = ColonySim.SideBearing[side], ux = MathF.Cos(a), uz = MathF.Sin(a), outer = 12;
+		foreach (var b in Sim.Buildings)
+		{
+			if (b.Kind.Role is ColonySim.Role.Belt or ColonySim.Role.Wall or ColonySim.Role.Turret) continue;
+			float along = b.X * ux + b.Z * uz, across = MathF.Abs(-b.X * uz + b.Z * ux);
+			if (along > 0 && across < 14 + along * .2f) outer = MathF.Max(outer, along);
+		}
+		float r = MathF.Min(outer + 9, ShoreAt(a) - 8);
+		return ((int)MathF.Round(ux * r), (int)MathF.Round(uz * r), r);
+	}
+	static float ShoreAt(float a)
+	{
+		float r = 40;
+		while (r < IslandShape.Radius * 1.3f && IslandShape.Height(MathF.Cos(a) * r, MathF.Sin(a) * r) > 0) r += 2;
+		return r;
+	}
+	// One action per check. True when the defence took this check (built, upgraded, or is saving up for it).
+	bool Guard()
+	{
+		int side = Sim.Hostiles.Count > 0 ? Sim.WaveSide : Sim.SwarmSide;
+		int wave = Sim.Hostiles.Count > 0 ? Sim.Wave : Sim.Wave + 1;
+		return GuardSide(side, wave);
+	}
+	// With the economy built and stock piling up (headless runs: 6600 wood and plates idle while turrets fell), the
+	// player fortifies the approach after this one and makes the existing guns stronger.
+	bool Reinforce()
+	{
+		int next = Sim.Hostiles.Count > 0 ? Sim.SwarmSide : (Sim.SwarmSide + 3) % 8, wave = Sim.Hostiles.Count > 0 ? Sim.Wave + 1 : Sim.Wave + 2;
+		if (GuardSide(next, wave)) return true;
+		if (Sim.Stock["wood"] < Sim.Capacity / 3 || Sim.Stock["plate"] < Sim.Capacity / 3) return false;
+		ColonySim.Building weakest = null;
+		foreach (var b in Sim.Buildings) if (b.Kind.Role == ColonySim.Role.Turret && b.Level < b.Kind.MaxLevel && (weakest == null || b.Level < weakest.Level)) weakest = b;
+		if (weakest == null) return false;
+		foreach (var (item, n) in ColonySim.UpgradeCost(weakest)) if (n > Sim.Capacity) { MoreStorage(); return true; }
+		if (Sim.Upgrade(weakest.Id) == null) Log.Add($"{Sim.Time,7:0}s reinforce: {weakest.Kind.Id} at {weakest.X},{weakest.Z} → level {weakest.Level}");
+		return true;
+	}
+	bool GuardSide(int side, int wave)
+	{
+		if (wave > ColonySim.FinalWave) return false;
+		var (fx, fz, fr) = Front(side);
+		float a = ColonySim.SideBearing[side], ux = MathF.Cos(a), uz = MathF.Sin(a);
+		// Firepower already covering the front.
+		float have = 0; int count = 0; ColonySim.Building weakest = null;
+		foreach (var b in Sim.Buildings)
+		{
+			if (b.Kind.Role != ColonySim.Role.Turret) continue;
+			float dx = b.X - fx, dz = b.Z - fz;
+			if (dx * dx + dz * dz > 16 * 16) continue;
+			have += Dps(b); count++;
+			if (b.Level < b.Kind.MaxLevel && (weakest == null || b.Level < weakest.Level)) weakest = b;
+		}
+		// The guns must deal the swarm's health in about 40 s of fighting (the beam and the lamp slow it meanwhile).
+		// (40 s held to swarm 25 before repairs waited for calm; with turrets falling mid-fight, 28 s.)
+		float need = SwarmHitPoints(wave) / 28f;
+		if (have >= need) return false;
+		// Gun turrets while gears last, mortars once steel and circuits allow, a sentry if gears are short.
+		string kind = count % 4 == 3 && Affordable("mortar") ? "mortar" : Sim.Stock["gear"] >= 40 ? "gunTurret" : "turret";
+		// Turrets in rows across the approach, two tiles apart, the width of the swarm's spread at that radius.
+		float half = MathF.Max(6, fr * .2f);
+		for (int row = 0; row < 4; row++)
+			for (int k = 0; k <= (int)(half / 2) * 2; k++)
+			{
+				float across = (k % 2 == 0 ? 1 : -1) * ((k + 1) / 2) * 2f, back = -row * 2.5f;
+				int x = (int)MathF.Round(fx + ux * back - uz * across), z = (int)MathF.Round(fz + uz * back + ux * across);
+				if (Sim.Blocker(kind, x, z) != null) continue;
+				var error = Sim.Build(kind, x, z, 0);
+				if (error == null) { TurretsBuilt++; Log.Add($"{Sim.Time,7:0}s front {side}: {kind} at {x},{z} ({have:0}/{need:0} dps)"); Fortify(side, fx, fz, ux, uz, half); return true; }
+				// Saving up. With no gears coming in yet, upgrade a gun instead when that is affordable.
+				if (weakest != null && Sim.Upgrade(weakest.Id) == null) Log.Add($"{Sim.Time,7:0}s front {side}: {weakest.Kind.Id} → level {weakest.Level}");
+				return true;
+			}
+		// No room left on the front: make the guns there stronger.
+		if (weakest != null && Sim.Upgrade(weakest.Id) == null) Log.Add($"{Sim.Time,7:0}s front {side}: {weakest.Kind.Id} → level {weakest.Level}");
+		return true;
+	}
+	// A building under attack that no gun reaches gets one beside it (real-time run, 29 Nov 2026: two runners chewed on
+	// the copper street's far warehouse from swarm 6 to 11 while the player kept repairing it).
+	bool Hotspot()
+	{
+		foreach (var b in Sim.Buildings)
+		{
+			if (!Sim.UnderAttack(b) || b.Kind.Role is ColonySim.Role.Turret or ColonySim.Role.Wall) continue;
+			bool covered = false;
+			foreach (var t in Sim.Buildings)
+				if (t.Kind.Role == ColonySim.Role.Turret) { float r = ColonySim.WeaponAt(t).Range - 1, dx = t.X - b.X, dz = t.Z - b.Z; if (dx * dx + dz * dz <= r * r) { covered = true; break; } }
+			if (covered) continue;
+			string kind = Sim.Stock["gear"] >= 40 ? "gunTurret" : "turret";
+			int reach = (b.Kind.Size - 1) / 2 + 1;
+			for (int r = reach; r <= reach + 3; r++)
+				for (int dx = -r; dx <= r; dx++)
+					for (int dz = -r; dz <= r; dz++)
+					{
+						if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != r || Sim.Blocker(kind, b.X + dx, b.Z + dz) != null) continue;
+						if (Sim.Build(kind, b.X + dx, b.Z + dz, 0) == null) { TurretsBuilt++; Log.Add($"{Sim.Time,7:0}s cover: {kind} beside {b.Kind.Id} at {b.X},{b.Z}"); }
+						return true;
+					}
+		}
+		return false;
+	}
+	// The last line: a ring of guns around the lighthouse, growing with the swarms and rebuilt when guns fall (headless
+	// run: the starting sentries were gone by swarm 23 and what slipped past the front walked into an undefended core).
+	int coreRing;
+	bool Core()
+	{
+		int wave = Math.Max(1, Sim.Wave);
+		int want = Math.Min(20, 4 + wave * 2 / 3), have = 0;
+		foreach (var b in Sim.Buildings) if (b.Kind.Role == ColonySim.Role.Turret && b.X * b.X + b.Z * b.Z <= 12 * 12) have++;
+		if (have >= want) return false;
+		string kind = Sim.Stock["gear"] >= 40 ? "gunTurret" : "turret";
+		for (int tries = 0; tries < 64; tries++, coreRing++)
+		{
+			float r = 5 + 2.5f * ((coreRing / 12) % 3), a = (coreRing % 12) * MathF.Tau / 12 + (coreRing / 12) * .26f;
+			int x = (int)MathF.Round(MathF.Cos(a) * r), z = (int)MathF.Round(MathF.Sin(a) * r);
+			if (Sim.Blocker(kind, x, z) != null) continue;
+			if (Sim.Build(kind, x, z, 0) == null) { TurretsBuilt++; Log.Add($"{Sim.Time,7:0}s core: {kind} at {x},{z} ({have + 1}/{want})"); coreRing++; }
+			return true;
+		}
+		return false;
+	}
+	// Power keeps the guns firing at full rate (real-time run, swarm 22: 276 supply for 581 load, every turret at half
+	// rate). Wood generators, which burn the plentiful wood, in rows inside the colony west of the lighthouse.
+	int powerRow;
+	bool Power()
+	{
+		if (Sim.PowerLoad <= Sim.PowerSupply * .85f) return false;
+		for (int tries = 0; tries < 80; tries++, powerRow++)
+		{
+			int x = -14 - (powerRow % 5) * 4, z = -26 - (powerRow / 5) * 4;
+			if (Sim.Blocker("generator", x, z) != null) continue;
+			var error = Sim.Build("generator", x, z, 0);
+			if (error == null) { Log.Add($"{Sim.Time,7:0}s power: generator at {x},{z} ({Sim.PowerSupply:0}/{Sim.PowerLoad:0})"); powerRow++; }
+			return true;
+		}
+		return false;
+	}
+	bool Affordable(string kind) { foreach (var (item, n) in ColonySim.Kinds[kind].Cost) if (Sim.Stock[item] < n + (item == "gear" ? 40 : 0)) return false; return true; }
+	// A barricade line three tiles in front of the guns and a lamp behind them, once.
+	void Fortify(int side, int fx, int fz, float ux, float uz, float half)
+	{
+		for (float across = -half; across <= half; across += 1)
+		{
+			int x = (int)MathF.Round(fx + ux * 3 - uz * across), z = (int)MathF.Round(fz + uz * 3 + ux * across);
+			if (Sim.Stock["wood"] < 60) break; // wood goes to the guns first
+			if (Sim.At(x, z) != null || Sim.Blocker("wall", x, z) != null) continue;
+			if (Sim.Build("wall", x, z, 0) == null) WallsBuilt++;
+		}
+		int lx = (int)MathF.Round(fx - ux * 8), lz = (int)MathF.Round(fz - uz * 8);
+		bool lit = false; foreach (var b in Sim.Buildings) if (b.Kind.Role == ColonySim.Role.Lamp && (b.X - lx) * (b.X - lx) + (b.Z - lz) * (b.Z - lz) < 64) lit = true;
+		if (!lit) for (int r = 0; r < 3 && Sim.Build("lamp", lx + r, lz, 0) != null; r++) { }
+	}
+
+	void ClimbToMax()
+	{
+		if (!MaxGoal || Next < Steps.Count) return;
+		if (Economy()) return;
+		// Economy first: the copper street's smelter is the circuits' bottleneck (first max test: copper held at 2/s, the
 		// component factory took nine simulated hours), so it climbs to max before the types do.
 		if (Sim.At(40, -18) is { Kind.Id: "smelter" } copper && copper.Level < copper.Kind.MaxLevel)
 		{

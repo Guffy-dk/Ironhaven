@@ -32,6 +32,9 @@ public partial class HarbourSlice
 		if (pendingLoad != null) { sim.Load(pendingLoad); pendingLoad = null; Say("Game loaded"); }
 		else sim.SeedFromLayout();
 		colony.HasSave = FileAccess.FileExists(SavePath); // the menu's Load is enabled whenever a save exists
+		// The top bar shows the real preview version (it said "0.1 PREVIEW" on 0.2.1).
+		if (FileAccess.FileExists("res://preview-version.json") && Json.ParseString(FileAccess.GetFileAsString("res://preview-version.json")).AsGodotDictionary() is { } v && v.ContainsKey("version"))
+			colony.Version = $"{v["version"]} PREVIEW";
 		BuildCargo();
 	}
 
@@ -51,6 +54,7 @@ public partial class HarbourSlice
 		Node3D node;
 		string model = b.Kind.Id == "lamp" ? "nature-street_lamp_01" : $"{b.Kind.Id}-{Math.Min(b.Level, 11)}";
 		if (b.Kind.Role == ColonySim.Role.Belt) node = BeltTile(b);
+		else if (b.Kind.Role == ColonySim.Role.Wall) { simNodes[b.Id] = WallNode(b); RejoinWalls(b.X, b.Z); return; }
 		else if (!ResourceLoader.Exists($"res://assets/models/{model}.glb")) { GD.PushWarning($"no model {model}"); node = new Node3D(); AddChild(node); }
 		else
 		{
@@ -67,6 +71,8 @@ public partial class HarbourSlice
 		if (!simNodes.Remove(b.Id, out var node)) return;
 		bits.RemoveAll(p => node.IsAncestorOf(p.steel)); furnaces.RemoveAll(p => node.IsAncestorOf(p.light));
 		node.QueueFree();
+		// The barricades beside a removed one close their runs (the sim has already freed its tile).
+		if (b.Kind.Role == ColonySim.Role.Wall) RejoinWalls(b.X, b.Z);
 	}
 
 	// Loose ore and outcrops lying where a building now stands are hidden, so nothing pokes through its floor.
@@ -154,8 +160,9 @@ public partial class HarbourSlice
 	}
 
 	// ---------- hostiles, turret fire and the beam ----------
-	readonly Dictionary<int, (Node3D node, AnimationPlayer rig)> hostileNodes = new();
-	static readonly Dictionary<string, float> SpeciesScale = new() { ["runner"] = 1f, ["guard"] = 1f, ["walker"] = 1.6f, ["drowned"] = 2.2f };
+	readonly Dictionary<int, (Node3D node, AnimationPlayer rig, float top)> hostileNodes = new();
+	// Every species is a rigged, whole model now (scripts/blender/rig_*.py); the Drowned is 0.95 m tall at scale 1.
+	static readonly Dictionary<string, float> SpeciesScale = new() { ["runner"] = 1f, ["guard"] = 1f, ["walker"] = 1.6f, ["drowned"] = 1.5f };
 	void DrawHostiles(float alpha)
 	{
 		var seen = new HashSet<int>();
@@ -168,7 +175,9 @@ public partial class HarbourSlice
 				// A landing swarm is spread over a few frames (run 3: 14-88 rigged models in one frame dropped to 13 fps).
 				if (++created > 8) continue;
 				var node = Model($"creature-{h.Species}", new Vector3(h.X, 0, h.Z), 0, SpeciesScale.GetValueOrDefault(h.Species, 1f));
-				v = (node, RigOf(node)); hostileNodes[h.Id] = v;
+				v = (node, RigOf(node), SpeciesTop.GetValueOrDefault(h.Species, 1f)); hostileNodes[h.Id] = v;
+				// In a big swarm only the first few cast shadows (each skinned shadow is drawn again per cascade).
+				if (hostileNodes.Count > 30) foreach (var m in node.FindChildren("*", "MeshInstance3D", true, false)) ((MeshInstance3D)m).CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
 			}
 			float x = Mathf.Lerp(h.PrevX, h.X, alpha), z = Mathf.Lerp(h.PrevZ, h.Z, alpha), dx = h.X - h.PrevX, dz = h.Z - h.PrevZ;
 			float step = Mathf.Sqrt(dx * dx + dz * dz) * ColonySim.TicksPerSecond; // tiles per second
@@ -177,13 +186,18 @@ public partial class HarbourSlice
 			else if (sim.Find(h.TargetId) is { } t) v.node.Rotation = new Vector3(0, Mathf.Atan2(t.X - x, t.Z - z), 0);
 			if (v.rig != null)
 			{
-				string want = h.Attacking ? "attack" : "walk";
-				if (v.rig.CurrentAnimation != want && v.rig.HasAnimation(want)) v.rig.Play(want, .15f);
-				v.rig.SpeedScale = want == "walk" ? Mathf.Max(step, .2f) / .9f * (float)v.rig.GetAnimation("walk").Length : 1f;
+				// A fresh hit flinches a walking hostile; an attacking one keeps striking (its blows are what you watch).
+				bool flinch = !h.Attacking && flinchUntil.TryGetValue(h.Id, out var until) && until > simTime;
+				string want = h.Attacking ? "attack" : flinch ? "hit" : "walk";
+				bool hitPlaying = v.rig.CurrentAnimation == "hit" && v.rig.IsPlaying();
+				if (v.rig.CurrentAnimation != want && !(hitPlaying && want == "walk") && v.rig.HasAnimation(want)) v.rig.Play(want, want == "hit" ? .05f : .15f);
+				// The walk cycle covers .9 tiles, so feet keep pace with the ground; the other actions play at the game's speed.
+				v.rig.SpeedScale = v.rig.CurrentAnimation == "walk" ? Mathf.Max(step, .2f) / .9f * (float)v.rig.GetAnimation("walk").Length : gameSpeed;
 			}
+			HostileBar(h, v.node, v.top);
 		}
 		var gone = new List<int>(); foreach (var id in hostileNodes.Keys) if (!seen.Contains(id)) gone.Add(id);
-		foreach (var id in gone) { hostileNodes[id].node.QueueFree(); hostileNodes.Remove(id); }
+		foreach (var id in gone) { var v = hostileNodes[id]; hostileNodes.Remove(id); HostileGone(id, v.node, v.rig); }
 	}
 
 	// Turrets turn to their target, and each shot draws a short-lived tracer (presentation only).
@@ -201,9 +215,11 @@ public partial class HarbourSlice
 			if (b.Recoil <= 0) continue;
 			if (used == tracers.Count) { var t = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(.05f, .05f, 1f) }, MaterialOverride = tracerMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(t); tracers.Add(t); }
 			var tr = tracers[used++];
-			var from = new Vector3(b.X, Height(b.X, b.Z) + .9f, b.Z); var to = new Vector3(h.X, Height(h.X, h.Z) + .4f, h.Z);
-			tr.Visible = true; tr.Position = (from + to) / 2; tr.Scale = new Vector3(1, 1, from.DistanceTo(to));
-			tr.LookAt(to, Vector3.Up);
+			// A short streak flying from the barrel to the target over the shot's flash (a full-length line read as a rope).
+			var from = new Vector3(b.X, Height(b.X, b.Z) + .9f, b.Z); var to = new Vector3(h.X, Height(h.X, h.Z) + .3f, h.Z);
+			float flight = 1 - b.Recoil / .08f, length = Mathf.Min(1.2f, from.DistanceTo(to));
+			tr.Visible = true; tr.Position = from.Lerp(to, Mathf.Clamp(flight, .1f, .9f)); tr.Scale = new Vector3(1, 1, length);
+			if (!tr.Position.IsEqualApprox(to)) tr.LookAt(to, Vector3.Up);
 		}
 		for (int i = used; i < tracers.Count; i++) tracers[i].Visible = false;
 	}
@@ -215,12 +231,12 @@ public partial class HarbourSlice
 		if (!gamePaused && !colony.MenuOpen && !colony.HelpOpen) simClock += Mathf.Min(dt, .25f) * gameSpeed; // a long hitch does not run seconds of simulation in one frame
 		while (simClock >= ColonySim.Step)
 		{
-			sim.Advance(); simClock -= ColonySim.Step;
+			sim.Advance(); simClock -= ColonySim.Step; TakeCombatEvents();
 			if (sim.Tick % ColonySim.TicksPerSecond == 0) autoplay?.Tick();
 		}
 		float alpha = simClock / ColonySim.Step;
 		RenderingServer.GlobalShaderParameterSet("belt_time", simTime + alpha * ColonySim.Step);
-		DrawCargo(alpha); DrawHostiles(alpha); DrawFire();
+		DrawCargo(alpha); DrawHostiles(alpha); DrawFire(); DrawCombat(gamePaused || colony.MenuOpen || colony.HelpOpen ? 0 : dt);
 		if (beamPivot != null) beamPivot.Rotation = new Vector3(0, Mathf.Atan2(-Mathf.Cos(sim.BeamHeading), -Mathf.Sin(sim.BeamHeading)), 0);
 		FillView();
 	}
@@ -407,6 +423,7 @@ public partial class HarbourSlice
 	// Release what C# holds (static caches included) when the game closes, so Godot reports no leaked resources at exit.
 	public override void _ExitTree()
 	{
+		FreeCombat(); FreeWalls();
 		foreach (var r in new Resource[] { ghostOk, ghostBad, smokeProcess, smokeQuad, drillSteel, dustProcess, beltRubber, beltRail, beltRoller, beltArrow, rubberMat, railMat, arrowMat, tracerMat, terrainMat, ironOre, oreTiles })
 			r?.Dispose();
 		ghostOk = ghostBad = drillSteel = railMat = arrowMat = tracerMat = null; smokeProcess = dustProcess = null; smokeQuad = null;
@@ -441,7 +458,7 @@ public partial class HarbourSlice
 		env.SdfgiEnabled = colony.Quality == "High";
 		env.VolumetricFogEnabled = colony.Quality != "Low";
 		env.SsaoEnabled = colony.Quality != "Low";
-		sun.ShadowBlur = colony.Quality == "Low" ? 0 : 1.2f;
+		sun.ShadowBlur = colony.Quality == "Low" ? 0 : .6f;
 		GetViewport().Scaling3DScale = colony.Quality == "Low" ? .77f : 1f;
 		if (!store) return;
 		var cfg = new ConfigFile();
@@ -525,10 +542,10 @@ public partial class HarbourSlice
 	}
 	// ---------- --autoplay: the scripted player in real time ----------
 	Playthrough autoplay; float autoplayLimit; string autoplayShots; int shotIndex;
-	void StartAutoplay(float seconds, int speed, string shots)
+	void StartAutoplay(float seconds, int speed, string shots, bool maxGoal)
 	{
-		autoplay = new Playthrough(sim) { MaxGoal = true }; autoplayLimit = seconds; gameSpeed = speed; autoplayShots = shots;
-		GD.Print($"AUTOPLAY start: {autoplay.Steps.Count} steps, timber yard at {autoplay.Steps[0].X},{autoplay.Steps[0].Z}, speed {speed}×, limit {seconds:0} s real time");
+		autoplay = new Playthrough(sim) { MaxGoal = maxGoal, Survive = !maxGoal }; autoplayLimit = seconds; gameSpeed = speed; autoplayShots = shots;
+		GD.Print($"AUTOPLAY start ({(maxGoal ? "max-level test" : "campaign")}): {autoplay.Steps.Count} steps, timber yard at {autoplay.Steps[0].X},{autoplay.Steps[0].Z}, speed {speed}×, limit {seconds:0} s real time");
 		if (shots != null) DirAccess.MakeDirRecursiveAbsolute(shots);
 		_ = RunAutoplay();
 	}
@@ -549,7 +566,13 @@ public partial class HarbourSlice
 			GD.Print($"AUTOPLAY t={sim.Time:0}s swarm {sim.Wave} hostiles {sim.Hostiles.Count} buildings {sim.Buildings.Count} power {sim.PowerSupply:0}/{sim.PowerLoad:0} fps {Engine.GetFramesPerSecond()}");
 			// Follow the action: the swarm when one is on the island, otherwise the next part of the colony.
 			var v = views[view++ % views.Length];
-			if (sim.Hostiles.Count > 0) { var h = sim.Hostiles[0]; v = ("swarm", new Vector3(h.X, 0, h.Z), 16); }
+			// The fight itself: a hostile that is striking or being shot, else the one nearest the lighthouse.
+			if (sim.Hostiles.Count > 0)
+			{
+				var h = sim.Hostiles.Find(o => o.Attacking) ?? sim.Hostiles.Find(o => o.Hp < o.MaxHp);
+				if (h == null) foreach (var o in sim.Hostiles) if (h == null || o.X * o.X + o.Z * o.Z < h.X * h.X + h.Z * h.Z) h = o;
+				v = ("swarm", new Vector3(h.X, 0, h.Z), 9);
+			}
 			camera.Snap(new Vector3(v.at.X, Height(v.at.X, v.at.Z), v.at.Z), v.zoom);
 			if (autoplayShots != null)
 			{

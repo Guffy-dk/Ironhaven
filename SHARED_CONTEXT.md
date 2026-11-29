@@ -330,6 +330,69 @@ State reconciled 23 November 2026; this is a snapshot, not a scheduler configura
 - **First real GPU frames (owner's Windows PC, RTX 5070, Godot 4.4.1 .NET Vulkan Forward+; models from Blender 5.3):** `docs/design/summer/godot-2026-11-28/` (day and dusk: overview, factory, lighthouse). Render 1 showed a near-black, burnt-looking patch with a hard edge, and the dark ironstone outcrops vanished into it. Fix: the ground becomes rust-brown earth (`iron_ground` 0.21/0.135/0.095), ironstone becomes lighter blue-grey (0.30/0.29/0.30) with brighter rust streaks, the slabs are bigger, and a faint uneven 0.35 halo bleeds into the turf. A test now requires the stone to be at least 1.5× the ground's luminance. Render 2: the outcrops read and the colour is right. **Still not good enough:** from the overview the deposit is one hard-edged blob, and the slice as a whole was rejected by the owner the same day (see the next entry).
 - Windows tooling fixes: `scripts/fetch-assets.mjs` never ran its main block on Windows (hand-built `file://` URL; now `pathToFileURL`). `build_summer_harbour.py` makes its paths absolute, because Blender on Windows did not find relative texture paths. Blender 5.3 builds all 43 models with only `Material.use_nodes` deprecation warnings. Installed on the owner's PC: Git, Node LTS, .NET 8 SDK, Godot 4.4.1 .NET (portable, `%LOCALAPPDATA%\Programs\Godot-4.4.1-mono`). A full first-time setup (1 GB fetch, Blender build, Godot import) took tens of minutes; a re-render of six frames takes about 50 s.
 
+### 2026-11-29 — Claude Code — combat you can see, a bot that plays to win, and fps under big swarms
+
+- **Owner, watching the bot play preview 0.2.1 on the PC:**
+  - "No attack animations from any of the monsters. No damage numbers or anything combat related. One monster seems to fly and no mobs have animations."
+  - "Why is no proper production built to get more defence?"
+  - The real-time run with the old max-goal bot was lost at swarm 14 after 1621 s.
+- Then, during the session: "Buildings must not be repaired while being damaged; no damage taken within 3 seconds". Then "the damage text is far too big". Then "run the game, notice lots of small faults and fix them; such small annoying changes you must find yourself, look with human eyes". That last one is saved in the auto-memory as a working rule.
+- **Cause of the missing animations (verified):** `build_summer_harbour.py creatures()` exported only the body mesh of all four species. The preview therefore had no skeleton at all, not even the runner's. The Drowned and Walker are authored as parts (body + leg + arm placed at 0.22 sockets), so their GLBs were a legless torso hanging 0.75 m / 0.46 m in the air.
+- **Rigs and animations:**
+  - `rig_shore_runner.py` now takes `runner|guard`.
+  - New `rig_assembled_hostile.py` assembles the Drowned and the Walker from their parts at the 0.22 sockets. It builds root/body/upper/lower bones per limb, skins each part rigidly, and keyframes walk/attack/hit/death about world axes. It decimates to a 9k-face budget (walker 59.5k → 9.5k vertices).
+  - `creatures()` runs the rig scripts, so CI builds rigged models.
+  - Verified in Blender pose renders and in game frames.
+- **Combat presentation (`CombatView.cs`, `shaders/healthbar.gdshader`):**
+  - `ColonySim` emits combat events (HostileHit, BuildingHit, HostileDied, BuildingFell; capped at 2000 when nobody takes them).
+  - Damage numbers are Label3D, fixed screen size and small after owner feedback. They are summed per target per 0.25 s and stagger instead of covering each other: pale gold on hostiles, red on buildings.
+  - Billboard health bars over wounded hostiles and damaged buildings.
+  - A hit hostile flinches ("hit"). A dying one plays "death", lies a moment and sinks (max 40 corpses).
+  - Drowned scale 2.2 → 1.5 now that the model is whole.
+- **Repair waits for calm:** `ColonySim.RepairCalm = 3`. `Building.LastHit` is set by every blow, and `Repair` returns "Under attack: repair 3 s after the last hit" without charging.
+- **Bot that plays to win (`Playthrough.Survive`, now the default for `--autoplay`; `--autoplay-goal=max` keeps the max-level test).** Each check, in priority order:
+  1. Power: wood generators whenever load > 85 % of supply. In the real run power sat at 276/581, so every turret fired at half rate.
+  2. Core ring of guns around the lighthouse that grows with the swarms. In the earlier run the starting sentries were gone by swarm 23.
+  3. Cover: a gun beside any building under attack that no gun reaches. Two runners had chewed a far warehouse from swarm 6 to swarm 11.
+  4. Front battery: guns on the next swarm's approach just outside the outermost buildings, sized to the swarm's health/28 s, with a barricade line and a lamp.
+  5. Economy: timber, gear, iron, steel, copper and circuit lines, upgraded to level 9.
+  6. Reinforce: the approach after next, then turret upgrades from surplus.
+- **Performance, root cause (verified):**
+  - `Lit()` looped every building for every hostile each step and again inside every turret's target search. `Find(id)` was a linear search per hostile per step.
+  - At swarm 12+ the 4× game fell to 1–6 fps.
+  - Now a lamp list is rebuilt with the power each step, `Hostile.IsLit` is computed once per step, and buildings are indexed by id.
+  - The full 47-minute headless campaign went from about 4 min to 5 s of CPU, with an identical outcome.
+  - Only the first 30 hostiles cast shadows.
+- **Small faults found by looking at frames:**
+  - The top bar said "0.1 PREVIEW" on 0.2.1; it now reads `preview-version.json`, which is shipped in the export.
+  - Barricade rows carried a yellow level badge each; walls have none now.
+  - The autoplay camera now follows the fight at zoom 9 instead of the first hostile at zoom 16.
+- **Evidence:**
+  - Headless campaign with groves (`SimChecks`): **won all 25 swarms**, lighthouse at 5000 HP, 279 turrets, 17 lines, power 1500/1214.
+  - New checks: combat events, a building blow event, repair refused under attack / refused at 2 s / allowed after 3 s, and the campaign won with ≥ 20 turrets and ≥ 6 lines.
+  - Node source tests 35/35 at that point; 37/37 with the checks below.
+  - Real-time run on the PC (4×, new build): fps held 79–108 through swarm 10 with up to 45 hostiles. Previously it was 9 at the same point. It was stopped at swarm 10 to test the next changes; a full real-time campaign with all fixes has not been run.
+- **30 Nov 2026, same session, owner requests:**
+  - **"Walls look hideous and do not look connected."** New `Walls.cs`: each barricade is a post plus a run toward every neighbouring barricade, diagonals included unless a straight neighbour closes the corner. Neighbours rebuild on add and remove. Eras follow the level: weathered-pine palisade with tarred rails on a stone footing (1–4), granite with a brick cap (5–8), cast concrete (9–11). Verified in a game frame (level 1).
+  - **"Everything looks blurry, make it much sharper."** Causes found and fixed:
+    - FXAA was on (`screen_space_aa=1` → 0; MSAA 4× stays).
+    - Anisotropic filtering was 4× (now 16×).
+    - The scanned material textures were imported without mipmaps or VRAM compression, because they are loaded from code and Godot never detects them as 3D. New `scripts/texture-imports.mjs` writes BPTC high-quality + mipmaps (normal maps as normal maps); `build-godot-preview.sh` runs it before import.
+    - Mesh LOD threshold is now 0.25 px.
+    - Day fog 0.004 → 0.0015, day glow 0.35 → 0.2, contrast 1.04 → 1.08, sun shadow blur 1.2 → 0.6.
+    - Not yet judged side by side by the owner.
+  - **Belt layout ("very hard to make large builds"):**
+    - Owner: overground is a new concept and less taken from Factorio; underground is probably best for gameplay.
+    - **Decision (Claude, within the owner's delegation):** overground belt bridges with underground-belt rules (an on-ramp and an off-ramp a few tiles apart, anything may stand beneath), raised and open so what lies below stays readable.
+    - **Not started.**
+  - **Model detail pass:**
+    - Owner: "sharper and add many small details on every model"; then "a high-res image of each model separately", "transparent", "only turrets", "close-up", "wasn't it easier from the Blender model?".
+    - New `scripts/blender/render_model_sheet.py` renders a game GLB in Cycles at any size, transparent, with a shadow catcher, the game's library materials (materials.json over assets-cache textures) and a three-quarter view from above.
+    - The 12 turret renders (4 types × levels 1/5/9, 2048 px) are in `docs/design/models/turrets-blender/`.
+    - Owner plan: ChatGPT paints detail over each render into `docs/design/models/turrets-detailed/` (same file names, same form and camera, matching the art bible). Claude then adds those small details to the Blender turret models without changing their overall form.
+    - Also added: `--model-sheet=DIR` and `--model-shots=DIR` in-game capture modes (HUD-less, transparent) used on the way. The Blender path replaced them for references.
+    - Seen in the renders: the pulse turret's dish floats loose beside its column, and the turret head is identical across eras (only the base ring changes). Both are for the detail pass.
+
 ### 2026-11-29 — Claude Code — iron ore plain to see, and named (owner feedback on the hero test)
 
 - **Owner:** "It is still a little hard to see with the naked eye that there is ore, and what kind." Diagnosis from the in-game shots: the field read as rust-red mud, and the outcrops shared its hue. Nothing said "loose ore" or "iron", and the belt ore (orange balls) did not match the field.

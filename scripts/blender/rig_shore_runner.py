@@ -7,17 +7,19 @@
 #   4. keyframe walk (alternating tripod gait), attack (front legs rear up and strike), hit (recoil) and
 #      death (topple, legs curl);
 #   5. export GLB with the actions for Godot's AnimationPlayer. Presentation only: the simulation never reads it.
-# Run: blender -b --python scripts/blender/rig_shore_runner.py -- <out-dir>
+# Run: blender -b --python scripts/blender/rig_shore_runner.py -- <out-dir> [runner|guard]
 import bpy, bmesh, math, os, sys
 import numpy as np
 from mathutils import Vector
 
-OUT = os.path.abspath(sys.argv[sys.argv.index('--') + 1])
+ARGS = sys.argv[sys.argv.index('--') + 1:]
+OUT = os.path.abspath(ARGS[0])
+KIND = ARGS[1] if len(ARGS) > 1 else 'runner'  # runner or guard: the same scanned crab, the guard larger
 SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'docs', 'design', 'coastal-creatures.blend')
 LEGS = 8
 
 bpy.ops.wm.open_mainfile(filepath=SOURCE)
-body = bpy.data.objects['runner.body.crab']
+body = bpy.data.objects[f'{KIND}.body.crab']
 for o in list(bpy.data.objects):
     if o != body: bpy.data.objects.remove(o, do_unlink=True)
 bpy.context.view_layer.objects.active = body; body.select_set(True)
@@ -47,7 +49,7 @@ for s in sectors:
 print('legs found', len(tips))
 
 # 2. Armature: root → body; each leg hip (on the shell edge) → knee (raised) → tip.
-arm_data = bpy.data.armatures.new('runner-rig'); rig = bpy.data.objects.new('runner-rig', arm_data)
+arm_data = bpy.data.armatures.new(f'{KIND}-rig'); rig = bpy.data.objects.new(f'{KIND}-rig', arm_data)
 bpy.context.collection.objects.link(rig); bpy.context.view_layer.objects.active = rig
 bpy.ops.object.mode_set(mode='EDIT')
 eb = arm_data.edit_bones
@@ -141,6 +143,6 @@ bpy.ops.object.mode_set(mode='OBJECT')
 
 # 5. Export with every action as a named animation.
 bpy.ops.object.select_all(action='DESELECT'); rig.select_set(True); body.select_set(True)
-bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, 'creature-runner.glb'), export_format='GLB', use_selection=True,
+bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, f'creature-{KIND}.glb'), export_format='GLB', use_selection=True,
                           export_animations=True, export_animation_mode='NLA_TRACKS', export_image_format='JPEG', export_jpeg_quality=88)
-print('RIGGED runner: legs', len(legs), 'vertices', len(co), 'actions', [a.name for a in bpy.data.actions])
+print(f'RIGGED {KIND}: legs', len(legs), 'vertices', len(co), 'actions', [a.name for a in bpy.data.actions])

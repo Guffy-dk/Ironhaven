@@ -845,14 +845,15 @@ def lighthouse():
     export('lighthouse')
 
 def creatures():
-    source = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'docs', 'design', 'coastal-creatures.blend')
-    for kind, name in [('runner', 'runner.body.crab'), ('guard', 'guard.body.crab'), ('drowned', 'drowned.body.horror-monster'), ('walker', 'walker.body.horror-monster')]:
-        bpy.ops.wm.open_mainfile(filepath=source)
-        keep = bpy.data.objects[name]
-        for o in list(bpy.data.objects):
-            if o != keep: bpy.data.objects.remove(o, do_unlink=True)
-        keep.select_set(True); bpy.context.view_layer.objects.active = keep
-        bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, f'creature-{kind}.glb'), export_format='GLB', use_selection=True, export_image_format='JPEG', export_jpeg_quality=88)
+    # Every species rigged and animated (walk, attack, hit, death), each in its own Blender process (owner, 29 Nov 2026:
+    # the preview exported the bare bodies: no animation at all, and the legless Drowned and Walker hung in the air).
+    # Runner and guard: the scanned crab with a skeleton found from its legs. Drowned and walker: assembled from their
+    # authored parts at the 0.22 sockets.
+    import subprocess
+    here = os.path.dirname(os.path.abspath(__file__))
+    for script, kind in [('rig_shore_runner.py', 'runner'), ('rig_shore_runner.py', 'guard'), ('rig_assembled_hostile.py', 'drowned'), ('rig_assembled_hostile.py', 'walker')]:
+        subprocess.run([bpy.app.binary_path, '-b', '--python', os.path.join(here, script), '--', OUT, kind], check=True)
+        assert os.path.exists(os.path.join(OUT, f'creature-{kind}.glb')), kind
 
 def conifer(pid, cards_per_tree=2600, card_size=(.7, 1.15)):
     # Game-ready conifer from a scanned tree whose needles are millions of real triangles (unusable in a
