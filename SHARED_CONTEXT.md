@@ -333,7 +333,13 @@ State reconciled 23 November 2026; this is a snapshot, not a scheduler configura
 ### 2026-11-30 — Claude Code — preview 0.2.2 released to the patcher (owner: "Yes, release 0.2.2")
 
 - The owner approved the release in chat. godot/preview-version.json 0.2.2. PREVIEW_NOTES.md lists the new content: animated monsters, damage numbers and health bars, belt bridges, connected barricades, detailed turrets, sharper rendering, swarm performance, and the 3 s repair rule.
-- Tag preview-v0.2.2 on branch ccr-6dd57fd4-9a8hab, built by elease-preview.yml (Linux CI with Blender 4.3.2; first CI build of the rigged creatures, turret details and texture-import step). The result is recorded below when the run finishes.
+- Tag preview-v0.2.2 on branch ccr-6dd57fd4-9a8hab, built by elease-preview.yml (Linux CI with Blender 4.3.2; first CI build of the rigged creatures, turret details and texture-import step).
+- **Verified 30 Nov 2026:**
+  - Run 46457135528 succeeded: preview and patcher jobs both green.
+  - Release Ironhaven Godot preview 0.2.2 (playtest) (prerelease) carries the Windows zip (844 MB), the Linux tar (836 MB), both manifests and Ironhaven-Patcher.exe (24 KB, same as 0.2.1).
+  - previews/channel.json on main = preview-v0.2.2.
+  - Direct link: https://github.com/Guffy-dk/Ironhaven/releases/download/preview-v0.2.2/Ironhaven-Patcher.exe
+  - Not yet installed and played through the patcher on the owner's PC.
 
 ### 2026-11-29 — Claude Code — combat you can see, a bot that plays to win, and fps under big swarms
 
