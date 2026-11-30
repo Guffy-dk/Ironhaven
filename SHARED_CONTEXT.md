@@ -330,6 +330,99 @@ State reconciled 23 November 2026; this is a snapshot, not a scheduler configura
 - **First real GPU frames (owner's Windows PC, RTX 5070, Godot 4.4.1 .NET Vulkan Forward+; models from Blender 5.3):** `docs/design/summer/godot-2026-11-28/` (day and dusk: overview, factory, lighthouse). Render 1 showed a near-black, burnt-looking patch with a hard edge, and the dark ironstone outcrops vanished into it. Fix: the ground becomes rust-brown earth (`iron_ground` 0.21/0.135/0.095), ironstone becomes lighter blue-grey (0.30/0.29/0.30) with brighter rust streaks, the slabs are bigger, and a faint uneven 0.35 halo bleeds into the turf. A test now requires the stone to be at least 1.5× the ground's luminance. Render 2: the outcrops read and the colour is right. **Still not good enough:** from the overview the deposit is one hard-edged blob, and the slice as a whole was rejected by the owner the same day (see the next entry).
 - Windows tooling fixes: `scripts/fetch-assets.mjs` never ran its main block on Windows (hand-built `file://` URL; now `pathToFileURL`). `build_summer_harbour.py` makes its paths absolute, because Blender on Windows did not find relative texture paths. Blender 5.3 builds all 43 models with only `Material.use_nodes` deprecation warnings. Installed on the owner's PC: Git, Node LTS, .NET 8 SDK, Godot 4.4.1 .NET (portable, `%LOCALAPPDATA%\Programs\Godot-4.4.1-mono`). A full first-time setup (1 GB fetch, Blender build, Godot import) took tens of minutes; a re-render of six frames takes about 50 s.
 
+### 2026-12-01 — Owner backlog from a ChatGPT summary (owner: "take only the relevant parts not already discussed")
+
+- Source: the owner pasted a ChatGPT brief built from SHARED_CONTEXT @4fa0057, releases.js and the old docs. Only items **new relative to this session's decisions** are kept here. Already decided or done items are not repeated: title screen, difficulty selector, new colony from nothing, box/Shift selection, group pause/repair/dismantle, belt bridges, connected barricades, 3 s repair rule, animated hostiles, sound later.
+- **Standing rules restated by the owner:**
+  - No public release or patcher promotion without the owner's explicit word.
+  - Internal builds carry the source commit, a build id and test artefacts.
+  - Godot preview keeps its own version track; preview 0.2.x and the old public 0.22.x are different tracks.
+  - Re-create from scratch: no copying or translating old JavaScript/Three.js/Electron code, CSS, shaders or assets.
+  - Report in Danish.
+  - Platform: the latest documented desktop decision is Windows x64 + Linux x64 (it superseded Windows-only for the old game; CLAUDE.md still says Windows-only; the preview already ships both).
+- **First delivery (building tools and difficulty), new specifics:**
+  - Difficulties named **Relaxed / Standard / Veteran**, data-driven and saved with the world.
+    - Veteran has **at least Standard's prep time**. The current Hard has less (180 s vs 240 s) and must change.
+    - Old Standard reference: 120 s to the first swarm, and **110 s counted from the end of a fight** to the next swarm.
+    - The **first Abyss Walker is milder**; later walkers are tested separately.
+  - Selection: no conflict with belt drag, placement, pan or UI panels; show how many are selected.
+  - **Copy/paste (Ctrl+C / Ctrl+V):**
+    - keeps relative positions, types, directions and machine settings (pause, dispatch);
+    - never copies materials, ammunition or buffers;
+    - shows the **total price and what is missing**, marks invalid tiles;
+    - places **all or nothing**: a rejection leaves world and stock intact.
+  - **Move group (M / Move):**
+    - a move preview; buildings keep identity, level, state and settings;
+    - validates terrain, deposits, bounds and other buildings, also where the old and new areas overlap; an invalid plan is rejected;
+    - **Shift-confirm packs the invalid ones into an inventory** (e.g. a miner moved off its deposit), with no duplication;
+    - **recently attacked buildings cannot be moved or dismantled**, and the lighthouse cannot be moved under attack.
+  - **Group upgrade:** U upgrades one building or a group of the same type in **one transaction with the total price**, and says exactly why a refusal happened.
+  - **Belts:**
+    - a full route preview before building;
+    - **R / Shift+R turn the route while dragging**;
+    - a rejected route places nothing and turns no existing belt;
+    - ends join, and corners and merges show direction.
+  - Barricades can be placed in rows.
+  - **Turret range and sawmill work area** are shown while placing.
+  - **Acceptance test:**
+    - one colony per difficulty, saved and reloaded;
+    - copy a mixed factory and paste it legally, then with too few materials, then over a blocked spot;
+    - move an area across its own old place; move a miner off its deposit and use the Shift flow;
+    - upgrade and dismantle a group;
+    - try the build and selection keys during an attack and with a dialog open.
+- **Later deliveries** (not discussed before; order as the brief gives it):
+  - **Factory, storage and logistics:**
+    - Sawmill with a rotatable output that can ship wood on belts.
+    - Output blocking never discards goods.
+    - Machines' Send/Receive settings let compatible neighbours share output.
+    - **Shared storage with physical ownership**: a warehouse's physical stock is a subset of the colony stock, its output draws only its own goods (with an export reserve), and the UI shows one shared capacity plus local fill. A forward-facing warehouse output can feed one item or a neighbour's recipe.
+    - **Dispatch hub**: in 1, straight 2, left 3, right 4 relative to its rotation; quotas, 0 = off, even split, filters, buffer, clear blocked behaviour. Shown connections. Not the old transfer relay or the "Machine/Forward/Return" wording.
+    - **Diagnostics**:
+      - I opens a report (stock, measured production, possible demand, net per minute) and B shows bottlenecks;
+      - the inspector explains missing input, full output, no power, ammunition and the next upgrade gain;
+      - previews show illustrated materials and exact shortfalls;
+      - **Find turret** on an ammo warning.
+    - **Industrial depth**: ore press, coal finery, precision bearings, marine generator; harbour chain crusher → aggregate → refractory bricks; coal → coke; concentrate/coke/copper → marine alloy; wood/coal → resin → cables / hull panels; hydraulics → freight frames; switchgear; Harbor Equipment. Watch switchgear starving the component factory: measure with fixed dispatch, not automatic storage rotation.
+    - **Harbour projects** at the lighthouse: Harbor Grid (fuel-free power), Dock Depot (storage), Resupply Shipment (repeatable coal/copper import after unlock), data-driven and saved. Also reinforced breakwaters, signal masts and Coast Watch towers. Projects can be finished after the victory.
+  - **Campaign:**
+    - After swarm 25, a victory screen with an active **Continue endlessly** choice: the same colony, keeping the victory, with no final swarm number, and meaningful endless goals.
+    - Hostiles **route around trees**.
+    - Industry threats are told apart from Core Hunters.
+    - The incoming-attack panel shows direction, time, hostiles and current/next round bonuses.
+    - Species roster includes **Fog Spitter** (missing in Godot).
+  - **Light:**
+    - beam direction on the minimap and a clear **Resume auto light**;
+    - light can slow, reveal armour and help turrets acquire targets, per species;
+    - lamps keep power use, vulnerability and enemy reactions;
+    - light must not pin a swarm forever or scatter it so every flank needs defence from wave 1.
+  - **Defence:**
+    - Pulse needs power and ammunition.
+    - Show generation, load and reserve separately.
+    - Levels and milestones must matter, so one maxed turret cannot carry the campaign (historic 30 turret / 21 belt levels are a reference, not locked numbers).
+    - Measure the threat curve before tuning.
+  - **Presentation:**
+    - Readability wins over material realism.
+    - Mineable tiles visible while placing.
+    - Plain numbers in the UI (Roman numerals only on physical signs).
+    - Movable, minimisable, closable, restorable panels (inspector, map, colony) with layout reset.
+    - **Grouped Escape pages**: Save & load, Settings, Multiplayer, Colony tools, Help.
+    - Reducible UI motion.
+    - A skippable **Loeth Studios intro** (needs a Godot-native version).
+  - **Saves:**
+    - versioned schema;
+    - separate **autosaves**, **rolling pre-swarm checkpoints**, retry with prep time;
+    - native **backup import/export**;
+    - save training step, dispatch programs, projects, difficulty and victory/endless state.
+    - Old Electron worlds only by a separate validated migration, if the owner asks.
+  - **Field Training**: a skippable in-world tutorial building working iron and gear lines, defence, light and transport, with a countdown that leaves room to learn. Separate device settings (graphics, window) from portable preferences.
+  - **Co-op up to 4** (host-authoritative, invitation without port forwarding, validated across networks). **Modding**: a bounded Godot-native data stage with a documented API and an example mod, only if prioritised; no Factorio-compatibility or Workshop promises. Steam features only when verified.
+  - **Testing practice:**
+    - about 35 parallel automated runs over strategies, difficulties and seeds, with holdouts;
+    - include a win at 25, a voluntary continuation, and a weak single-turret control;
+    - use earned resources and normal commands; mark fixtures;
+    - store raw data, comparison and a short report on GitHub; report defeats and time limits;
+    - visual changes come with in-game captures from the relevant build; GPU times measure finished frames.
+
 ### 2026-12-01 — Claude Code — a real game: title screen, difficulty, a new colony from nothing, multi-select
 
 - **Owner, after seeing the patcher:**
