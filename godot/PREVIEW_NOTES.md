@@ -23,7 +23,7 @@ Install and update it from the Ironhaven patcher (choose **Godot preview**). The
 
 **New in 0.2.1:** working menu, settings, save and load, help, and beam control.
 
-**Since 0.2.1 (next preview):** animated monsters with attacks and deaths, damage numbers and health bars, belt bridges, connected barricades, detailed turrets, sharper rendering, and much better performance in big swarms. Repairs wait until a building has been out of combat for 3 seconds.
+**New in 0.2.2:** animated monsters with attacks and deaths, damage numbers and health bars, belt bridges, connected barricades, detailed turrets, sharper rendering, and much better performance in big swarms. Repairs wait until a building has been out of combat for 3 seconds.
 
 **Not in this preview yet:** sound, multiplayer, the tutorial and moving buildings.
 Please report anything that breaks, looks wrong or feels slow.

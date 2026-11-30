@@ -330,6 +330,11 @@ State reconciled 23 November 2026; this is a snapshot, not a scheduler configura
 - **First real GPU frames (owner's Windows PC, RTX 5070, Godot 4.4.1 .NET Vulkan Forward+; models from Blender 5.3):** `docs/design/summer/godot-2026-11-28/` (day and dusk: overview, factory, lighthouse). Render 1 showed a near-black, burnt-looking patch with a hard edge, and the dark ironstone outcrops vanished into it. Fix: the ground becomes rust-brown earth (`iron_ground` 0.21/0.135/0.095), ironstone becomes lighter blue-grey (0.30/0.29/0.30) with brighter rust streaks, the slabs are bigger, and a faint uneven 0.35 halo bleeds into the turf. A test now requires the stone to be at least 1.5× the ground's luminance. Render 2: the outcrops read and the colour is right. **Still not good enough:** from the overview the deposit is one hard-edged blob, and the slice as a whole was rejected by the owner the same day (see the next entry).
 - Windows tooling fixes: `scripts/fetch-assets.mjs` never ran its main block on Windows (hand-built `file://` URL; now `pathToFileURL`). `build_summer_harbour.py` makes its paths absolute, because Blender on Windows did not find relative texture paths. Blender 5.3 builds all 43 models with only `Material.use_nodes` deprecation warnings. Installed on the owner's PC: Git, Node LTS, .NET 8 SDK, Godot 4.4.1 .NET (portable, `%LOCALAPPDATA%\Programs\Godot-4.4.1-mono`). A full first-time setup (1 GB fetch, Blender build, Godot import) took tens of minutes; a re-render of six frames takes about 50 s.
 
+### 2026-11-30 — Claude Code — preview 0.2.2 released to the patcher (owner: "Yes, release 0.2.2")
+
+- The owner approved the release in chat. godot/preview-version.json 0.2.2. PREVIEW_NOTES.md lists the new content: animated monsters, damage numbers and health bars, belt bridges, connected barricades, detailed turrets, sharper rendering, swarm performance, and the 3 s repair rule.
+- Tag preview-v0.2.2 on branch ccr-6dd57fd4-9a8hab, built by elease-preview.yml (Linux CI with Blender 4.3.2; first CI build of the rigged creatures, turret details and texture-import step). The result is recorded below when the run finishes.
+
 ### 2026-11-29 — Claude Code — combat you can see, a bot that plays to win, and fps under big swarms
 
 - **Owner, watching the bot play preview 0.2.1 on the PC:**
