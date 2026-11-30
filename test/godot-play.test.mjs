@@ -73,7 +73,7 @@ test('the max goal is tested: one building of every type to its top level (owner
  assert.match(play,/public bool MaxGoal;/);assert.match(play,/if \(n > Sim\.Capacity\) \{ MoreStorage\(\); return; \}/,'builds storage when a price exceeds capacity');
  assert.match(checks,/foreach \(var kind in ColonySim\.Kinds\.Keys\) check\(tp\.Maxed\.Contains\(kind\)/,'every type must reach max');
  assert.match(view,/new Playthrough\(sim\) \{ MaxGoal = maxGoal, Survive = !maxGoal \}/,'--autoplay-goal=max pursues the same goal');
- assert.match(play,/public static readonly Line\[\] Expansion =/,'extra production lines before the climb');assert.match(play,/bool full = Sim\.Stock\[made\] > Stockpile;/,'overstocked machines are paused');
+ assert.match(play,/public static readonly Line\[\] Expansion =/,'extra production lines before the climb');assert.match(play,/int cap = MaxGoal \? Stockpile : Math\.Min\(600, Math\.Max\(100, Sim\.Capacity \/ 5\)\);/,'overstocked machines are paused');
  assert.match(checks,/top\.Time < 120 \* 60/,'every type at max within two hours of play');
 });
 test('the scripted player plays the campaign to win: defence on each swarm\'s approach and the production behind it (owner, 29 Nov 2026)',async()=>{
@@ -128,7 +128,29 @@ test('the patcher offers only the Godot game and reads its releases as Godot rel
  // Both patchers parse the release with their channel's tag prefix (they used the game's and rejected preview-v tags).
  assert.match(u,/internal async Task<GameRelease> Latest\(\) \{ return GameRelease\.FromJson\(await LatestReleaseJson\(\)\.ConfigureAwait\(false\), channel\); \}/);
  for(const src of [p,linux]){assert.match(src,/release = await updates\.Latest\(\);/);assert.doesNotMatch(src,/GameRelease\.FromJson\(await updates\.LatestReleaseJson\(\)\)/);}
-});test('barricades join into one wall in any direction (owner, 29 Nov 2026: "walls look hideous")',async()=>{
+});test('a real start: title screen, difficulty, a new colony from nothing, end screens (owner, 1 Dec 2026)',async()=>{
+ const sim=await read('godot/scripts/ColonySim.cs'),view=await read('godot/scripts/SimView.cs'),title=await read('godot/scripts/HudTitle.cs'),cv=await read('godot/scripts/ColonyView.cs'),play=await read('godot/scripts/Playthrough.cs'),checks=await read('godot/tests/SimChecks.cs');
+ for(const d of ['Easy','Normal','Hard'])assert.match(sim,new RegExp(`\\[Difficulty\\.${d}\\] = new\\("${d}"`),d);
+ assert.match(sim,/public void StartNew\(Difficulty level\)/);assert.match(sim,/Build\("lighthouse", 0, 0, 0, 1, free: true\);/);
+ assert.match(sim,/int count = \(int\)MathF\.Round\(SwarmSize\(Wave\) \* Rule\.Count\);/,'difficulty scales the swarms');
+ // A player launch shows the title over a fresh colony; the hero-test colony is only for review captures.
+ assert.match(view,/else \{ sim\.StartNew\(ColonySim\.Difficulty\.Normal\); colony\.TitleOpen = true;/);
+ assert.match(view,/bool hero = Array\.Exists\(args, a => a\.StartsWith\("--capture"\) \|\| a\.StartsWith\("--benchmark"\) \|\| a == "--showcase"\);/);
+ for(const a of ['continue','newGame','settings','quit','titleBack'])assert.ok(title.includes(`"${a}"`),a);
+ assert.match(title,/var action = "start:" \+ level;/,'one start button per difficulty');
+ for(const a of ['restart','mainMenu','quit'])assert.ok(title.includes(`"${a}"`),'end screen: '+a);
+ assert.match(cv,/public bool Blocking => MenuOpen \|\| HelpOpen \|\| TitleOpen;/,'the clock stops behind the title');
+ assert.match(play,/public static List<Step> Opening\(\)/,'the scripted player opens from nothing');
+ assert.match(checks,/check\(win\.Won, \$"\{level\}: the scripted player wins a new game/,'Easy and Normal are won from a new game in the tests');
+});
+test('several buildings at once: box drag, Shift-click, group actions (owner, 1 Dec 2026)',async()=>{
+ const sel=await read('godot/scripts/Selection.cs'),slice=await read('godot/scripts/HarbourSlice.cs'),hud=await read('godot/scripts/HudGroup.cs'),view=await read('godot/scripts/SimView.cs');
+ assert.match(slice,/if \(from\.DistanceTo\(mb\.Position\) > 10\) BoxSelect\(from, mb\.Position, mb\.ShiftPressed\);/);
+ assert.match(sel,/void ClickSelect\(Vector3 p, bool add\)/);assert.match(sel,/bool GroupAct\(string action\)/);
+ for(const a of ['upgrade','pause','repair','dismantle','clearGroup'])assert.ok(hud.includes(`"${a}"`),a);
+ assert.match(view,/if \(GroupAct\(action\)\) return;/,'U, P and Q act on the whole group');
+});
+test('barricades join into one wall in any direction (owner, 29 Nov 2026: "walls look hideous")',async()=>{
  const walls=await read('godot/scripts/Walls.cs'),view=await read('godot/scripts/SimView.cs');
  assert.match(walls,/foreach \(var \(dx, dz\) in WallDiagonal\)/,'diagonal neighbours join too');assert.match(walls,/!IsWall\(b\.X \+ dx, b\.Z\) && !IsWall\(b\.X, b\.Z \+ dz\)/,'unless a straight neighbour closes the corner');
  assert.match(view,/Role\.Wall\) \{ simNodes\[b\.Id\] = WallNode\(b\); RejoinWalls\(b\.X, b\.Z\); return; \}/);

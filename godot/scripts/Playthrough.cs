@@ -21,6 +21,32 @@ public class Playthrough
 
 	// The copper street (north-east, kept free of trees) and the coal yard (south): every chain, each machine's back against
 	// a warehouse that feeds it, its front onto a belt into the next warehouse.
+	// The opening from a new game (owner, 1 Dec 2026: a new game is the lighthouse and a little stock, no prebuilt
+	// factory). Iron first, delivered straight into the lighthouse (a warehouse costs more than the starting stock):
+	// a drill on the ore field → belt → smelter → belt east and south into the lighthouse; a second drill joins the line;
+	// then an assembler with its back to the lighthouse (it draws plates from storage) sends gears round a short belt home.
+	public static List<Step> Opening()
+	{
+		var s = new List<Step> { new("drill", -24, -5, 0) };
+		s.AddRange(Belt(-22, -5, -20, -5));                // into the smelter's back (west side)
+		s.Add(new("smelter", -18, -5, 0));
+		s.AddRange(Belt(-16, -5, -1, -5)); s.AddRange(Belt(0, -5, 0, -2)); // plates east, then south into the lighthouse
+		// A second drill with its own smelter; its plates join the plate belt from the north.
+		s.Add(new("drill", -24, -10, 0)); s.AddRange(Belt(-22, -10, -20, -10)); s.Add(new("smelter", -18, -10, 0)); s.AddRange(Belt(-16, -10, -16, -6));
+		s.Add(new("assembler", 3, 0, 0));
+		s.AddRange(Belt(5, 0, 5, 2)); s.AddRange(Belt(5, 3, 2, 3)); s.AddRange(Belt(1, 3, 1, 2)); // gears round into the lighthouse
+		return s;
+	}
+
+	public static List<Step> Plan(int sawX, int sawZ, bool fresh)
+	{
+		var plan = Plan(sawX, sawZ);
+		if (!fresh) return plan;
+		// The sawmill first (wood is the scarcest start), then the iron and gears opening, then the rest of the plan.
+		plan.InsertRange(1, Opening());
+		return plan;
+	}
+
 	public static List<Step> Plan(int sawX, int sawZ)
 	{
 		// The timber yard: a sawmill at a grove, its wood on a short belt into a warehouse (until that stands, the
@@ -55,7 +81,8 @@ public class Playthrough
 	public readonly List<string> Log = new();
 	public string Stuck;                               // a step that could not be built for a reason other than cost
 
-	public Playthrough(ColonySim sim, int sawX, int sawZ) { Sim = sim; Steps = Plan(sawX, sawZ); }
+	// A new game (no smelter yet) gets the opening; the hero-test colony goes straight to the plan.
+	public Playthrough(ColonySim sim, int sawX, int sawZ) { Sim = sim; Steps = Plan(sawX, sawZ, !sim.Buildings.Exists(b => b.Kind.Id == "smelter")); }
 	public Playthrough(ColonySim sim) : this(sim, TimberYard(sim).x, TimberYard(sim).z) { }
 
 	// A sawmill spot beside a grove (at least six trees in reach) with room east of it for the belt and a warehouse.
@@ -81,6 +108,9 @@ public class Playthrough
 	{
 		foreach (var s in ColonySim.Stored) LowestStock = Math.Min(LowestStock, Sim.Stock[s]);
 		foreach (var b in Sim.Buildings) if (b.Kind.Role == ColonySim.Role.Belt) foreach (var c in b.Cargo) OnBelts.Add(c.Item);
+		// A player does not turn every plate into gears: a machine whose product piles up waits (third max test, and the
+		// first new-game run, where gears reached 500 while the plan starved for plates).
+		PauseOverstock();
 		// Repair what the swarms damaged, as a player would.
 		foreach (var b in Sim.Buildings.ToArray()) if (b.Hp < ColonySim.MaxHp(b) * .6f) Sim.Repair(b.Id);
 		// Playing to win, the defence comes first whenever a swarm is close or on the island.
@@ -98,9 +128,13 @@ public class Playthrough
 					for (int dx = -r; dx <= r && error != null; dx++)
 						for (int dz = -r; dz <= r && error != null; dz++)
 							if (Sim.Blocker(s.Kind, s.X + dx, s.Z + dz) == null) { error = Sim.Build(s.Kind, s.X + dx, s.Z + dz, s.Dir); }
-			if (error == null) { Log.Add($"{Sim.Time,7:0}s built {s.Kind} at {s.X},{s.Z}"); Next++; continue; }
+			if (error == null) { Log.Add($"{Sim.Time,7:0}s built {s.Kind} at {s.X},{s.Z}"); Next++; waitingSince = -1; continue; }
 			if (!error.StartsWith("Need")) { Stuck = $"{s.Kind} at {s.X},{s.Z}: {error}"; Log.Add($"{Sim.Time,7:0}s cannot build {Stuck}"); Next++; continue; }
-			return; // wait for materials
+			// Waiting for materials. A player who waits long grows production meanwhile (new-game run: the plan sat on a
+			// foundry for twenty minutes while the guns ate every gear).
+			if (waitingSince < 0) waitingSince = Sim.Time;
+			if (Survive && Sim.Time - waitingSince > 60) Economy();
+			return;
 		}
 		if (Survive) { if (!Guard() && !Economy()) Reinforce(); return; }
 		Defend();
@@ -256,19 +290,24 @@ public class Playthrough
 	}
 
 	int storeRing;
+	void PauseOverstock()
+	{
+		// Enough of a product to build and fight with; beyond it the machine waits and its plates go elsewhere.
+		// (The max-level test climbs to prices beyond that, so it keeps the old Stockpile.)
+		int cap = MaxGoal ? Stockpile : Math.Min(600, Math.Max(100, Sim.Capacity / 5));
+		foreach (var b in Sim.Buildings)
+			if (b.Kind.Role == ColonySim.Role.Machine && b.Kind.Id != "smelter")
+			{
+				bool full = Sim.Stock[b.Kind.Recipes[0].Output] > cap;
+				if (full != b.Paused) Sim.TogglePause(b.Id);
+			}
+	}
+
 	// The economy a player grows: pause what is overstocked, build the expansion lines, then speed the lines up.
 	// True while there is still economy work to do.
 	bool Economy()
 	{
-		// Pause what is overstocked so its inputs go where they are short (third max test: steel, gears and components
-		// piled up to 8000 while plates ran dry); smelters keep running, plates and copper are the base of everything.
-		foreach (var b in Sim.Buildings)
-			if (b.Kind.Role == ColonySim.Role.Machine && b.Kind.Id != "smelter")
-			{
-				string made = b.Kind.Recipes[0].Output;
-				bool full = Sim.Stock[made] > Stockpile;
-				if (full != b.Paused) Sim.TogglePause(b.Id);
-			}
+		// Overstocked machines are paused every check by PauseOverstock (a second, looser rule here undid it each second).
 		if (Expand()) return true;
 		// Then speed the lines up: every line machine to level 6, cheapest first (second max test: plates were the limit).
 		ColonySim.Building slow = null;
@@ -286,6 +325,7 @@ public class Playthrough
 	// before the factories, with a barricade line in front and a lamp so the guns get more time. The battery grows with the
 	// swarm's total health; gears (gun and mortar ammunition) are the first thing the economy makes.
 	public bool Survive;
+	float waitingSince = -1;
 	public int TurretsBuilt, WallsBuilt;
 	public static float SwarmHitPoints(int wave)
 	{

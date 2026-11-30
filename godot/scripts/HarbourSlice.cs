@@ -13,7 +13,7 @@ public partial class HarbourSlice : Node3D
 	readonly List<Walker> walkers = new();
 	readonly RandomNumberGenerator rng = new() { Seed = 417 };
 	WorldEnvironment world; DirectionalLight3D sun; SpotLight3D beam; Node3D beamPivot; GameCamera camera;
-	bool dusk;
+	bool dusk; float titleDrift;
 
 	public override void _Ready()
 	{
@@ -42,7 +42,7 @@ public partial class HarbourSlice : Node3D
 		if (Array.IndexOf(off, "trees") >= 0) foreach (var mm in FindChildren("*", "MultiMeshInstance3D", false, false)) ((Node3D)mm).Visible = false; // all scatter
 		if (Array.IndexOf(off, "hud") >= 0) hud.Visible = false;
 		// The player's settings (display, vsync, quality); review captures, benchmarks and autoplay keep their own.
-		bool tooling = Array.Exists(args, a => a.StartsWith("--capture") || a.StartsWith("--model-sheet") || a.StartsWith("--model-shots") || a.StartsWith("--bridge-shot") || a.StartsWith("--benchmark") || a.StartsWith("--autoplay") || a == "--showcase" || a.StartsWith("--uitest"));
+		bool tooling = Array.Exists(args, a => a.StartsWith("--capture") || a.StartsWith("--model-sheet") || a.StartsWith("--model-shots") || a.StartsWith("--bridge-shot") || a.StartsWith("--title-shot") || a.StartsWith("--select-shot") || a.StartsWith("--start-shot") || a.StartsWith("--benchmark") || a.StartsWith("--autoplay") || a == "--showcase" || a.StartsWith("--uitest"));
 		if (!tooling) LoadSettings();
 		var bench = Array.Find(args, a => a.StartsWith("--benchmark"));
 		if (bench != null)
@@ -82,6 +82,14 @@ public partial class HarbourSlice : Node3D
 		if (capture != null) _ = Capture(capture.Substring("--capture=".Length));
 		var sheet = Array.Find(args, a => a.StartsWith("--model-sheet="));
 		if (sheet != null) _ = ModelSheet(sheet.Substring("--model-sheet=".Length));
+		// --title-shot=DIR: the title page and the difficulty page as a player first sees them; --start-shot=DIR: the first
+		// view of a new game (review of the new-game flow, owner 1 Dec 2026).
+		var titleShot = Array.Find(args, a => a.StartsWith("--title-shot="));
+		if (titleShot != null) _ = TitleShot(titleShot.Substring("--title-shot=".Length));
+		var selectShot = Array.Find(args, a => a.StartsWith("--select-shot="));
+		if (selectShot != null) _ = SelectShot(selectShot.Substring("--select-shot=".Length));
+		var startShot = Array.Find(args, a => a.StartsWith("--start-shot="));
+		if (startShot != null) _ = StartShot(startShot.Substring("--start-shot=".Length));
 		var bridgeShot = Array.Find(args, a => a.StartsWith("--bridge-shot="));
 		if (bridgeShot != null) _ = BridgeShot(bridgeShot.Substring("--bridge-shot=".Length));
 		var shots = Array.Find(args, a => a.StartsWith("--model-shots="));
@@ -689,19 +697,32 @@ public partial class HarbourSlice : Node3D
 		if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F1 }) { Act("help"); return; }
 		if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape })
 		{
-			if (colony.HelpOpen) Act("help"); else if (colony.MenuOpen) Act("resume");
-			else if (colony.ActiveTool != null) Place(null); else if (colony.SelectedId != null) Select(null); else Act("menu");
+			if (colony.TitleOpen) { if (colony.SettingsOpen) Act("settings"); else if (colony.TitleStep != "main") Act("titleBack"); }
+			else if (colony.HelpOpen) Act("help"); else if (colony.MenuOpen) Act("resume");
+			else if (colony.ActiveTool != null) Place(null); else if (colony.Group.Count > 0) Act("clearGroup"); else if (colony.SelectedId != null) Select(null); else Act("menu");
 			return;
 		}
-		if (colony.MenuOpen || colony.HelpOpen) return; // the world waits while the menu or help is open
+		if (colony.Blocking) return; // the world waits while the title, the menu or help is open
 		if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true })
 		{
-			if (colony.ActiveTool != null) Place(null); else Select(null);
+			if (colony.ActiveTool != null) Place(null); else { Select(null); Act("clearGroup"); }
 		}
-		if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } mb && colony.ActiveTool == null && camera.GroundAt(mb.Position) is Vector3 p)
+		// Selecting (owner, 1 Dec 2026: "you cannot mark things or multitask"): a click picks one building, Shift-click adds
+		// or removes it from a group, and a drag draws a box that takes everything inside it (belts too).
+		if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } mb && colony.ActiveTool == null)
 		{
-			var hit = colony.Buildings.Find(b => Mathf.Abs(p.X - b.X) <= b.Footprint / 2f && Mathf.Abs(p.Z - b.Z) <= b.Footprint / 2f);
-			Select(hit?.Id);
+			if (mb.Pressed) { boxStart = mb.Position; colony.BoxX0 = colony.BoxX1 = mb.Position.X; colony.BoxY0 = colony.BoxY1 = mb.Position.Y; }
+			else if (boxStart is Vector2 from)
+			{
+				boxStart = null; colony.BoxActive = false;
+				if (from.DistanceTo(mb.Position) > 10) BoxSelect(from, mb.Position, mb.ShiftPressed);
+				else if (camera.GroundAt(mb.Position) is Vector3 p) ClickSelect(p, mb.ShiftPressed);
+			}
+		}
+		if (e is InputEventMouseMotion drag && boxStart is Vector2 start && colony.ActiveTool == null)
+		{
+			colony.BoxX1 = drag.Position.X; colony.BoxY1 = drag.Position.Y;
+			colony.BoxActive = start.DistanceTo(drag.Position) > 10;
 		}
 		// Building: a click places the active card; belts are dragged into rows (press, drag, release). Dismantle removes
 		// what is clicked. The build card stays active, so a row of machines is click, click, click.
@@ -904,6 +925,39 @@ public partial class HarbourSlice : Node3D
 
 	// --bridge-shot=DIR: a belt line that bridges a barricade and a crossing belt, with plates riding it, through the game
 	// camera with the HUD at default and close zoom (review of the belt bridge, owner 30 Nov 2026).
+	async System.Threading.Tasks.Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+	void Shoot(string path) { GetViewport().GetTexture().GetImage().SavePng(path); GD.Print("captured " + path); }
+	async System.Threading.Tasks.Task TitleShot(string dir)
+	{
+		DirAccess.MakeDirRecursiveAbsolute(dir);
+		colony.TitleOpen = true; colony.TitleStep = "main"; await Frames(90); Shoot($"{dir}/title.png");
+		Act("newGame"); await Frames(20); Shoot($"{dir}/difficulty.png");
+		GetTree().Quit();
+	}
+	// --select-shot=DIR: a row of machines box-selected, with the group panel (review of multi-selection).
+	async System.Threading.Tasks.Task SelectShot(string dir)
+	{
+		DirAccess.MakeDirRecursiveAbsolute(dir);
+		foreach (var s in ColonySim.Stored) sim.Stock[s] = 2000;
+		for (int i = 0; i < 4; i++) sim.Build("smelter", -20 + i * 4, 8, 0);
+		for (int x = -22; x <= -6; x++) sim.Build("belt", x, 11, 0);
+		sim.Build("turret", -8, 5, 0); sim.Build("turret", -4, 5, 0);
+		camera.Snap(new Vector3(-12, Height(-12, 8), 8), 12); await Frames(30);
+		var a = camera.UnprojectPosition(new Vector3(-23, Height(-23, 4), 4)); var b = camera.UnprojectPosition(new Vector3(-3, Height(-3, 12), 12));
+		colony.BoxActive = true; colony.BoxX0 = a.X; colony.BoxY0 = a.Y; colony.BoxX1 = b.X; colony.BoxY1 = b.Y; await Frames(5);
+		Shoot($"{dir}/box.png");
+		colony.BoxActive = false; BoxSelect(a, b, false); await Frames(10); Shoot($"{dir}/group.png");
+		Act("upgrade"); await Frames(10); Shoot($"{dir}/group-upgraded.png");
+		GetTree().Quit();
+	}
+
+	async System.Threading.Tasks.Task StartShot(string dir)
+	{
+		DirAccess.MakeDirRecursiveAbsolute(dir);
+		await Frames(90); Shoot($"{dir}/new-game.png");
+		GetTree().Quit();
+	}
+
 	async System.Threading.Tasks.Task BridgeShot(string dir)
 	{
 		DirAccess.MakeDirRecursiveAbsolute(dir);

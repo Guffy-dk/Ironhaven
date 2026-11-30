@@ -48,6 +48,19 @@ public class ColonyView
 	// The Esc menu, its settings, and the help screen (owner, 29 Nov 2026: every menu button must work).
 	public bool MenuOpen, SettingsOpen, HelpOpen, HasSave, Fullscreen, VSync = true;
 	public string Quality = "High";
+	// The title screen (owner, 1 Dec 2026: "why is there no start menu before you play? no difficulty selector?"):
+	// main page or the difficulty page; and the end of a game, won or lost, with what the player reached.
+	public bool TitleOpen; public string TitleStep = "main";
+	// Several buildings at once (owner, 1 Dec 2026: "you cannot mark things or multitask"): a box drag or Shift-clicks.
+	// Group: what is selected, by type, and what upgrading each one level would cost. Box: the drag in screen pixels.
+	public List<int> Group = new();
+	public record GroupLine(string Kind, string Name, string Icon, int Count, int Paused, int Damaged);
+	public List<GroupLine> GroupLines = new();
+	public Dictionary<string, int> GroupUpgradeCost = new();
+	public bool BoxActive; public float BoxX0, BoxY0, BoxX1, BoxY1;
+	public bool GameOver, GameWon; public string Summary, Difficulty = "Normal";
+	// Blocks the world and stops the clock: a menu, help or the title is in front of it.
+	public bool Blocking => MenuOpen || HelpOpen || TitleOpen;
 }
 
 // Build-bar content: one card per building, grouped as in 0.22 (Z/X/C/V/N/J), extended by the new game later.

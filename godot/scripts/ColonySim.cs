@@ -571,11 +571,11 @@ public class ColonySim
 	void Spawn()
 	{
 		Wave++;
-		Countdown = Wave < FinalWave ? IntervalSeconds : 0;
+		Countdown = Wave < FinalWave ? Rule.Interval : 0;
 		WaveSide = SwarmSide;
 		float bearing = SideBearing[SwarmSide];
-		int count = SwarmSize(Wave);
-		float health = SwarmHealth(Wave) * (1 + .03f * (Wave - 1)), damage = 1 + .018f * (Wave - 1);
+		int count = (int)MathF.Round(SwarmSize(Wave) * Rule.Count);
+		float health = SwarmHealth(Wave) * (1 + .03f * (Wave - 1)) * Rule.Health, damage = (1 + .018f * (Wave - 1)) * Rule.Damage;
 		for (int i = 0; i < count; i++)
 		{
 			// Landings around the attack bearing, on the shore (0.22: ±0.18 rad).
@@ -677,7 +677,33 @@ public class ColonySim
 				if (h != best && (h.X - best.X) * (h.X - best.X) + (h.Z - best.Z) * (h.Z - best.Z) <= w.Splash * w.Splash) { h.Hp -= w.Damage * .65f; h.Hit = true; Emit(Combat.HostileHit, h.Id, h.X, h.Z, w.Damage * .65f, t.Id); }
 	}
 
-	// ---------- starting colony ----------
+	// ---------- a new game (owner, 1 Dec 2026: "why do you start with a whole area built and upgraded? why is there no
+	// difficulty selector?") ----------
+	// A new colony is the lighthouse, a little stock and (below Hard) a couple of sentries; the player builds everything
+	// else. Difficulty sets the stock, the time before the first swarm, the time between swarms and the swarms' strength.
+	public enum Difficulty { Easy, Normal, Hard }
+	public record Rules(string Name, string Blurb, int Wood, int Plate, int Gear, float Prep, float Interval, float Health, float Count, float Damage, int Sentries);
+	public static readonly Dictionary<Difficulty, Rules> Difficulties = new()
+	{
+		[Difficulty.Easy] = new("Easy", "More materials, 5 minutes before the first swarm, smaller and weaker swarms.", 320, 300, 40, 300, 150, .7f, .75f, .7f, 4),
+		[Difficulty.Normal] = new("Normal", "The intended challenge: 4 minutes to prepare, a swarm every 2 minutes.", 250, 220, 30, 240, 120, 1f, 1f, 1f, 2),
+		[Difficulty.Hard] = new("Hard", "Scarce materials, 3 minutes to prepare, larger and tougher swarms every 105 s.", 210, 190, 25, 180, 105, 1.2f, 1.1f, 1.15f, 1),
+	};
+	public Difficulty Level = Difficulty.Normal;
+	public Rules Rule => Difficulties[Level];
+
+	public void StartNew(Difficulty level)
+	{
+		Level = level; var r = Rule;
+		foreach (var s in Stored) Stock[s] = 0;
+		Stock["wood"] = r.Wood; Stock["plate"] = r.Plate; Stock["gear"] = r.Gear;
+		Countdown = r.Prep;
+		Build("lighthouse", 0, 0, 0, 1, free: true);
+		var posts = new[] { (-3, -4), (6, -6), (-4, 5), (6, 6) };
+		for (int i = 0; i < r.Sentries && i < posts.Length; i++) Build("turret", posts[i].Item1, posts[i].Item2, 0, free: true);
+	}
+
+	// ---------- the hero-test colony (tests and review captures only) ----------
 	// The starting belts are level 11 (40 items/s): the collector serves all six drills (about 35 ore/s), and a belt must
 	// never be the visible bottleneck (owner, 28 Nov 2026). At level 1 (20/s) the smelters starved in the first run.
 	public const int StartBeltLevel = 11;
@@ -716,7 +742,7 @@ public class ColonySim
 	public class SavedHostile { public int Id, TargetId; public string Species; public float X, Z, Hp, MaxHp, Speed, Damage, Cooldown, Light; public bool CoreHunter; }
 	public class SaveData
 	{
-		public int Version = 1; public long Tick; public int Wave, SwarmSide, WaveSide; public float Countdown, BeamManual; public bool Won, Lost, BeamAuto;
+		public int Version = 1; public long Tick; public int Wave, SwarmSide, WaveSide; public Difficulty Level = Difficulty.Normal; public float Countdown, BeamManual; public bool Won, Lost, BeamAuto;
 		public Dictionary<string, int> Stock = new(), Consumed = new(); public Dictionary<string, float> Produced = new();
 		public List<SavedBuilding> Buildings = new(); public List<SavedHostile> Hostiles = new();
 	}
@@ -724,7 +750,7 @@ public class ColonySim
 
 	public string Save()
 	{
-		var d = new SaveData { Tick = Tick, Wave = Wave, SwarmSide = SwarmSide, WaveSide = WaveSide, Countdown = Countdown, BeamManual = BeamManual, Won = Won, Lost = Lost, BeamAuto = BeamAuto,
+		var d = new SaveData { Level = Level, Tick = Tick, Wave = Wave, SwarmSide = SwarmSide, WaveSide = WaveSide, Countdown = Countdown, BeamManual = BeamManual, Won = Won, Lost = Lost, BeamAuto = BeamAuto,
 			Stock = new(Stock), Consumed = new(Consumed), Produced = new(Produced) };
 		foreach (var b in Buildings)
 		{
@@ -742,7 +768,7 @@ public class ColonySim
 	public void Load(string json)
 	{
 		var d = System.Text.Json.JsonSerializer.Deserialize<SaveData>(json, Json);
-		Tick = d.Tick; Wave = d.Wave; SwarmSide = d.SwarmSide; WaveSide = d.WaveSide; Countdown = d.Countdown; BeamManual = d.BeamManual; Won = d.Won; Lost = d.Lost; BeamAuto = d.BeamAuto;
+		Level = d.Level; Tick = d.Tick; Wave = d.Wave; SwarmSide = d.SwarmSide; WaveSide = d.WaveSide; Countdown = d.Countdown; BeamManual = d.BeamManual; Won = d.Won; Lost = d.Lost; BeamAuto = d.BeamAuto;
 		foreach (var (k, v) in d.Stock) Stock[k] = v;
 		foreach (var (k, v) in d.Consumed) Consumed[k] = v;
 		foreach (var (k, v) in d.Produced) Produced[k] = v;

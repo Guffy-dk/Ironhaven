@@ -330,6 +330,64 @@ State reconciled 23 November 2026; this is a snapshot, not a scheduler configura
 - **First real GPU frames (owner's Windows PC, RTX 5070, Godot 4.4.1 .NET Vulkan Forward+; models from Blender 5.3):** `docs/design/summer/godot-2026-11-28/` (day and dusk: overview, factory, lighthouse). Render 1 showed a near-black, burnt-looking patch with a hard edge, and the dark ironstone outcrops vanished into it. Fix: the ground becomes rust-brown earth (`iron_ground` 0.21/0.135/0.095), ironstone becomes lighter blue-grey (0.30/0.29/0.30) with brighter rust streaks, the slabs are bigger, and a faint uneven 0.35 halo bleeds into the turf. A test now requires the stone to be at least 1.5× the ground's luminance. Render 2: the outcrops read and the colour is right. **Still not good enough:** from the overview the deposit is one hard-edged blob, and the slice as a whole was rejected by the owner the same day (see the next entry).
 - Windows tooling fixes: `scripts/fetch-assets.mjs` never ran its main block on Windows (hand-built `file://` URL; now `pathToFileURL`). `build_summer_harbour.py` makes its paths absolute, because Blender on Windows did not find relative texture paths. Blender 5.3 builds all 43 models with only `Material.use_nodes` deprecation warnings. Installed on the owner's PC: Git, Node LTS, .NET 8 SDK, Godot 4.4.1 .NET (portable, `%LOCALAPPDATA%\Programs\Godot-4.4.1-mono`). A full first-time setup (1 GB fetch, Blender build, Godot import) took tens of minutes; a re-render of six frames takes about 50 s.
 
+### 2026-12-01 — Claude Code — a real game: title screen, difficulty, a new colony from nothing, multi-select
+
+- **Owner, after seeing the patcher:**
+  - "No no no. I can't put anyone on this. The game is completely broken. Why do you start with a whole area built and upgraded? Why is there no start menu before you play? Why is there no difficulty selector? Make the game practically almost releasable on Steam."
+  - Then: "You also can't mark things and multitask."
+  - **Decision:** nobody is sent to the patcher until the game holds up.
+  - The patcher fixes stay pushed: Godot only, preview tags read correctly. The interrupted `preview-patcher-v0.2.2b` run attached the fixed patcher to preview-v0.2.2; no one was pointed at it.
+- **Difficulty and new game (`ColonySim`):**
+  - `Difficulty` Easy / Normal / Hard (`Rules`: starting wood / plates / gears, prep time, swarm interval, swarm health / count / damage, starting sentries).
+    - Easy: 320/300/40, 300 s, 150 s, ×.7/.75/.7, 4 sentries.
+    - Normal: 250/220/30, 240 s, 120 s, ×1, 2 sentries.
+    - Hard: 210/190/25, 180 s, 105 s, ×1.2/1.1/1.15, 1 sentry.
+  - `StartNew(level)` builds the lighthouse and the difficulty's sentries; nothing else. The difficulty is saved.
+  - `SeedFromLayout` (the hero-test factory) remains for review captures, the benchmark and some tests only.
+- **Scripted player from nothing:** `Playthrough.Opening()`:
+  - sawmill;
+  - a drill → belt → smelter → belt into the lighthouse, and a second drill with its own smelter;
+  - an assembler backed onto the lighthouse, sending gears round a belt home.
+  - Then the plan. The bot now always pauses overstocked machines (cap min(600, capacity/5); the max test keeps 1500), and grows production lines while it waits over 60 s for materials.
+  - A second, looser pause rule inside Economy undid the first every second; removed.
+  - **Headless results from a new game:** Easy won, Normal won (both with the lighthouse untouched), Hard lost at swarm 13. The tests require Easy and Normal to be won; Hard is reported only.
+- **Title screen (`HudTitle.cs`):**
+  - On a plain launch, the title stands over a fresh colony (clock stopped, camera drifting): Continue (when a save exists), New game → Easy / Normal / Hard cards saying what changes, Settings, Quit. Version in the corner.
+  - Start reloads the scene into `StartNew(level)`. The Esc menu gains Main menu, and Restart starts a new game at the same difficulty.
+  - End of game: a panel under the banner with difficulty, swarms and time, plus Try again / Main menu / Quit.
+  - Tooling flags (`--autoplay`, `--uitest`, shots; `--difficulty=`) start a new game directly, without the title.
+- **Multi-select (`Selection.cs`, `HudGroup.cs`):**
+  - A left drag draws a box and selects every building whose middle lies inside it (belts and bridges too). Shift-click adds or removes one. Rings mark every member.
+  - The group panel lists members by type (paused and damaged counts) and the total price of one upgrade each.
+  - Group actions: Upgrade all (cheapest first, as far as stock allows), Pause/resume all, Repair all, Dismantle all, Clear. U / P / Q / Esc act on the group.
+- **Small faults fixed by eye:** confirmation messages showed in red like errors; now only errors are red. The title's Back button was full width.
+- **Evidence:**
+  - SimChecks 203 ok / 0 failed (new: per-difficulty start contents, difficulty saved, Easy/Normal new-game wins).
+  - Node 42/42.
+  - In-game `--uitest` 27/27.
+  - Game captures: `--title-shot` (title and difficulty pages), `--start-shot` (first view of a new game), `--select-shot` (box, group panel, Upgrade all → 22 upgraded).
+- **Steam-readiness checklist** (proposal, ordered; done items marked):
+  - Done:
+    - title screen;
+    - difficulty;
+    - new game from nothing;
+    - win/lose screens with retry;
+    - multi-select;
+    - save/load (one slot);
+    - settings (display, vsync, quality);
+    - help page;
+    - pause and speed.
+  - Missing for a first public playtest:
+    1. **Onboarding:** first-steps objectives that lead a new player through sawmill → drill → belt → smelter → defence, with highlights.
+    2. **Sound and music:** none at all today. CC0 effects for buildings, belts, guns and hostiles, plus ambient sea/wind and a calm/swarm music pair.
+    3. **Settings:** audio volumes, resolution / window, UI scale, key rebinding, camera edge-pan and speed.
+    4. **Save slots and autosave;** a confirmation before overwriting or quitting.
+    5. **Build tools:** copy/paste of buildings, undo of the last build, belt drag with automatic corners, ghost of the bridge span while placing.
+    6. **Balance:** a human playtest of Easy, Normal and Hard; Hard must be beatable by a good player.
+    7. **Performance at 300+ hostiles** (vertex-animation fallback per the art bible).
+    8. **Steam integration** (Steamworks: achievements, cloud saves, overlay), store page art (capsule images, screenshots, trailer), credits / licence screen, crash log.
+  - **Owner approval needed** for Steamworks, any paid assets and the store page.
+
 ### 2026-11-30 — Claude Code — preview 0.2.2 released to the patcher (owner: "Yes, release 0.2.2")
 
 - The owner approved the release in chat. godot/preview-version.json 0.2.2. PREVIEW_NOTES.md lists the new content: animated monsters, damage numbers and health bars, belt bridges, connected barricades, detailed turrets, sharper rendering, swarm performance, and the 3 s repair rule.

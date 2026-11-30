@@ -1,0 +1,107 @@
+using Godot;
+using System.Collections.Generic;
+
+namespace Ironhaven;
+
+// Selecting several buildings and acting on them together (owner, 1 Dec 2026: "you cannot mark things or multitask").
+// A box drag takes every building whose middle lies in the box (belts and bridges too, so a whole line can go at once);
+// Shift-click adds or removes one. The group's actions go through the same simulation commands as the inspector's.
+public partial class HarbourSlice
+{
+	Vector2? boxStart;
+	readonly List<MeshInstance3D> groupRings = new();
+
+	void ClickSelect(Vector3 p, bool add)
+	{
+		var hit = sim.At(Deposits.Tile(p.X), Deposits.Tile(p.Z));
+		if (!add)
+		{
+			colony.Group.Clear();
+			Select(hit != null && hit.Kind.Role != ColonySim.Role.Belt ? hit.Id : null);
+			return;
+		}
+		if (hit == null) return;
+		// Shift-click: the single selection becomes the first member of a group.
+		if (colony.Group.Count == 0 && colony.SelectedId is int one && one != hit.Id) colony.Group.Add(one);
+		if (!colony.Group.Remove(hit.Id)) colony.Group.Add(hit.Id);
+		Select(null);
+		if (colony.Group.Count == 1) { Select(colony.Group[0]); colony.Group.Clear(); }
+	}
+
+	void BoxSelect(Vector2 a, Vector2 b, bool add)
+	{
+		var rect = new Rect2(new Vector2(Mathf.Min(a.X, b.X), Mathf.Min(a.Y, b.Y)), new Vector2(Mathf.Abs(b.X - a.X), Mathf.Abs(b.Y - a.Y)));
+		if (!add) colony.Group.Clear();
+		foreach (var o in sim.Buildings)
+		{
+			if (o.Kind.Role == ColonySim.Role.Hq) continue;
+			var at = new Vector3(o.X, Height(o.X, o.Z), o.Z);
+			if (camera.IsPositionBehind(at) || !rect.HasPoint(camera.UnprojectPosition(at))) continue;
+			if (!colony.Group.Contains(o.Id)) colony.Group.Add(o.Id);
+		}
+		Select(null);
+		if (colony.Group.Count == 1) { Select(colony.Group[0]); colony.Group.Clear(); }
+	}
+
+	// Every frame: drop what no longer exists, summarise by type, price one upgrade each, and ring every member.
+	void UpdateGroup()
+	{
+		colony.Group.RemoveAll(id => sim.Find(id) == null);
+		colony.GroupLines.Clear(); colony.GroupUpgradeCost.Clear();
+		var byKind = new Dictionary<string, (ColonySim.Kind kind, int n, int paused, int damaged)>();
+		foreach (var id in colony.Group)
+		{
+			var o = sim.Find(id);
+			var e = byKind.TryGetValue(o.Kind.Id, out var seen) ? seen : (kind: o.Kind, n: 0, paused: 0, damaged: 0);
+			byKind[o.Kind.Id] = (o.Kind, e.n + 1, e.paused + (o.Paused ? 1 : 0), e.damaged + (o.Hp < ColonySim.MaxHp(o) - .5f ? 1 : 0));
+			if (o.Level < o.Kind.MaxLevel) foreach (var (item, n) in ColonySim.UpgradeCost(o)) colony.GroupUpgradeCost[item] = colony.GroupUpgradeCost.GetValueOrDefault(item) + n;
+		}
+		foreach (var (id, e) in byKind) colony.GroupLines.Add(new(id, e.kind.Name, e.kind.Icon, e.n, e.paused, e.damaged));
+		colony.GroupLines.Sort((p, q) => q.Count.CompareTo(p.Count));
+		int i = 0;
+		foreach (var id in colony.Group)
+		{
+			var o = sim.Find(id);
+			if (i == groupRings.Count) { var ring = new MeshInstance3D { Mesh = selectionRing.Mesh, MaterialOverride = selectionRing.MaterialOverride, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(ring); groupRings.Add(ring); }
+			var r = groupRings[i++]; float size = o.Kind.Size * .76f;
+			r.Visible = true; r.Scale = new Vector3(size, .2f, size); r.Position = new Vector3(o.X, Height(o.X, o.Z) + .06f, o.Z);
+		}
+		for (; i < groupRings.Count; i++) groupRings[i].Visible = false;
+	}
+
+	// Group actions: upgrade as many as the stock allows (cheapest first), pause or resume all (resume if any is paused),
+	// repair what is damaged and not under attack, dismantle all. True when the action was for the group.
+	bool GroupAct(string action)
+	{
+		if (action == "clearGroup") { colony.Group.Clear(); return true; }
+		if (colony.Group.Count < 2) return false;
+		var members = colony.Group.ConvertAll(id => sim.Find(id)).FindAll(o => o != null);
+		switch (action)
+		{
+			case "upgrade":
+				members.Sort((p, q) => Price(p).CompareTo(Price(q)));
+				int done = 0, open = 0; string why = null;
+				foreach (var o in members) { if (o.Level >= o.Kind.MaxLevel) continue; open++; var err = sim.Upgrade(o.Id); if (err == null) done++; else why ??= err; }
+				Say(open == 0 ? "All at their top level" : done == open ? $"Upgraded {done}" : $"Upgraded {done} of {open} · {why}");
+				return true;
+			case "pause":
+				bool resume = members.Exists(o => o.Paused);
+				foreach (var o in members) if (o.Paused == resume) sim.TogglePause(o.Id);
+				Say(resume ? "Resumed" : "Paused");
+				return true;
+			case "repair":
+				int fixedN = 0; foreach (var o in members) if (o.Hp < ColonySim.MaxHp(o) - .5f && sim.Repair(o.Id) == null) fixedN++;
+				Say(fixedN == 0 ? "Nothing to repair now" : $"Repaired {fixedN}");
+				return true;
+			case "dismantle":
+				int gone = 0; foreach (var o in members) if (sim.Demolish(o.Id)) gone++;
+				colony.Group.Clear(); Say($"Dismantled {gone}");
+				return true;
+			case "rotate":
+				foreach (var o in members) sim.Rotate(o.Id);
+				return true;
+		}
+		return false;
+	}
+	static int Price(ColonySim.Building o) { int n = 0; foreach (var v in ColonySim.UpgradeCost(o).Values) n += v; return n; }
+}

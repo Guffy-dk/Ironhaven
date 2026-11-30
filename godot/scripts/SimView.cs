@@ -23,14 +23,26 @@ public partial class HarbourSlice
 
 	// Load game reloads the scene and builds the colony from the save instead of the starting layout.
 	static string pendingLoad;
+	// New game from the title (or Try again): the difficulty to start with after the scene reloads.
+	static ColonySim.Difficulty? pendingNew;
 	const string SavePath = "user://save.json", SettingsPath = "user://settings.cfg";
 
 	void BuildSim()
 	{
 		sim = new ColonySim();
 		sim.Added += OnSimAdded; sim.Removed += OnSimRemoved; sim.Changed += b => { OnSimRemoved(b); OnSimAdded(b); };
+		// A new launch shows the title over a fresh colony; New game and Try again start one at the chosen difficulty.
+		// Review captures, benchmarks and the showcase keep the hero-test colony; other tooling starts a new game directly.
+		var args = OS.GetCmdlineUserArgs();
+		bool hero = Array.Exists(args, a => a.StartsWith("--capture") || a.StartsWith("--benchmark") || a == "--showcase");
+		bool tooling = Array.Exists(args, a => a.StartsWith("--") && a != "--dusk");
+		var asked = Array.Find(args, a => a.StartsWith("--difficulty="));
 		if (pendingLoad != null) { sim.Load(pendingLoad); pendingLoad = null; Say("Game loaded"); }
-		else sim.SeedFromLayout();
+		else if (pendingNew is { } level) { sim.StartNew(level); pendingNew = null; }
+		else if (hero) sim.SeedFromLayout();
+		else if (tooling) sim.StartNew(asked != null ? Enum.Parse<ColonySim.Difficulty>(asked[13..], true) : ColonySim.Difficulty.Normal);
+		else { sim.StartNew(ColonySim.Difficulty.Normal); colony.TitleOpen = true; colony.TitleStep = "main"; }
+		colony.Difficulty = sim.Rule.Name; colony.CountdownSpan = sim.Wave == 0 ? sim.Rule.Prep : sim.Rule.Interval;
 		colony.HasSave = FileAccess.FileExists(SavePath); // the menu's Load is enabled whenever a save exists
 		// The top bar shows the real preview version (it said "0.1 PREVIEW" on 0.2.1).
 		if (FileAccess.FileExists("res://preview-version.json") && Json.ParseString(FileAccess.GetFileAsString("res://preview-version.json")).AsGodotDictionary() is { } v && v.ContainsKey("version"))
@@ -232,7 +244,7 @@ public partial class HarbourSlice
 	void StepSim(float dt)
 	{
 		if (sim == null) return;
-		if (!gamePaused && !colony.MenuOpen && !colony.HelpOpen) simClock += Mathf.Min(dt, .25f) * gameSpeed; // a long hitch does not run seconds of simulation in one frame
+		if (!gamePaused && !colony.Blocking) simClock += Mathf.Min(dt, .25f) * gameSpeed; // a long hitch does not run seconds of simulation in one frame
 		while (simClock >= ColonySim.Step)
 		{
 			sim.Advance(); simClock -= ColonySim.Step; TakeCombatEvents();
@@ -240,7 +252,7 @@ public partial class HarbourSlice
 		}
 		float alpha = simClock / ColonySim.Step;
 		RenderingServer.GlobalShaderParameterSet("belt_time", simTime + alpha * ColonySim.Step);
-		DrawCargo(alpha); DrawHostiles(alpha); DrawFire(); DrawCombat(gamePaused || colony.MenuOpen || colony.HelpOpen ? 0 : dt);
+		DrawCargo(alpha); DrawHostiles(alpha); DrawFire(); DrawCombat(gamePaused || colony.Blocking ? 0 : dt);
 		if (beamPivot != null) beamPivot.Rotation = new Vector3(0, Mathf.Atan2(-Mathf.Cos(sim.BeamHeading), -Mathf.Sin(sim.BeamHeading)), 0);
 		FillView();
 	}
@@ -271,8 +283,14 @@ public partial class HarbourSlice
 		colony.Wave = sim.Wave; colony.Attacking = sim.Hostiles.Count > 0; colony.HostilesRemaining = sim.Hostiles.Count;
 		colony.Countdown = Mathf.Max(0, sim.Countdown); colony.CountdownSpan = sim.Wave == 0 ? ColonySim.PrepSeconds : ColonySim.IntervalSeconds;
 		colony.SwarmSide = ColonySim.Sides[colony.Attacking ? sim.WaveSide : sim.SwarmSide];
-		colony.Day = 1 + (int)(simTime / 600); colony.Paused = gamePaused || colony.MenuOpen || colony.HelpOpen; colony.Speed = gameSpeed; colony.AutoLight = sim.BeamAuto;
+		colony.Day = 1 + (int)(simTime / 600); colony.Paused = gamePaused || colony.Blocking; colony.Speed = gameSpeed; colony.AutoLight = sim.BeamAuto;
 		colony.Banner = sim.Won ? "THE HARBOUR HOLDS · VICTORY" : sim.Lost ? "THE LIGHTHOUSE HAS FALLEN" : null;
+		colony.GameOver = sim.Won || sim.Lost; colony.GameWon = sim.Won;
+		UpdateGroup();
+		var played = TimeSpan.FromSeconds(sim.Time);
+		colony.Summary = sim.Won ? $"{sim.Rule.Name} · all {ColonySim.FinalWave} swarms held · {(int)played.TotalMinutes}:{played.Seconds:00}"
+			: $"{sim.Rule.Name} · the lighthouse fell during swarm {sim.Wave} of {ColonySim.FinalWave} · {(int)played.TotalMinutes}:{played.Seconds:00}";
+		colony.CountdownSpan = sim.Wave == 0 ? sim.Rule.Prep : sim.Rule.Interval;
 		int? selected = colony.SelectedId;
 		colony.Buildings.Clear();
 		foreach (var b in sim.Buildings) if (b.Kind.Role != ColonySim.Role.Belt) colony.Buildings.Add(ViewOf(b));
@@ -409,7 +427,15 @@ public partial class HarbourSlice
 				using var file = FileAccess.Open(SavePath, FileAccess.ModeFlags.Read);
 				pendingLoad = file.GetAsText(); GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
 			}
-			case "restart": pendingLoad = null; GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
+			// Try again / Restart: a new game at the same difficulty. Main menu: back to the title.
+			case "restart": pendingLoad = null; pendingNew = sim.Level; GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
+			case "mainMenu": pendingLoad = null; pendingNew = null; GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
+			case "newGame": colony.TitleStep = "difficulty"; colony.SettingsOpen = false; return;
+			case "titleBack": colony.TitleStep = "main"; return;
+			case "continue": Act("load"); return;
+			case var s when s.StartsWith("start:"):
+				pendingLoad = null; pendingNew = Enum.Parse<ColonySim.Difficulty>(s[6..]);
+				GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
 			case "quit": GetTree().Quit(); return;
 			case "fullscreen": colony.Fullscreen = !colony.Fullscreen; ApplySettings(true); return;
 			case "vsync": colony.VSync = !colony.VSync; ApplySettings(true); return;
@@ -417,6 +443,7 @@ public partial class HarbourSlice
 			case "autoLight": sim.SetAutoBeam(!sim.BeamAuto); return;
 			case "aimLight": sim.AimBeam(colony.HoverX, colony.HoverZ); Say("Beam aimed · Auto light turns it back to the swarm"); return;
 		}
+		if (GroupAct(action)) return; // a group selection takes U, P, Q and the group panel's buttons
 		if (colony.SelectedId is not int id) return;
 		string error = null;
 		switch (action)

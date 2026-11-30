@@ -518,6 +518,7 @@ public partial class Hud : CanvasLayer
 		MenuButton("Save game", "save", col);
 		loadButton = MenuButton("Load game", "load", col);
 		MenuButton("Restart", "restart", col);
+		MenuButton("Main menu", "mainMenu", col);
 		MenuButton("Settings", "settings", col);
 		settingsBox = new VBoxContainer(); settingsBox.AddThemeConstantOverride("separation", 6); col.AddChild(settingsBox);
 		displayButton = MenuButton("", "fullscreen", settingsBox); vsyncButton = MenuButton("", "vsync", settingsBox); qualityButton = MenuButton("", "quality", settingsBox);
@@ -572,6 +573,9 @@ public partial class Hud : CanvasLayer
 			root.AddChild(notice); notice.AnchorLeft = notice.AnchorRight = .5f; notice.OffsetTop = 112; notice.GrowHorizontal = Control.GrowDirection.Both; notice.CustomMinimumSize = new Vector2(600, 24);
 		}
 		notice.Text = View.Notice ?? ""; notice.Visible = View.Notice != null;
+		// Red only for what went wrong; confirmations ("Upgraded 22", "Bridge paired", "Game saved") in brass.
+		bool bad = View.Notice != null && System.Text.RegularExpressions.Regex.IsMatch(View.Notice, @"^(Need|Not |No |Cannot|Could not|Blocked|Under attack|Trees|The lighthouse cannot)|Upgraded \d+ of");
+		notice.AddThemeColorOverride("font_color", bad ? Danger : BrassHi);
 	}
 
 	PanelContainer placeTip;
@@ -697,7 +701,7 @@ public partial class Hud : CanvasLayer
 	double refreshTimer;
 	public override void _Process(double delta)
 	{
-		UpdateBadges(); UpdateDepositTip(); UpdatePlaceTip(); UpdateNotice(); UpdateMenu();
+		UpdateBadges(); UpdateDepositTip(); UpdatePlaceTip(); UpdateNotice(); UpdateMenu(); UpdateTitle(); UpdateEnd(); UpdateGroup();
 		// The cycle bar moves every frame without rebuilding the inspector.
 		if (cycleMeter != null && IsInstanceValid(cycleMeter) && View.Selected is { } sel) cycleMeter.Value = sel.Cycle;
 		refreshTimer -= delta; if (refreshTimer > 0) return; refreshTimer = .2;

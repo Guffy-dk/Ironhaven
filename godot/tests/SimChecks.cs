@@ -130,13 +130,29 @@ static class SimChecks
 				if (!reserved) forest.Add((tx, tz));
 			}
 		}
-		var win = new ColonySim(); win.SeedFromLayout(); win.SetTrees(forest);
-		var wp = new Playthrough(win, -40, 41) { Survive = true };
-		wp.Play(ColonySim.PrepSeconds + ColonySim.FinalWave * ColonySim.IntervalSeconds + 600);
-		var hq = win.Buildings.Find(b => b.Kind.Role == ColonySim.Role.Hq);
-		Console.WriteLine($"     playing to win: swarm {win.Wave}, won {win.Won}, {wp.TurretsBuilt} turrets and {wp.WallsBuilt} barricades built, {wp.LinesBuilt} lines, lighthouse {hq?.Hp ?? 0:0} HP, {win.Time:0} s");
-		check(win.Won, $"the scripted player, playing to win, clears all {ColonySim.FinalWave} swarms (swarm {win.Wave}, lost {win.Lost})");
-		check(wp.TurretsBuilt >= 20 && wp.LinesBuilt >= 6, $"it wins by building defence and the production behind it ({wp.TurretsBuilt} turrets, {wp.LinesBuilt} lines)");
+		// A new game (owner, 1 Dec 2026: "why do you start with a whole area built and upgraded? no difficulty selector?"):
+		// the lighthouse, a little stock and the difficulty's sentries; nothing else is built.
+		foreach (var (level, rules) in ColonySim.Difficulties)
+		{
+			var fresh = new ColonySim(); fresh.StartNew(level);
+			check(fresh.Buildings.Count == 1 + rules.Sentries && fresh.Buildings.Exists(b => b.Kind.Role == ColonySim.Role.Hq) && fresh.Stock["wood"] == rules.Wood && fresh.Stock["plate"] == rules.Plate && fresh.Countdown == rules.Prep,
+				$"{rules.Name}: a new game is the lighthouse, {rules.Sentries} sentries and {rules.Wood} wood / {rules.Plate} plates, {rules.Prep:0} s before the first swarm");
+		}
+		var hardSave = new ColonySim(); hardSave.StartNew(ColonySim.Difficulty.Hard); var hardLoaded = new ColonySim(); hardLoaded.Load(hardSave.Save());
+		check(hardLoaded.Level == ColonySim.Difficulty.Hard, "the difficulty is saved with the game");
+		// The scripted player plays a new game to win, building everything from nothing: Easy and Normal must be won; Hard
+		// is reported (balance information: the bot is no expert).
+		foreach (var level in new[] { ColonySim.Difficulty.Easy, ColonySim.Difficulty.Normal, ColonySim.Difficulty.Hard })
+		{
+			var win = new ColonySim(); win.StartNew(level); win.SetTrees(forest);
+			var wp = new Playthrough(win, -40, 41) { Survive = true };
+			wp.Play(win.Rule.Prep + ColonySim.FinalWave * win.Rule.Interval + 600);
+			var hq = win.Buildings.Find(b => b.Kind.Role == ColonySim.Role.Hq);
+			Console.WriteLine($"     {level} from a new game: swarm {win.Wave}, won {win.Won}, {wp.TurretsBuilt} turrets, {wp.WallsBuilt} barricades, {wp.LinesBuilt} lines, plan {wp.Next}/{wp.Steps.Count}, lighthouse {hq?.Hp ?? 0:0} HP, {win.Time:0} s");
+			if (level == ColonySim.Difficulty.Hard) continue;
+			check(win.Won, $"{level}: the scripted player wins a new game, all {ColonySim.FinalWave} swarms (swarm {win.Wave}, lost {win.Lost})");
+			check(wp.Next == wp.Steps.Count && wp.TurretsBuilt >= 20 && wp.LinesBuilt >= 6, $"{level}: it built its whole plan, the defence and the production behind it ({wp.TurretsBuilt} turrets, {wp.LinesBuilt} lines)");
+		}
 		// Save and load (owner: every menu button must work): a colony mid-swarm comes back the same.
 		var saved = new ColonySim(); saved.SeedFromLayout(); saved.Advance(60 * 30); saved.CallSwarm(); saved.Advance(60 * 5);
 		string json = null;
