@@ -4,6 +4,7 @@
 # CC0 Poly Haven PBR materials, exports each as GLB, and exports the creature bases from
 # docs/design/coastal-creatures.blend. Everything is generated, so it is reproducible from source.
 import bpy, bmesh, math, os, sys, json
+from mathutils import Vector
 
 argv = sys.argv[sys.argv.index('--') + 1:]
 # Absolute: Blender does not resolve relative image paths against the shell's working directory on Windows.
@@ -229,7 +230,9 @@ def materials():
         'daymark': texture_material('red-daymark', 'concrete', (0.5, 0.14, 0.09, 1), .8, saturation=.3),
         'fibre': texture_material('fibre-cement', 'concrete', (0.5, 0.51, 0.5, 1), 1.8, saturation=.1),
         'cast2': texture_material('cast-concrete-fine', 'concrete', (0.5, 0.5, 0.48, 1), 1.9, saturation=.1),
-        'copperwire': flat_material('copper-wire', (.55, .27, .14, 1), .3, .9),
+        'copperwire': flat_material('copper-wire', (.24, .11, .06, 1), .5, .55),
+        # Turret parapets of era III (detail guide: 1940 concrete #9A968C, weathered grey, not the near-white fine cast).
+        'castgrey': texture_material('weathered-concrete', 'concrete', (0.3, 0.3, 0.285, 1), .7, saturation=.12),
         'blackiron': texture_material('black-iron', 'steel-plate', (0.17, 0.17, 0.18, 1), 1.2, metal=0, saturation=.2),
     }
 
@@ -741,7 +744,7 @@ def splitter(level=1):
 
 def emplacement(prefix, era, m):
     # A ring of sandbags (era I), a brick parapet (II) or a concrete pit (III) around a 1x1 gun.
-    mat = m['pine'] if era == 1 else m['brick'] if era == 2 else m['cast2']
+    mat = m['pine'] if era == 1 else m['brick'] if era == 2 else m['castgrey']  # weathered grey (detail guide #9A968C)
     for k in range(8):
         a = k * math.tau / 8
         bbox(f'{prefix}{k}', (.3, .18, .2), (.38 * math.cos(a), .38 * math.sin(a), .1), mat, rot=(0, 0, a + math.pi / 2), w=.03)
@@ -764,7 +767,7 @@ def turret(level=1, kind='turret'):
         cylinder('tube', .13, .7, (.12, 0, .6), m['blackiron'], 16, rot=(0, .7, 0))
         cylinder('tube-band', .145, .06, (.18, 0, .7), m['primer'], 16, rot=(0, .7, 0))
         bbox('baseplate', (.5, .5, .06), (0, 0, .32), m['steel'], w=.01)
-        for k in range(3): cylinder(f'shell{k}', .05, .2, (-.25, -.2 + k * .12, .42), m['rust'], 10)
+        for k in range(3): cylinder(f'shell{k}', .05, .2, (-.25, -.2 + k * .12, .42), m['timber'], 10)  # cased rounds (detail guide: dark casing, zinc caps)
     else:
         cylinder('mast', .06, .7, (0, 0, .7), m['steel'], 10)
         for k in range(4): cylinder(f'coil{k}', .14, .05, (0, 0, .55 + k * .1), m['copperwire'], 18)
@@ -772,7 +775,209 @@ def turret(level=1, kind='turret'):
         o = bpy.context.object; o.scale = (.35, 1, 1); uv_box(o); o.data.materials.append(m['steel'])
         cylinder('emitter', .05, .3, (.4, 0, 1.0), m['lit'], 10, rot=(0, math.pi / 2, 0))
     for k in range(min(count, 4)): box(f'mark{k}', (.05, .02, .05), (-.12 + k * .08, -.15, .62), m['primer'])  # stencilled tally on the body
+    turret_details(kind, era, m)
     export(f'{kind}-{level}')
+
+# ---------- turret detail pass (owner, 30 Nov 2026) ----------
+# From docs/design/models/turrets-detail-guide.pdf (ChatGPT over the Blender renders in docs/design/models/
+# turrets-blender, matched to ART_BIBLE): small fittings and wear added to every turret without changing its form.
+# Positions follow the guide's camera (three-quarter view from the south-east; "front" = nearest the camera, which
+# looks along azimuth -55 degrees): ring block 7 is front-centre, 6 left-front, 0 right-front, 5 left-rear, 1 right-rear.
+RING_R, RING_OUT, BLOCK_H = .38, .47, .2
+
+def detail_materials(m):
+    # Wear colours from the guide's palette (flat: they are small, and the game keeps GLB colours it does not know).
+    return {
+        'lichen': flat_material('lichen', (0.07, 0.09, 0.035, 1), .95),          # #5E6A3C, in shade
+        'salt': flat_material('salt-crust', (0.2, 0.21, 0.2, 1), .9),            # #8C908E, dry and chalky
+        'oil': flat_material('oil-residue', (0.023, 0.019, 0.016, 1), .08),      # #2A2622, wet gloss
+        'mud': flat_material('peat-mud', (0.042, 0.03, 0.022, 1), .9),           # #3A3128
+        'verdigris': flat_material('verdigris-seam', (0.04, 0.09, 0.06, 1), .7),  # #4E7A68, in the shaded gaps
+        'zinc': m['plate'], 'rust': flat_material('rusted-sheet', (0.15, 0.075, 0.045, 1), .7, .2), 'tar': m['tar'], 'rustflat': flat_material('rust-run', (0.15, 0.06, 0.03, 1), .7), 'iron': m['blackiron'], 'paint': m['machine'], 'primer': m['primer'],
+    }
+
+def on_block(k, name, width, height, z, mat, out=.004, along=0.):
+    # A plate on ring block k's outer face: `width` along the ring, `height` up the face, centred at height z.
+    a = k * math.tau / 8; r = RING_OUT + out / 2
+    return box(name, (width, out, height), (r * math.cos(a) - math.sin(a) * along, r * math.sin(a) + math.cos(a) * along, z), mat, rot=(0, 0, a + math.pi / 2))
+
+def on_crown(k, name, width, depth, mat, along=0., lift=.004):
+    a = k * math.tau / 8
+    return box(name, (width, depth, lift), (RING_R * math.cos(a) - math.sin(a) * along, RING_R * math.sin(a) + math.cos(a) * along, BLOCK_H + lift / 2), mat, rot=(0, 0, a + math.pi / 2))
+
+def stud(name, at, r, mat, axis='y', h=.008):
+    # A bolt or rivet head facing along an axis; 'r' faces outward from the turret's centre.
+    rot = (math.pi / 2, 0, math.atan2(at[1], at[0]) + math.pi / 2) if axis == 'r' else {'x': (0, math.pi / 2, 0), 'y': (math.pi / 2, 0, 0), 'z': (0, 0, 0)}[axis]
+    return cylinder(name, r, h, at, mat, 8, rot=rot)
+
+def strap(k, name, mat, width=.05, along=0.):
+    # A band over the block's crown and down its outer face.
+    on_crown(k, f'{name}-crown', width, .19, mat, along)
+    on_block(k, f'{name}-face', width, BLOCK_H, BLOCK_H / 2, mat, .006, along)
+
+def ring_wear(era, d, front_band=True):
+    # Era I timber blocks: iron binding straps with spike heads, lichen at the foot, a tar and salt band.
+    # Era II brick: zinc repair straps, a salt run, dark contact courses. Era III concrete: a bolted repair plate,
+    # casting recess pairs, lifting loops and a tide mark.
+    if era == 1:
+        for k in (6, 7):
+            strap(k, f'bind{k}', d['iron'])
+            for i, z in enumerate((.15, .08)): stud(f'spike{k}{i}', block_point(k, .009, z), .011, d['iron'], 'r')
+        lichen(6, .07, .045, d); lichen(7, -.08, .04, d)
+        if front_band:
+            for k in (6, 7): on_block(k, f'tarband{k}', .28, .02, .012, d['tar'], .002)
+    elif era == 2:
+        for k in (6, 0): strap(k, f'zinc{k}', d['zinc'], .045)
+        for i, (dx, h) in enumerate(((.05, .1), (.065, .07), (.08, .05))): on_block(7, f'saltrun{i}', .006, h, .19 - h / 2, d['salt'], .002, dx)
+        for k in (6, 7): on_block(k, f'contact{k}', .29, .035, .018, d['mud'], .002)
+    else:
+        on_block(7, 'repair', .13, .08, .09, d['rust'], .006, -.05)
+        for sx in (-1, 1):
+            for sz in (-1, 1): stud(f'repairbolt{sx}{sz}', block_point(7, .012, .09 + sz * .028, -.05 + sx * .05), .008, d['iron'], 'r')
+        for k in (6, 7, 0):
+            for s in (-1, 1): stud(f'recess{k}{s}', block_point(k, .001, .16, s * .05), .009, d['mud'], 'r', .004)
+        for k in (5, 1):
+            a = k * math.tau / 8
+            bpy.ops.mesh.primitive_torus_add(major_radius=.025, minor_radius=.006, location=(RING_R * math.cos(a), RING_R * math.sin(a), BLOCK_H + .015), rotation=(math.pi / 2, 0, a))
+            o = bpy.context.object; o.name = f'loop{k}'; uv_box(o); o.data.materials.append(d['rust'])
+        for k in (6, 7): on_block(k, f'tide{k}', .29, .026, .014, d['mud'], .002)
+
+def block_point(k, out, z, along=0.):
+    a = k * math.tau / 8; r = RING_OUT + out
+    return (r * math.cos(a) - math.sin(a) * along, r * math.sin(a) + math.cos(a) * along, z)
+
+def pedestal_fitting(name, w, h, z, mat, a=-55):
+    # A cover on the pivot pedestal's face toward the camera (radius .18).
+    t = math.radians(a)
+    return box(name, (w, .012, h), (.185 * math.cos(t), .185 * math.sin(t), z), mat, rot=(0, 0, t + math.pi / 2))
+
+def turret_details(kind, era, m):
+    d = detail_materials(m)
+    paint = d['iron'] if era == 1 else d['paint']
+    ring_wear(era, d)
+    if kind == 'turret': sentry_details(era, d, paint)
+    elif kind == 'gunTurret': gun_details(era, d, paint)
+    elif kind == 'mortar': mortar_details(era, d, paint)
+    else: pulse_details(era, d, paint)
+
+def sentry_details(era, d, paint):
+    # Head: body box x -.125..225, y -.11..11, z .41..59; barrel root on the +x face at z .52.
+    box('lid', (.19, .12, .012), (.05, 0, .596), paint)
+    for s in (-1, 1): stud(f'hinge{s}', (.05 + s * .06, .058, .604), .011, d['iron'], 'x', .028)
+    box('pull', (.032, .012, .012), (.05, -.055, .608), d['iron'])
+    if era < 3:
+        box('lapstrip', (.32 if era == 1 else .33, .006, .026), (.05, -.114, .465), paint if era == 2 else d['iron'])
+        n = 4 if era == 1 else 5
+        for i in range(n): stud(f'rivet{i}', (.05 - .13 + i * .26 / (n - 1), -.118, .465), .009, d['iron'])
+        if era == 1:
+            for i in range(4): box(f'drip{i}', (.004, .002, .03 + (i % 2) * .015), (.05 - .13 + i * .26 / 3, -.1155, .44 - (i % 2) * .008), d['rustflat'])
+        else:
+            for s in (-1, 1): box(f'chip{s}', (.022, .003, .014), (.05 + s * .15, -.112, .58), d['primer'])
+    else:
+        box('caseseam', (.34, .006, .012), (.05, -.114, .5), d['iron'])
+        for i in range(5): stud(f'bolt{i}', (.05 - .14 + i * .07, -.118, .565), .008, d['iron'])
+    cylinder('collar', .052, .03, (.24, 0, .52), d['iron'], 12, rot=(0, math.pi / 2, 0))
+    pedestal_fitting('grease', .07, .035, .33, d['iron'] if era != 2 else d['paint'])
+
+def gun_details(era, d, paint):
+    # Receiver: x -.2..2, y -.14..14, z .39..61; shield x .16..24, y ±.225, z .375..725; barrels y ±.07 at z .55.
+    box('door', (.22, .006, .12), (-.05, -.143, .5), paint)
+    for s in (-1, 1): stud(f'doorhinge{s}', (-.16, -.147, .5 + s * .035), .01, d['iron'], 'z', .03)
+    box('latch', (.045, .008, .012), (.065, -.148, .5), d['iron'])
+    lid = (.2, .15, .012) if era < 3 else (.22, .15, .014)
+    box('toplid', lid, (-.04, 0, .616), paint)
+    if era == 1:
+        for s in (-1, 1): stud(f'lidhinge{s}', (-.04 + s * .07, .072, .624), .01, d['iron'], 'x', .026)
+    elif era == 2:
+        stud('ringpull', (-.04, 0, .624), .016, d['iron'], 'z', .006)
+    else:
+        for sx in (-1, 1):
+            for sy in (-1, 1): stud(f'platebolt{sx}{sy}', (-.04 + sx * .095, sy * .062, .624), .008, d['iron'], 'z')
+        box('grab', (.012, .06, .03), (-.04, 0, .635), d['iron'])
+    for s in (-1, 1): cylinder(f'barrelcollar{s}', .05, .028, (.255, s * .07, .55), d['rust'] if era == 2 else d['iron'], 12, rot=(0, math.pi / 2, 0))
+    box('shieldfoot', (.012, .38, .03), (.245, 0, .395), d['iron'])
+    for i in range(5):
+        for s in (-1, 1): stud(f'shieldrivet{s}{i}', (.243, s * .205, .41 + i * .075), .009, d['iron'], 'x')
+    for i in range(1, 4): stud(f'shieldtop{i}', (.243, -.2 + i * .1, .705), .009, d['iron'], 'x')
+    band_z = .2 if era == 1 else .33
+    cylinder('pedestalband', .188, .04 if era == 1 else .024, (0, 0, band_z), d['iron'], 24)
+    for i in range(8):
+        a = math.radians(-120 + i * 18)
+        stud(f'bandrivet{i}', (.19 * math.cos(a), .19 * math.sin(a), band_z), .008, d['iron'], 'r')
+
+def mortar_details(era, d, paint):
+    # Tube: radius .13, centre (.12, 0, .6), axis (sin .7, 0, cos .7); deck .5 x .5, top at z .35; shells at x -.25.
+    ax = (math.sin(.7), 0, math.cos(.7))
+    def along(t, off=(0, 0, 0)): return (.12 + ax[0] * t + off[0], off[1], .6 + ax[2] * t + off[2])
+    hollow_tube(along(.35), ax)
+    # Rivets around the upper band (centre (.18, 0, .7)).
+    for i in range(6):
+        a = i * math.tau / 6
+        u = (math.cos(.7) * math.cos(a), math.sin(a), -math.sin(.7) * math.cos(a))  # perpendicular to the tube axis
+        stud(f'bandrivet{i}', (.18 + u[0] * .148, u[1] * .148, .7 + u[2] * .148), .011, d['rust'], 'z', .01)
+    cylinder('inspect', .03, .01, along(-.17, (0, -.132, 0)), paint, 12, rot=(math.pi / 2, 0, 0))
+    box('keeper', (.006, .045, .008), along(-.17, (0, -.138, 0)), d['iron'])
+    for k in range(3):
+        cylinder(f'shellcap{k}', .05, .012, (-.25, -.2 + k * .12, .526), d['zinc'], 12)
+    box('shellstrap', (.108, .35, .028), (-.25, -.08, .43), d['iron'])
+    corners = [(-.23, -.23), (.23, -.23), (.23, .23)]
+    for i, (x, y) in enumerate(corners):
+        for j in range(2 if era != 2 else 4):
+            dx, dy = ((j % 2) * .03 - .015, (j // 2) * .03 - .015) if era == 2 else ((j - .5) * .03, 0)
+            stud(f'deckbolt{i}{j}', (x + dx, y + dy, .356), .01, d['iron'], 'z')
+    if era == 2:
+        for i in range(9): stud(f'edgerivet{i}', (-.2 + i * .05, -.243, .356), .006, d['iron'], 'z')
+    if era == 3:
+        cylinder('flange', .17, .018, (.0, 0, .357), d['iron'], 24)
+    oil = cylinder('oil', .045, .002, (.14, -.17, .352), d['oil'], 16); oil.scale = (1.4, .8, 1)
+
+def hollow_tube(top, ax):
+    # The mortar tube was a closed cylinder, and a soot disc on its end read as a lid: bore it out, soot inside.
+    tube = bpy.data.objects.get('tube')
+    if tube is None: return
+    depth = .3; c = (top[0] - ax[0] * depth / 2 + ax[0] * .02, top[1], top[2] - ax[2] * depth / 2 + ax[2] * .02)
+    bpy.ops.mesh.primitive_cylinder_add(radius=.105, depth=depth, location=c, vertices=24, rotation=(0, .7, 0)); cutter = bpy.context.object
+    mod = tube.modifiers.new('bore', 'BOOLEAN'); mod.operation = 'DIFFERENCE'; mod.object = cutter
+    bpy.context.view_layer.objects.active = tube; bpy.ops.object.modifier_apply(modifier='bore')
+    bpy.data.objects.remove(cutter, do_unlink=True); uv_box(tube)
+    cylinder('bore-soot', .104, .006, (top[0] - ax[0] * .26, top[1], top[2] - ax[2] * .26), m_soot(), 20, rot=(0, .7, 0))
+
+def lichen(k, along, size, d):
+    # A few small, flattened growths low on a timber block's face, not a square sticker.
+    import random; random.seed(k * 7 + 1)
+    for i in range(5):
+        a = k * math.tau / 8; t = along + random.uniform(-size, size) * .5; z = .03 + random.uniform(0, size * .7)
+        r = RING_OUT + .002
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=random.uniform(.008, .015), location=(r * math.cos(a) - math.sin(a) * t, r * math.sin(a) + math.cos(a) * t, z))
+        o = bpy.context.object; o.name = f'lichen{k}{i}'; o.rotation_euler = (0, 0, a); o.scale = (.35, 1, 1); o.data.materials.append(d['lichen'])
+
+def m_soot():
+    return bpy.data.materials.get('soot') or flat_material('soot', (0.02, 0.018, 0.016, 1), .95)
+
+def pulse_details(era, d, paint):
+    # Mast r .06, z .35..1.05; coils r .14 at z .55..85; dish centre (.22, 0, 1.0), thickness .077, radius .22;
+    # emitter along +x from the dish face. The guide's only structural fix: the dish now hangs on a yoke.
+    box('yoke-arm', (.17, .045, .04), (.095, 0, 1.0), paint)
+    box('yoke-brace', (.04, .04, .19), (.1, 0, .9), paint, rot=(0, -.55, 0))
+    cylinder('yoke-collar', .075, .05, (0, 0, .92), paint, 16)
+    for s in (-1, 1): stud(f'yokefoot{s}', (.075, s * .02, .9), .01, d['iron'], 'x')
+    cylinder('pivot', .028, .07, (.15, 0, 1.0), d['iron'], 12, rot=(math.pi / 2, 0, 0))
+    # Flex lead from the dish's back down to a gland on the pedestal's right side, in short straight runs.
+    pts = [(.15, .06, .97), (.1, .1, .8), (.09, .12, .55), (.12, .15, .38)]
+    for i in range(len(pts) - 1):
+        a, b = Vector(pts[i]), Vector(pts[i + 1]); mid = (a + b) / 2; v = b - a
+        o = cylinder(f'lead{i}', .012, v.length, tuple(mid), d['iron'] if era == 1 else m_soot(), 8)
+        o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(v.normalized())
+    cylinder('gland', .03, .05, (.13, .16, .36), d['rust'] if era != 2 else d['iron'], 10, rot=(math.pi / 2, 0, 0))
+    for i in range(7 if era == 1 else 5 if era == 2 else 8):
+        a = i * math.tau / (7 if era == 1 else 5 if era == 2 else 8)
+        box(f'rib{i}', (.014, .016, .1), (.296, .125 * math.cos(a), 1.0 + .125 * math.sin(a)), paint if era == 2 else d['iron'], rot=(a - math.pi / 2, 0, 0))
+    bpy.ops.mesh.primitive_torus_add(major_radius=.205, minor_radius=.012, location=(.24, 0, 1.0), rotation=(0, math.pi / 2, 0))
+    o = bpy.context.object; o.name = 'dishrim'; uv_box(o); o.data.materials.append(d['iron'])
+    cylinder('hubflange', .07, .012, (.3, 0, 1.0), paint, 16, rot=(0, math.pi / 2, 0))
+    cylinder('sleeve', .056, .31, (.4, 0, 1.0), d['zinc'], 12, rot=(0, math.pi / 2, 0))
+    for k in range(3): cylinder(f'seam{k}', .134, .014, (0, 0, .6 + k * .1), d['verdigris'], 18)
+    pedestal_fitting('hatch', .1 if era == 1 else .12, .07, .3, d['iron'] if era == 1 else d['paint'])
 
 def wall(level=1):
     # Barricade (1x1): a timber palisade (era I), a rubble-stone wall (II) or a cast-concrete block (III).
@@ -959,6 +1164,11 @@ def shops():
     # Assemblers and sawmills only, for a quick art iteration (levels builds them too).
     for level in range(1, 12): assembler(level); sawmill(level)
 
-for step in (levels, shops, defence_and_works, lighthouse, creatures, nature, fir):
-    if (not only and step is not shops) or step.__name__ in only: step()
+def turrets():
+    # Only the four turret types over all levels, for a quick detail iteration (defence_and_works builds them too).
+    for level in range(1, 12):
+        for kind in ('turret', 'gunTurret', 'mortar', 'pulseTurret'): turret(level, kind)
+
+for step in (levels, shops, turrets, defence_and_works, lighthouse, creatures, nature, fir):
+    if (not only and step not in (shops, turrets)) or step.__name__ in only: step()
 print('BUILT', sorted(os.listdir(OUT)))

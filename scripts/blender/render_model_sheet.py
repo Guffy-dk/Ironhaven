@@ -28,7 +28,10 @@ def library_material(name):
     col = tex('color.jpg', True)
     hsv = n.new('ShaderNodeHueSaturation'); hsv.inputs['Saturation'].default_value = e['saturation']; l.new(col.outputs['Color'], hsv.inputs['Color'])
     mul = n.new('ShaderNodeMix'); mul.data_type = 'RGBA'; mul.blend_type = 'MULTIPLY'; mul.inputs['Factor'].default_value = 1
-    l.new(hsv.outputs['Color'], mul.inputs['A']); mul.inputs['B'].default_value = (*e['tint'], 1); l.new(mul.outputs['Result'], bsdf.inputs['Base Color'])
+    # Blender's Mix node has float, vector and colour sockets that share the names A/B/Result: pick the colour ones.
+    sock = lambda socks, ident: next(s for s in socks if s.identifier == ident)
+    l.new(hsv.outputs['Color'], sock(mul.inputs, 'A_Color')); sock(mul.inputs, 'B_Color').default_value = (*e['tint'], 1)
+    l.new(sock(mul.outputs, 'Result_Color'), bsdf.inputs['Base Color'])
     arm = tex('arm.jpg', False); sep = n.new('ShaderNodeSeparateColor'); l.new(arm.outputs['Color'], sep.inputs['Color'])
     if e['rough'] >= 0: bsdf.inputs['Roughness'].default_value = e['rough']
     else: l.new(sep.outputs['Green'], bsdf.inputs['Roughness'])

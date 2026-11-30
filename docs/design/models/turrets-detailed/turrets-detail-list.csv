@@ -1,0 +1,136 @@
+﻿file,detail,where,size relative to the part,material / colour,count
+turret-1.png,Service lid,"Head top, centred on the flat face",56% of head width,Black iron (#2E2E2F),1
+turret-1.png,Knuckle hinges,Along the far edge of the service lid,14% of lid width each,Black iron (#2E2E2F),2
+turret-1.png,Folded pull,"Near edge of the lid, midway across",17% of lid width,Black iron (#2E2E2F),1
+turret-1.png,Riveted lap strip,"Broad face of head, just below mid-height",85% of head width,Black iron (#2E2E2F),1
+turret-1.png,Domed rivets,Evenly spaced along the lap strip,7% of strip length each,Black iron (#2E2E2F),4
+turret-1.png,Drip tails,Directly beneath the four large rivets,18–34% of head height,Rusted sheet (#6B4632),4
+turret-1.png,Mounting collar,"Right face of head, around the square barrel root",145% of barrel height,Black iron (#2E2E2F),1
+turret-1.png,Grease cover,"Pedestal front, directly below the rotating seam",31% of pedestal width,Black iron (#2E2E2F),1
+turret-1.png,Binding straps,Over the crowns and fronts of both nearest timber blocks,17% of block width each,Black iron (#2E2E2F),2
+turret-1.png,Square spike heads,Stack a pair vertically on each front strap,39% of strap width each,Black iron (#2E2E2F),4
+turret-1.png,Lichen patch,"Left-front block, just right of its strap near the foot",16% of block width,Lichen (#5E6A3C),1
+turret-1.png,Salt and tar band,Across the lower face of the front-centre block,14% of block height,Silvered pine / tar (#8B867E / #2A2622),1
+turret-5.png,Service lid,"Head top, centred with a narrow iron lip",55% of head width,Machine paint (#4E594F),1
+turret-5.png,Knuckle hinges,"Far edge of top lid, one near each corner",15% of lid width each,Black iron (#2E2E2F),2
+turret-5.png,Recessed ring pull,"Near-centre of lid, forward of midpoint",17% of lid width,Black iron (#2E2E2F),1
+turret-5.png,Riveted lap strap,Across the lower third of the head's broad face,92% of head width,Machine paint (#4E594F),1
+turret-5.png,Domed rivet heads,One row along the lap strap,6% of strap length each,Black iron (#2E2E2F),5
+turret-5.png,Primer chips,Upper corners at both ends of the broad head face,4–7% of edge length,Red-lead primer (#7A3322),2
+turret-5.png,Grease cover,"Front of pedestal, under the revolving seam",31% of pedestal width,Machine paint (#4E594F),1
+turret-5.png,Zinc repair strap,Across the crown and front of the left-front brick block,17% of block width,Weathered zinc (#8C908E),1
+turret-5.png,Strap fasteners,One on the crown and two down the outer face,35% of strap width each,Black iron (#2E2E2F),3
+turret-5.png,Spalled brick corners,Near edge of the top course on the two front blocks,16–25% of brick length,Machine brick (#7A3B2C),2
+turret-5.png,Salt run,"Front-centre block, below the chipped upper course",60% of block height,Salt deposit (#8C908E),1
+turret-9.png,Bolted service lid,"Head top, inset from all four edges",55% of head width,Machine paint (#4E594F),1
+turret-9.png,Knuckle hinges,Far edge of the service lid,14% of lid width each,Black iron (#2E2E2F),2
+turret-9.png,Folded handle,At the middle of the lid's near edge,20% of lid width,Black iron (#2E2E2F),1
+turret-9.png,Case seam,"Broad face of head, horizontally through its middle",96% of head width,Black iron (#2E2E2F),1
+turret-9.png,Seam fasteners,Single row below the upper casing lip,5% of head width each,Black iron (#2E2E2F),5
+turret-9.png,Cast collar,"Right face of head, centred on the barrel root",160% of barrel height,Black iron (#2E2E2F),1
+turret-9.png,Grease cover,"Front centre of dark pedestal, below the wet bearing seam",24% of pedestal width,Black iron (#2E2E2F),1
+turret-9.png,Rectangular repair plate,Lower face of the left-front concrete block,41% of block width,Rusted sheet (#6B4632),1
+turret-9.png,Plate bolts,At the four corners of that rectangular repair plate,12% of plate width each,Black iron (#2E2E2F),4
+turret-9.png,Bent edge strap,Over the right edge of the front-centre block,16% of block width,Rusted sheet (#6B4632),1
+turret-9.png,Casting recess pairs,"Near top of the left-front, centre-front and right-front block faces",5% of block width per hole,Concrete (#9A968C),3 pairs
+turret-9.png,Tide mark,Across the foot of each of the two nearest concrete blocks,13% of block height,Peat and mud (#3A3128),2
+gunTurret-1.png,Inspection door,"Broad visible receiver side, between rear peg and shield",58% of receiver side width,Black iron (#2E2E2F),1
+gunTurret-1.png,Door hinges,One above the other on the door's left edge,19% of door height each,Black iron (#2E2E2F),2
+gunTurret-1.png,Tongue latch,"Right edge of the inspection door, crossing its lip",25% of door width,Black iron (#2E2E2F),1
+gunTurret-1.png,Top lid,Centred on the visible receiver roof behind the shield,53% of roof width,Black iron (#2E2E2F),1
+gunTurret-1.png,Top lid hinges,"Far edge of receiver lid, one at each end",15% of lid width each,Black iron (#2E2E2F),2
+gunTurret-1.png,Barrel collars,"Against the front shield face, one around each barrel",125% of barrel thickness,Black iron (#2E2E2F),2
+gunTurret-1.png,Shield foot strip,Flush along the shield's lower front edge,83% of shield width,Black iron (#2E2E2F),1
+gunTurret-1.png,Pedestal foot band,"Around the bottom of the pivot, with a row of domed rivets",21% of pedestal height,Black iron (#2E2E2F),1
+gunTurret-1.png,Iron binding straps,Across left-rear and front-centre timber blocks,16% of block width each,Black iron (#2E2E2F),2
+gunTurret-1.png,Salt-dirt patches,Lower faces of the two nearest timber blocks,14% of block height,Silvered pine / tar (#8B867E / #2A2622),2
+gunTurret-1.png,Lichen patch,Bottom outer corner of the timber block on the right,14% of block width,Lichen (#5E6A3C),1
+gunTurret-5.png,Inspection door,"Receiver's visible side, below the small rear peg",58% of side width,Machine paint (#4E594F),1
+gunTurret-5.png,Door hinges,"Left edge of side door, above and below centre",20% of door height each,Black iron (#2E2E2F),2
+gunTurret-5.png,Tongue latch,"Right side of door, crossing its free edge",24% of door width,Black iron (#2E2E2F),1
+gunTurret-5.png,Bolted top hatch,"Receiver roof, behind the shield",53% of roof width,Machine paint (#4E594F),1
+gunTurret-5.png,Ring pull,Centred on the top hatch,19% of hatch width,Black iron (#2E2E2F),1
+gunTurret-5.png,Barrel collars,"Face of shield, tight against the roots of both barrels",125% of barrel thickness,Rusted sheet (#6B4632),2
+gunTurret-5.png,Shield foot strip,Along the bottom edge of the shield's front face,88% of shield width,Black iron (#2E2E2F),1
+gunTurret-5.png,Riveted pedestal seam,"Across the visible pedestal, above the salt-stained skirt",8% of pedestal height,Black iron (#2E2E2F),1
+gunTurret-5.png,Crown straps,Over the leftmost and right-front brick blocks,16% of block width each,Weathered zinc (#8C908E),2
+gunTurret-5.png,Corner tie,"Upper right corner of the nearest centre brick block, wrapping horizontally",30% of block width,Weathered zinc (#8C908E),1
+gunTurret-5.png,Salt run,Immediately below the zinc corner tie on the centre block,51% of block height,Salt deposit (#8C908E),1
+gunTurret-9.png,Bolted top plate,"On receiver roof behind the shield, four corner bolts",56% of roof width,Machine paint (#4E594F),1
+gunTurret-9.png,Bent grab handle,"Centred on top plate, feet aligned across its width",24% of plate width,Black iron (#2E2E2F),1
+gunTurret-9.png,Side service door,"On broad receiver side, with rounded corners",57% of side width,Machine paint (#4E594F),1
+gunTurret-9.png,Hinges and latch,"Two hinges on door's left edge, one latch on the right",18% of door height per hinge,Black iron (#2E2E2F),1 set
+gunTurret-9.png,Barrel root collars,"On shield face, one ring around each rectangular barrel",125% of barrel thickness,Black iron (#2E2E2F),2
+gunTurret-9.png,Shield foot strip,Along the lower edge of shield below the nearer barrel,86% of shield width,Black iron (#2E2E2F),1
+gunTurret-9.png,Bolted pedestal band,Around upper half of exposed pedestal,8% of pedestal height,Black iron (#2E2E2F),1
+gunTurret-9.png,Lifting loops,On crowns of left-rear and right-front concrete blocks,24% of block width per loop,Rusted sheet (#6B4632),2
+gunTurret-9.png,Concrete repair plate,"Right half of the front-centre block, bolted at all four corners",43% of block width,Rusted sheet (#6B4632),1
+gunTurret-9.png,Casting recess pairs,"Upper part of left-front, centre-front and right-front outer faces",5% of block width per hole,Concrete (#9A968C),3 pairs
+gunTurret-9.png,Salt runs,Under paired recesses and lower repair bolts on front-centre block,44% of block height,Salt deposit (#8C908E),1 group
+mortar-1.png,Sooted recess and lip,"Inside the original tube end, leaving its outer ellipse intact",5% of mouth diameter,Black iron (#2E2E2F),1
+mortar-1.png,Collar rivets,Around the existing oxidised band on the upper tube,38% of band width per head,Rusted sheet (#6B4632),6 visible
+mortar-1.png,Inspection cover,"Near side of lower tube, above the turntable seat",23% of tube diameter,Black iron (#2E2E2F),1
+mortar-1.png,Keeper tongue,Across centre of the circular inspection cover,55% of cover width,Black iron (#2E2E2F),1
+mortar-1.png,Shell caps,Flat ends of the three existing upright shells at left,100% of shell diameter,Weathered zinc (#8C908E),3
+mortar-1.png,Shell keeper,One flat strap crossing all three shell bodies at mid-height,14% of shell height,Black iron (#2E2E2F),1
+mortar-1.png,Deck bolts,"Three on the left corner, two at front and three at far right",4% of deck width per head,Black iron (#2E2E2F),8
+mortar-1.png,Oil pool,On tread plate just behind the pair of front-corner bolts,14% of deck width,Oil residue (#2A2622),1
+mortar-1.png,Timber binding straps,Over left-front and right-front timber crowns,17% of block width each,Black iron (#2E2E2F),2
+mortar-1.png,Lichen patches,At the tar line on the two timber blocks nearest the viewer,13% of block width each,Lichen (#5E6A3C),2
+mortar-1.png,Tar and dirt band,Across the lower outer faces of the two nearest blocks,20% of block height,Tarred timber (#2A2622),2
+mortar-5.png,Soot and rubbed lip,"Just inside the existing mouth, with a narrow metallic outer edge",5% of mouth diameter,Black iron (#2E2E2F),1
+mortar-5.png,Riveted tube band,"Around existing upper collar, below muzzle",15% of outside tube diameter wide,Rusted sheet (#6B4632),1
+mortar-5.png,Inspection cap,Near side of tube between base seat and upper band,21% of tube diameter,Machine paint (#4E594F),1
+mortar-5.png,Shell caps,Flat tops of all three upright shells on the left,100% of shell diameter,Weathered zinc (#8C908E),3
+mortar-5.png,Keeper strap,"Across the three shell bodies, just below mid-height",16% of shell height,Black iron (#2E2E2F),1
+mortar-5.png,Deck fixings,Square groups at the three visible corners of the turntable deck,7% of deck width per group,Black iron (#2E2E2F),3 groups of 4
+mortar-5.png,Deck edge rivets,One continuous row on near edge of square deck,3% of edge length per head,Black iron (#2E2E2F),1 row
+mortar-5.png,Oil pool,On the deck beside the front-right group of fixings,13% of deck width,Oil residue (#2A2622),1
+mortar-5.png,Zinc crown straps,Across both nearest brick blocks and the forward block at right,13% of block width each,Weathered zinc (#8C908E),3
+mortar-5.png,Dark contact courses,"Bottom of the two nearest brick blocks, rising into mortar joints",18% of block height,Peat and mud (#3A3128),2
+mortar-9.png,Sooted recess and lip,"Inside existing tube mouth, leaving a thin worn rim",4% of outside mouth diameter,Black iron (#2E2E2F),1
+mortar-9.png,Bolted tube collar,Around tube at the existing upper joint,14% of tube diameter wide,Rusted sheet (#6B4632),1
+mortar-9.png,Round inspection cover,"Near side of lower tube, above the turntable",20% of tube diameter,Machine paint (#4E594F),1
+mortar-9.png,Turntable flange,Around the tube's seat on the square deck,12% of seat diameter wide,Black iron (#2E2E2F),1
+mortar-9.png,Shell caps,Top face of each upright round at the deck's left edge,100% of shell diameter,Weathered zinc (#8C908E),3
+mortar-9.png,Shell keeper strap,Across the middle of the three shell bodies,15% of shell height,Black iron (#2E2E2F),1
+mortar-9.png,Paired deck bolts,"Near left, near right and far right corners of the tread plate",4% of deck width per head,Black iron (#2E2E2F),3 pairs
+mortar-9.png,Oil pool,"Near edge of deck, between left fixings and front corner",12% of deck width,Oil residue (#2A2622),1
+mortar-9.png,Repair plate,Left half of the front-centre concrete block's face,38% of block width,Rusted sheet (#6B4632),1
+mortar-9.png,Plate bolts,One washered bolt at each corner of front repair plate,13% of plate width,Black iron (#2E2E2F),4
+mortar-9.png,Corner cleats,On outer face of the extreme left and right blocks,25% of block width each,Rusted sheet (#6B4632),2
+mortar-9.png,Formwork grooves,Horizontal runs across the face of the two front blocks,Fine grooves spaced at 4% of block height,Concrete (#9A968C),2 faces
+pulseTurret-1.png,Dish yoke,Curved iron cheek from the front of the column collar up to the lower dish hub,65% of dish height,Black iron (#2E2E2F),1
+pulseTurret-1.png,Pivot boss,"On the upper end of the yoke, just below the emitter root",12% of dish diameter,Black iron (#2E2E2F),1
+pulseTurret-1.png,Yoke foot fasteners,Side by side where the broad yoke foot meets the column collar,15% of yoke foot width each,Black iron (#2E2E2F),2
+pulseTurret-1.png,Flex lead,Drops behind the dish to the ribbed gland on the pedestal's right side,62% of visible column height,Tarred insulation (#2A2622),1
+pulseTurret-1.png,Ribbed gland,"On pedestal's upper right face, at the cable entry",15% of pedestal width,Rusted sheet (#6B4632),1
+pulseTurret-1.png,Radial face ribs,"Across the near face of the dish, from hub toward rim",32% of dish diameter per rib,Black iron (#2E2E2F),7 visible
+pulseTurret-1.png,Emitter sleeve,"Over the existing straight emitter, from dish hub to end",100% of exposed rod length,Weathered zinc (#8C908E),1
+pulseTurret-1.png,Oxidised coil faces,"Outer edges of four windings, with green in sheltered gaps",Narrow patina at 6% of winding height,Copper / verdigris (#6B4632 / #4E7A68),4
+pulseTurret-1.png,Electrical hatch,"Centre-front face of the pedestal, with a short right-hand latch",33% of pedestal width,Black iron (#2E2E2F),1
+pulseTurret-1.png,Timber binding straps,Top and outer faces of left-rear and right-front blocks,18% of block width,Black iron (#2E2E2F),2
+pulseTurret-1.png,Lichen patches,"Low on both nearest timber faces, above the tar band",18% of block width each,Lichen (#5E6A3C),2
+pulseTurret-5.png,Riveted dish cheek,Diagonal from the front of the coil collar up to the near dish pivot,63% of dish height,Black iron (#2E2E2F),1
+pulseTurret-5.png,Pivot boss,"Near dish face, below and slightly left of the emitter root",10% of dish diameter,Black iron (#2E2E2F),1
+pulseTurret-5.png,Mount foot fasteners,Side by side across the foot of the cheek at the lower collar,19% of foot width each,Black iron (#2E2E2F),2
+pulseTurret-5.png,Insulated lead,From the rear of the dish down along the column's right side to the pedestal gland,80% of coil stack height,Tarred insulation (#2A2622),1
+pulseTurret-5.png,Cable gland,"Upper-right pedestal face, just below the coil collar",15% of pedestal width,Black iron (#2E2E2F),1
+pulseTurret-5.png,Radial dish straps,"On near dish face, running between central ring and rim",33% of dish diameter each,Machine paint (#4E594F),5 visible
+pulseTurret-5.png,Hub flange,"Around the root of the zinc emitter, on the near dish face",140% of rod diameter,Machine paint (#4E594F),1
+pulseTurret-5.png,Oxidised windings,"Four existing copper bands, green in the narrow gaps",6% of winding height at seams,Copper / verdigris (#6B4632 / #4E7A68),4
+pulseTurret-5.png,Inspection door,"Front of pedestal below collar, hinges left and latch right",37% of pedestal width,Machine paint (#4E594F),1
+pulseTurret-5.png,Zinc repair straps,Across centre-front block and the right-rear brick crown,17% of block width each,Weathered zinc (#8C908E),2
+pulseTurret-5.png,Primer and rust runs,Directly below the lower edge of the pedestal hatch,23% of pedestal height,Rusted sheet (#6B4632),1 group
+pulseTurret-9.png,Curved dish cheek,"Inside near rim of dish, down to front of the lower coil collar",65% of dish height,Black iron (#2E2E2F),1
+pulseTurret-9.png,Pivot bolt,"Near side of the cheek, directly under the emitter hub",11% of dish diameter,Black iron (#2E2E2F),1
+pulseTurret-9.png,Bolted mounting tab,"At base of the cheek, with two bolts stacked vertically",21% of collar height per bolt,Black iron (#2E2E2F),1
+pulseTurret-9.png,Insulated cable loop,"From dish rear, curving back under the yoke toward the coil body",38% of dish height below pivot,Tarred insulation (#2A2622),1
+pulseTurret-9.png,Dish ribs,From centre boss to outer rim on the dish's near face,32% of dish diameter each,Black iron (#2E2E2F),8 visible
+pulseTurret-9.png,Zinc emitter sleeve,Along the existing rod from the bolted hub to its end,100% of exposed rod length,Weathered zinc (#8C908E),1
+pulseTurret-9.png,Oxidised windings,Narrow green seams between the four warm copper faces,6% of winding height at seams,Copper / verdigris (#6B4632 / #4E7A68),4
+pulseTurret-9.png,Pedestal hatch,"Rounded rectangular cover on front of pedestal, latch on right",38% of pedestal width,Machine paint (#4E594F),1
+pulseTurret-9.png,Ribbed terminal,"On pedestal to right of hatch, with downward rust trace",15% of pedestal width,Rusted sheet (#6B4632),1
+pulseTurret-9.png,Concrete repair plate,"Low on face of centre-front block, slightly left of centre",51% of block width,Rusted sheet (#6B4632),1
+pulseTurret-9.png,Plate fasteners,At the four corners of the front repair plate,13% of plate width per head,Black iron (#2E2E2F),4
+pulseTurret-9.png,Casting recess pairs,"Front-centre and front-left faces, plus left and right block crowns",4–5% of block width per hole,Concrete (#9A968C),4 pairs

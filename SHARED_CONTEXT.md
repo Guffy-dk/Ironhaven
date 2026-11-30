@@ -392,6 +392,16 @@ State reconciled 23 November 2026; this is a snapshot, not a scheduler configura
     - Owner plan: ChatGPT paints detail over each render into `docs/design/models/turrets-detailed/` (same file names, same form and camera, matching the art bible). Claude then adds those small details to the Blender turret models without changing their overall form.
     - Also added: `--model-sheet=DIR` and `--model-shots=DIR` in-game capture modes (HUD-less, transparent) used on the way. The Blender path replaced them for references.
     - Seen in the renders: the pulse turret's dish floats loose beside its column, and the turret head is identical across eras (only the base ring changes). Both are for the detail pass.
+  - **Turret detail pass done (30 Nov 2026):**
+    - The owner brought back ChatGPT's 12 detail paintings, a 13-page guide (PDF) and a CSV of 135 details (position, relative size, palette colour, count). They are stored in `docs/design/models/turrets-detailed/`.
+    - Modelled in `build_summer_harbour.py` for all 11 levels of all four turrets: `turret_details` → `ring_wear` per era (straps, spike heads, zinc repair straps, repair plates with bolts, casting recesses, lifting loops, lichen, salt runs, tar/mud bands) plus `sentry_details` / `gun_details` / `mortar_details` / `pulse_details` (lids, hinges, pulls, lap straps and rivets, collars, inspection doors, shield rivets, pedestal bands, deck bolts, oil pool, shell caps and keeper strap, flange).
+    - The mortar tube is bored hollow with soot inside; its soot disc had read as a lid.
+    - The pulse turret's dish now hangs on a yoke and brace with a pivot, a flex lead to a gland, ribs and a rim, and a zinc emitter sleeve.
+    - Material changes: wear colours are flat materials from the guide's hex codes; era III parapets use a new library `weathered-concrete` (darker); shells are dark cased timber; copper is less orange.
+    - Renders of the result are in `docs/design/models/turrets-modelled/`. Checked in game frames: the details read at close zoom and stay quiet at play zoom.
+    - Also fixed: `render_model_sheet.py` used the wrong Mix-node sockets in Blender 5, so library tints were missing from the reference renders. This was render-only; the game applies tints in its shader.
+    - New `turrets` build step for quick turret iterations. Node tests 38/38.
+    - Open: the owner has not reviewed the modelled result yet.
 
 ### 2026-11-29 — Claude Code — iron ore plain to see, and named (owner feedback on the hero test)
 

@@ -2,7 +2,7 @@
 // Source checks only (no browser); the simulation itself is tested headless in godot/tests/SimChecks.cs.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {readFile,stat} from 'node:fs/promises';
 
 const read=async p=>(await readFile(p,'utf8')).replace(/\r\n/g,'\n');
 
@@ -101,6 +101,15 @@ test('sharp, not blurry (owner, 30 Nov 2026): no FXAA, 16x anisotropy, mipmapped
  const {importFile}=await import('../scripts/texture-imports.mjs');
  assert.match(importFile('a/normal.jpg'),/compress\/normal_map=1/);assert.match(importFile('a/color.jpg'),/mipmaps\/generate=true/);assert.match(importFile('a/color.jpg'),/compress\/mode=2/);
  assert.match(slice,/VolumetricFogDensity = dusk \? 0\.008f : 0\.0015f/);
+});
+test('turret detail pass follows the owner-approved ChatGPT guide without changing the models (owner, 30 Nov 2026)',async()=>{
+ const build=await read('scripts/blender/build_summer_harbour.py'),csv=await read('docs/design/models/turrets-detailed/turrets-detail-list.csv');
+ assert.equal(csv.trim().split('\n').length-1,135,'the guide lists 135 details over 12 models');
+ assert.match(build,/turret_details\(kind, era, m\)\n    export\(f'\{kind\}-\{level\}'\)/,'every turret level gets the detail pass');
+ for(const f of ['sentry_details','gun_details','mortar_details','pulse_details','ring_wear','hollow_tube'])assert.match(build,new RegExp(`def ${f}\\(`),f);
+ assert.match(build,/box\('yoke-arm'/,'the pulse dish is mounted (the guide\'s only structural fix)');
+ for(const hex of ['#5E6A3C','#8C908E','#2A2622','#3A3128','#4E7A68'])assert.ok(build.includes(hex),`guide colour ${hex}`);
+ for(const k of ['turret','gunTurret','mortar','pulseTurret'])for(const l of [1,5,9]){await stat(`docs/design/models/turrets-detailed/${k}-${l}.png`);await stat(`docs/design/models/turrets-blender/${k}-${l}.png`);}
 });
 test('barricades join into one wall in any direction (owner, 29 Nov 2026: "walls look hideous")',async()=>{
  const walls=await read('godot/scripts/Walls.cs'),view=await read('godot/scripts/SimView.cs');
