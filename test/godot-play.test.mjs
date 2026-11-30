@@ -111,6 +111,15 @@ test('turret detail pass follows the owner-approved ChatGPT guide without changi
  for(const hex of ['#5E6A3C','#8C908E','#2A2622','#3A3128','#4E7A68'])assert.ok(build.includes(hex),`guide colour ${hex}`);
  for(const k of ['turret','gunTurret','mortar','pulseTurret'])for(const l of [1,5,9]){await stat(`docs/design/models/turrets-detailed/${k}-${l}.png`);await stat(`docs/design/models/turrets-blender/${k}-${l}.png`);}
 });
+test('belt bridges: overground look, underground rules (owner, 30 Nov 2026: large builds were too hard)',async()=>{
+ const sim=await read('godot/scripts/ColonySim.cs'),view=await read('godot/scripts/Bridges.cs'),simView=await read('godot/scripts/SimView.cs'),cards=await read('godot/scripts/ColonyView.cs'),checks=await read('godot/tests/SimChecks.cs');
+ assert.match(sim,/\["bridge"\] = new\("bridge", "Belt bridge", "bridge", Role\.Belt/);assert.match(sim,/void LinkBridges\(\)/);
+ assert.match(sim,/var ahead = b\.Link != 0 \? Find\(b\.Link\) : At\(b\.X \+ dx, b\.Z \+ dz\);/,'a paired bridge hands cargo to its off-ramp, over the tiles between');
+ assert.match(sim,/public static int BridgeReach\(Building b\) => 4 \+ \(b\.Level - 1\) \/ 4;/);
+ assert.match(cards,/K\("belt"\), K\("bridge"\)/,'on the Logistics bar');assert.match(view,/DeckHeight = 1\.25f/);assert.match(simView,/BridgeLift\(b, c\)/,'cargo rides the ramps and deck');
+ for(const t of ['an item crosses the bridge over a wall and a belt','the belt underneath keeps its own cargo','upgrading lengthens the reach','bridge pairs come back after save and load'])assert.ok(checks.includes(t),t);
+ await stat('godot/ui/icons/bridge.svg');
+});
 test('barricades join into one wall in any direction (owner, 29 Nov 2026: "walls look hideous")',async()=>{
  const walls=await read('godot/scripts/Walls.cs'),view=await read('godot/scripts/SimView.cs');
  assert.match(walls,/foreach \(var \(dx, dz\) in WallDiagonal\)/,'diagonal neighbours join too');assert.match(walls,/!IsWall\(b\.X \+ dx, b\.Z\) && !IsWall\(b\.X, b\.Z \+ dz\)/,'unless a straight neighbour closes the corner');

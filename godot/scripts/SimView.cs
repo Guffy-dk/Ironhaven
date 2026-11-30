@@ -53,6 +53,7 @@ public partial class HarbourSlice
 		HideClutter(b);
 		Node3D node;
 		string model = b.Kind.Id == "lamp" ? "nature-street_lamp_01" : $"{b.Kind.Id}-{Math.Min(b.Level, 11)}";
+		if (b.Kind.Id == "bridge") { simNodes[b.Id] = BridgeNode(b); RefreshBridges(); return; }
 		if (b.Kind.Role == ColonySim.Role.Belt) node = BeltTile(b);
 		else if (b.Kind.Role == ColonySim.Role.Wall) { simNodes[b.Id] = WallNode(b); RejoinWalls(b.X, b.Z); return; }
 		else if (!ResourceLoader.Exists($"res://assets/models/{model}.glb")) { GD.PushWarning($"no model {model}"); node = new Node3D(); AddChild(node); }
@@ -73,6 +74,7 @@ public partial class HarbourSlice
 		node.QueueFree();
 		// The barricades beside a removed one close their runs (the sim has already freed its tile).
 		if (b.Kind.Role == ColonySim.Role.Wall) RejoinWalls(b.X, b.Z);
+		if (b.Kind.Id == "bridge") RefreshBridges(); // its partner (if any) is unpaired now
 	}
 
 	// Loose ore and outcrops lying where a building now stands are hidden, so nothing pokes through its floor.
@@ -152,7 +154,9 @@ public partial class HarbourSlice
 				float x = Mathf.Lerp(c.PrevX, c.X, alpha), z = Mathf.Lerp(c.PrevZ, c.Z, alpha);
 				var basis = c.Item is "ore" or "copperOre" or "coal" ? new Basis(Vector3.Up, (x + z) * 2.1f).Scaled(Vector3.One * .46f)
 					: c.Item == "wood" ? new Basis(Vector3.Forward, Mathf.Pi / 2) : Basis.Identity;
-				mm.SetInstanceTransform(i, new Transform3D(basis, new Vector3(x, Height(x, z) + .3f, z)));
+				// On a bridge the cargo rides the ramps and the deck (level with the on-ramp's ground across the span).
+				float y = b.Kind.Id == "bridge" ? Height(b.X, b.Z) + .3f + BridgeLift(b, c) : Height(x, z) + .3f;
+				mm.SetInstanceTransform(i, new Transform3D(basis, new Vector3(x, y, z)));
 				counts[c.Item] = i + 1;
 			}
 		}
@@ -357,7 +361,13 @@ public partial class HarbourSlice
 	void TryBuild(string kind, int x, int z)
 	{
 		var error = sim.Build(kind, x, z, placeDir);
-		if (error != null) Say(error);
+		if (error != null) { Say(error); return; }
+		// A bridge says whether it paired, so the player knows where its other end goes.
+		if (kind == "bridge" && sim.At(x, z) is { } placed)
+		{
+			var partner = placed.Link != 0 ? placed : sim.Buildings.Find(o => o.Link == placed.Id);
+			Say(partner != null ? $"Bridge paired: spans {partner.Span} tiles" : $"Bridge placed: build a second one facing the same way up to {ColonySim.BridgeReach(placed)} tiles ahead");
+		}
 	}
 
 	// Belt rows: from the tile where the drag began to the tile under the cursor, along the longer axis, facing the drag.

@@ -74,7 +74,7 @@ public static class BuildCatalog
 			new("repair", "Repair", "repair", new() { ["wood"] = 4, ["plate"] = 2 }), new("demolish", "Dismantle", "demolish", new()),
 		},
 		["power"] = new[] { K("generator"), K("coalGenerator"), K("lamp") },
-		["logistics"] = new[] { K("belt"), K("warehouse"), K("splitter") },
+		["logistics"] = new[] { K("belt"), K("bridge"), K("warehouse"), K("splitter") },
 		["industry"] = System.Array.Empty<Card>(),
 		["fabrication"] = System.Array.Empty<Card>(),
 	};

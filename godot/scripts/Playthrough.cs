@@ -27,7 +27,8 @@ public class Playthrough
 		// sawmill stacks wood straight into storage).
 		// Each new area gets a sentry as soon as work starts there (first real-time run: undefended outposts were eaten).
 		var plan = new List<Step> { new("sawmill", sawX, sawZ, 0), new("turret", sawX + 1, sawZ + 3, 0) };
-		plan.AddRange(Belt(sawX + 2, sawZ, sawX + 3, sawZ)); plan.Add(new("warehouse", sawX + 6, sawZ, 0));
+		// The wood crosses to the warehouse on a belt bridge (every type is used; bridges carry belts over things).
+		plan.Add(new("warehouse", sawX + 7, sawZ, 0)); plan.Add(new("bridge", sawX + 2, sawZ, 0)); plan.Add(new("bridge", sawX + 4, sawZ, 0)); // warehouse first: wood on a bridge with no end would wait
 		plan.Add(new("copperDrill", 34, -18, 0)); plan.Add(new("turret", 40, -14, 0)); plan.Add(new("turret", 56, -14, 0)); plan.AddRange(Belt(36, -18, 38, -18));
 		plan.Add(new("smelter", 40, -18, 0)); plan.AddRange(Belt(42, -18, 42, -18)); plan.Add(new("splitter", 43, -18, 0));
 		plan.Add(new("warehouse", 46, -18, 0));
@@ -67,7 +68,7 @@ public class Playthrough
 				int x = (int)MathF.Round(MathF.Cos(a * MathF.Tau / 64) * r), z = (int)MathF.Round(MathF.Sin(a * MathF.Tau / 64) * r);
 				int trees = sim.TreesNear(x, z);
 				if (trees <= most || trees < 6 || sim.Blocker("sawmill", x, z) != null) continue;
-				if (sim.Blocker("belt", x + 2, z) != null || sim.Blocker("belt", x + 3, z) != null || sim.Blocker("warehouse", x + 6, z) != null) continue;
+				if (sim.Blocker("bridge", x + 2, z) != null || sim.Blocker("bridge", x + 4, z) != null || sim.Blocker("warehouse", x + 7, z) != null) continue;
 				best = (x, z); most = trees;
 			}
 		return best;
@@ -142,7 +143,7 @@ public class Playthrough
 	static readonly string[] MaxOrder =
 	{
 		"sawmill", "drill", "smelter", "assembler", "foundry", "copperDrill", "circuitLab", "componentFactory", "coalMine", "generator",
-		"coalGenerator", "warehouse", "lighthouse", "belt", "splitter", "lamp", "turret", "gunTurret", "mortar", "pulseTurret", "wall",
+		"coalGenerator", "warehouse", "lighthouse", "belt", "bridge", "splitter", "lamp", "turret", "gunTurret", "mortar", "pulseTurret", "wall",
 	};
 	// Expansion (owner, 29 Nov 2026: "build more factories and production lines in the scripted gameplay if it takes
 	// 12 hours"): before the climb, extra lines laid out as simple rows, each part touching the next, no belts needed.

@@ -170,6 +170,35 @@ static class SimChecks
 		bite.Advance(60);
 		check(bite.Events.Exists(e => e.Kind == ColonySim.Combat.BuildingHit && e.Id == victim.Id && e.Amount == 10), "a hostile's blow on a building is reported with its damage");
 		check(war.Events.Count <= 2000, "with nobody taking them, the events stop at their cap");
+		// Belt bridges (owner, 30 Nov 2026: large builds were too hard; overground look, underground rules).
+		var span = Peaceful(); foreach (var s in ColonySim.Stored) span.Stock[s] = 500;
+		span.Build("warehouse", 53, 40, 0);
+		for (int x = 40; x <= 41; x++) span.Build("belt", x, 40, 0);
+		span.Build("bridge", 42, 40, 0); var onRamp = span.Buildings[^1];
+		span.Build("wall", 44, 40, 0);                                  // something in the way
+		for (int z = 38; z <= 42; z++) span.Build("belt", 45, z, 1);   // a belt crossing underneath, running south
+		span.Build("bridge", 46, 40, 0); var offRamp = span.Buildings[^1];
+		for (int x = 47; x <= 51; x++) span.Build("belt", x, 40, 0);
+		check(onRamp.Link == offRamp.Id && onRamp.Span == 4 && offRamp.OffRamp, $"a bridge pairs with the next bridge ahead facing the same way (span {onRamp.Span})");
+		var cross = span.At(45, 38); cross.Cargo.Add(new ColonySim.Cargo { Item = "coal", Pos = .5f });
+		int platesBefore = span.Stock["plate"];
+		span.At(40, 40).Cargo.Add(new ColonySim.Cargo { Item = "plate", Pos = .5f });
+		span.Advance(60 * 4);
+		check(span.Stock["plate"] == platesBefore + 1, "an item crosses the bridge over a wall and a belt and reaches the warehouse");
+		bool coalStayed = false; foreach (var z in new[] { 39, 40, 41, 42 }) if (span.At(45, z).Cargo.Exists(c => c.Item == "coal")) coalStayed = true;
+		check(coalStayed, "the belt underneath keeps its own cargo and direction");
+		var far = Peaceful(); foreach (var s in ColonySim.Stored) far.Stock[s] = 500;
+		far.Build("bridge", 40, 40, 0); var a = far.Buildings[^1]; far.Build("bridge", 46, 40, 0);
+		check(a.Link == 0, "a bridge beyond reach (6 tiles at level 1, reach 4) stays an ordinary belt");
+		for (int i = 0; i < 8; i++) far.Upgrade(a.Id);
+		check(a.Level == 9 && ColonySim.BridgeReach(a) == 6 && a.Link != 0, $"upgrading lengthens the reach (level {a.Level}, reach {ColonySim.BridgeReach(a)})");
+		span.Demolish(offRamp.Id);
+		check(onRamp.Link == 0 && onRamp.Span == 1, "removing the off-ramp unpairs the on-ramp");
+		var saveBridge = Peaceful(); foreach (var s in ColonySim.Stored) saveBridge.Stock[s] = 500;
+		saveBridge.Build("bridge", 40, 40, 0); saveBridge.Build("bridge", 43, 40, 0);
+		var reloaded = new ColonySim(); reloaded.Load(saveBridge.Save());
+		var reOn = reloaded.Buildings.Find(o => o.Kind.Id == "bridge" && o.X == 40);
+		check(reOn != null && reOn.Link != 0 && reOn.Span == 3, "bridge pairs come back after save and load");
 		// Repair waits until the building has taken no damage for 3 s (owner, 29 Nov 2026).
 		foreach (var s in ColonySim.Stored) bite.Stock[s] = 100;
 		float hurtHp = victim.Hp;

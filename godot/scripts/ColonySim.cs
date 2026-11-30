@@ -54,6 +54,10 @@ public class ColonySim
 		["circuitLab"] = new("circuitLab", "Circuit assembler", "circuit", Role.Machine, 3, 240, C(("plate", 75), ("gear", 15)), R(new Recipe(new[] { ("copper", 2), ("plate", 1) }, "circuit", 1, 4f)), .2f, Power: 4),
 		["componentFactory"] = new("componentFactory", "Component factory", "module", Role.Machine, 5, 320, C(("plate", 210), ("steel", 60), ("circuit", 48)), R(new Recipe(new[] { ("steel", 2), ("circuit", 2), ("gear", 1) }, "module", 1, 5f)), .2f, Power: 6),
 		["warehouse"] = new("warehouse", "Warehouse", "storage", Role.Storage, 5, 600, C(("wood", 150), ("plate", 180))),
+		// Belt bridge (owner, 29-30 Nov 2026: "very hard to make large builds"; overground is a new concept, underground is best
+		// for gameplay): an on-ramp pairs with the next bridge ahead facing the same way within its reach, and carries the belt
+		// over whatever stands between them. Overground in look, underground in rules. Unpaired it is an ordinary belt tile.
+		["bridge"] = new("bridge", "Belt bridge", "bridge", Role.Belt, 1, 140, C(("wood", 4), ("plate", 6), ("gear", 2)), MaxLevel: 21),
 		["splitter"] = new("splitter", "Splitter", "splitter", Role.Splitter, 1, 160, C(("wood", 2), ("plate", 6), ("gear", 2))),
 		// Generators burn from shared storage: wood 1 per 12 s → 18 power, coal 1 per 16 s → 36 power (×4 for 3×3).
 		["generator"] = new("generator", "Generator", "generator", Role.Generator, 3, 300, C(("wood", 75), ("plate", 60)), Fuel: "wood", FuelSeconds: 12, Supply: 72),
@@ -85,6 +89,8 @@ public class ColonySim
 		public int DepositTiles, Trees, Turn;       // Turn: the splitter's next port
 		public float Hp, Cooldown, Fuel, Recoil;    // Fuel: generator seconds left; Recoil: turret shot flash (presentation)
 		public int Shots;                           // gun and mortar shots left from the last gear
+		public int Link; public int Span = 1;       // bridge on-ramp: its off-ramp's id and the distance to it in tiles
+		public bool OffRamp;                        // bridge: the far end of a pair
 		public float LastHit = float.NegativeInfinity; // simulated time of the last blow it took (repair waits RepairCalm after it)
 		public int TargetId;                        // turret's current target (presentation)
 		public int Size => Kind.Size;
@@ -222,7 +228,9 @@ public class ColonySim
 		if (k.Role == Role.Machine) b.InDir = (b.Dir + 2) % 4; // input behind, output ahead
 		foreach (var t in Footprint(x, z, k.Size)) { cells[t] = b; if (k.Deposit != null && Deposits.ItemAt(t.x, t.z) == k.Deposit) b.DepositTiles++; }
 		b.Trees = TreesNear(x, z);
-		Buildings.Add(b); byId[b.Id] = b; Added?.Invoke(b);
+		Buildings.Add(b); byId[b.Id] = b;
+		if (k.Id == "bridge") LinkBridges();
+		Added?.Invoke(b);
 		return null;
 	}
 
@@ -238,13 +246,17 @@ public class ColonySim
 	void Remove(Building b)
 	{
 		foreach (var t in Footprint(b.X, b.Z, b.Size)) cells.Remove(t);
-		Buildings.Remove(b); byId.Remove(b.Id); Removed?.Invoke(b);
+		Buildings.Remove(b); byId.Remove(b.Id);
+		if (b.Kind.Id == "bridge") LinkBridges();
+		Removed?.Invoke(b);
 	}
 
 	public void Rotate(int id)
 	{
 		var b = Find(id); if (b == null || b.Kind.Role is Role.Hq or Role.Storage or Role.Turret or Role.Wall or Role.Lamp) return;
-		b.Dir = (b.Dir + 1) % 4; if (b.InDir >= 0) b.InDir = (b.Dir + 2) % 4; Changed?.Invoke(b);
+		b.Dir = (b.Dir + 1) % 4; if (b.InDir >= 0) b.InDir = (b.Dir + 2) % 4;
+		if (b.Kind.Id == "bridge") { b.Cargo.Clear(); LinkBridges(); }
+		Changed?.Invoke(b);
 	}
 	public void TogglePause(int id) { var b = Find(id); if (b != null) { b.Paused = !b.Paused; Changed?.Invoke(b); } }
 
@@ -295,7 +307,9 @@ public class ColonySim
 		var cost = new List<(string, int)>(); foreach (var (item, n) in UpgradeCost(b)) cost.Add((item, n));
 		if (!Pay(cost)) return Shortage(cost);
 		float hpShare = b.Hp / MaxHp(b);
-		b.Level++; b.Hp = MaxHp(b) * hpShare; Changed?.Invoke(b);
+		b.Level++; b.Hp = MaxHp(b) * hpShare;
+		if (b.Kind.Id == "bridge") LinkBridges(); // a higher level reaches further
+		Changed?.Invoke(b);
 		return null;
 	}
 
@@ -427,25 +441,51 @@ public class ColonySim
 		else b.Held[item] = b.Held.GetValueOrDefault(item) + 1;
 	}
 
-	static (float x, float z) Along(Building belt, float pos) { var (dx, dz) = Dirs[belt.Dir]; return (belt.X + dx * (pos - .5f), belt.Z + dz * (pos - .5f)); }
-	static bool EntryFree(Building belt) => belt.Cargo.Count < BeltCapacity && (belt.Cargo.Count == 0 || belt.Cargo[0].Pos >= 1f / BeltCapacity);
+	// A bridge on-ramp's belt runs from its own tile to its off-ramp: `pos` 0..1 covers Span tiles.
+	public static float Length(Building belt) => belt.Link != 0 ? belt.Span : 1;
+	static (float x, float z) Along(Building belt, float pos) { var (dx, dz) = Dirs[belt.Dir]; float l = Length(belt); return (belt.X + dx * (pos * l - .5f), belt.Z + dz * (pos * l - .5f)); }
+	static bool EntryFree(Building belt) => belt.Cargo.Count < BeltCapacity * Length(belt) && (belt.Cargo.Count == 0 || belt.Cargo[0].Pos >= 1f / (BeltCapacity * Length(belt)));
+
+	// ---------- belt bridges ----------
+	public static int BridgeReach(Building b) => 4 + (b.Level - 1) / 4; // 4 tiles at level 1, 9 at 21
+	// Pair every bridge with the first bridge ahead facing the same way within its reach (Factorio's underground rule).
+	// An off-ramp is not also an on-ramp, so pairs never chain into each other.
+	void LinkBridges()
+	{
+		var bridges = Buildings.FindAll(o => o.Kind.Id == "bridge");
+		foreach (var o in bridges) { o.Link = 0; o.Span = 1; o.OffRamp = false; }
+		foreach (var o in bridges)
+		{
+			if (o.OffRamp) continue;
+			var (dx, dz) = Dirs[o.Dir];
+			for (int d = 2; d <= BridgeReach(o); d++)
+				if (At(o.X + dx * d, o.Z + dz * d) is { } there && there.Kind.Id == "bridge" && there.X == o.X + dx * d && there.Z == o.Z + dz * d)
+				{
+					if (there.Dir == o.Dir && there.Link == 0 && !there.OffRamp) { o.Link = there.Id; o.Span = d; there.OffRamp = true; }
+					break; // the first bridge in line decides, as with underground belts
+				}
+			// Cargo keeps its place along the belt when the span changes.
+			if (o.Link == 0) o.Cargo.RemoveAll(c => c.Pos > 1.0001f);
+		}
+	}
 	static void Enter(Building belt, Cargo c, float pos) { c.Pos = pos; (c.X, c.Z) = Along(belt, pos); belt.Cargo.Insert(0, c); }
 
 	void MoveBelt(Building b)
 	{
-		float advance = BeltTilesPerSecond(b.Level) * Step;
+		float len = Length(b), advance = BeltTilesPerSecond(b.Level) * Step / len, gap = 1f / (BeltCapacity * len);
 		var (dx, dz) = Dirs[b.Dir];
-		var ahead = At(b.X + dx, b.Z + dz);
+		// A paired bridge hands its cargo to its off-ramp, over whatever stands between them.
+		var ahead = b.Link != 0 ? Find(b.Link) : At(b.X + dx, b.Z + dz);
 		for (int i = b.Cargo.Count - 1; i >= 0; i--)
 		{
 			var c = b.Cargo[i];
-			float limit = i == b.Cargo.Count - 1 ? 1f : b.Cargo[i + 1].Pos - 1f / BeltCapacity;
+			float limit = i == b.Cargo.Count - 1 ? 1f : b.Cargo[i + 1].Pos - gap;
 			c.Pos = MathF.Min(c.Pos + advance, MathF.Max(c.Pos, limit));
 			if (i == b.Cargo.Count - 1 && c.Pos >= 1f && ahead != null && ahead != b)
 			{
 				if (ahead.Kind.Role == Role.Belt && ahead.Dir != (b.Dir + 2) % 4 && EntryFree(ahead))
 				{
-					b.Cargo.RemoveAt(i); Enter(ahead, c, MathF.Min(c.Pos - 1f, .2f)); continue;
+					b.Cargo.RemoveAt(i); Enter(ahead, c, MathF.Min((c.Pos - 1f) * len / Length(ahead), .2f)); continue;
 				}
 				if (ahead.Kind.Role != Role.Belt && Accepts(ahead, c.Item)) { b.Cargo.RemoveAt(i); Deliver(ahead, c.Item); continue; }
 			}

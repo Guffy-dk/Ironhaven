@@ -42,7 +42,7 @@ public partial class HarbourSlice : Node3D
 		if (Array.IndexOf(off, "trees") >= 0) foreach (var mm in FindChildren("*", "MultiMeshInstance3D", false, false)) ((Node3D)mm).Visible = false; // all scatter
 		if (Array.IndexOf(off, "hud") >= 0) hud.Visible = false;
 		// The player's settings (display, vsync, quality); review captures, benchmarks and autoplay keep their own.
-		bool tooling = Array.Exists(args, a => a.StartsWith("--capture") || a.StartsWith("--model-sheet") || a.StartsWith("--model-shots") || a.StartsWith("--benchmark") || a.StartsWith("--autoplay") || a == "--showcase" || a.StartsWith("--uitest"));
+		bool tooling = Array.Exists(args, a => a.StartsWith("--capture") || a.StartsWith("--model-sheet") || a.StartsWith("--model-shots") || a.StartsWith("--bridge-shot") || a.StartsWith("--benchmark") || a.StartsWith("--autoplay") || a == "--showcase" || a.StartsWith("--uitest"));
 		if (!tooling) LoadSettings();
 		var bench = Array.Find(args, a => a.StartsWith("--benchmark"));
 		if (bench != null)
@@ -82,6 +82,8 @@ public partial class HarbourSlice : Node3D
 		if (capture != null) _ = Capture(capture.Substring("--capture=".Length));
 		var sheet = Array.Find(args, a => a.StartsWith("--model-sheet="));
 		if (sheet != null) _ = ModelSheet(sheet.Substring("--model-sheet=".Length));
+		var bridgeShot = Array.Find(args, a => a.StartsWith("--bridge-shot="));
+		if (bridgeShot != null) _ = BridgeShot(bridgeShot.Substring("--bridge-shot=".Length));
 		var shots = Array.Find(args, a => a.StartsWith("--model-shots="));
 		if (shots != null) _ = ModelShots(shots.Substring("--model-shots=".Length));
 	}
@@ -896,6 +898,41 @@ public partial class HarbourSlice : Node3D
 				await Shoot($"{id}-level-{level}", X, Z, 1.15f); // close-up: the turret fills the frame
 				sim.Demolish(b.Id);
 			}
+		}
+		GetTree().Quit();
+	}
+
+	// --bridge-shot=DIR: a belt line that bridges a barricade and a crossing belt, with plates riding it, through the game
+	// camera with the HUD at default and close zoom (review of the belt bridge, owner 30 Nov 2026).
+	async System.Threading.Tasks.Task BridgeShot(string dir)
+	{
+		DirAccess.MakeDirRecursiveAbsolute(dir);
+		camera.PlayerControl = false; sim.Countdown = float.MaxValue;
+		int X = 22, Z = 40;
+		for (int tries = 0; tries < 400; tries++)
+		{
+			bool free = true;
+			for (int dx = -1; dx <= 12 && free; dx++) for (int dz = -3; dz <= 3 && free; dz++) if (sim.Blocker("belt", X + dx, Z + dz) != null) free = false;
+			if (free) break;
+			X += 3; if (X > 70) { X = 22; Z += 4; }
+		}
+		void B(string kind, int x, int z, int d) { var e = sim.Build(kind, x, z, d, 1, free: true); if (e != null) GD.Print($"bridge shot: {kind} at {x},{z}: {e}"); }
+		B("belt", X, Z, 0); B("belt", X + 1, Z, 0); B("bridge", X + 2, Z, 0);
+		B("wall", X + 3, Z, 0); B("wall", X + 3, Z - 1, 0); B("wall", X + 3, Z + 1, 0);
+		for (int z = Z - 3; z <= Z + 3; z++) B("belt", X + 4, z, 1);
+		B("bridge", X + 6, Z, 0); for (int x = X + 7; x <= X + 10; x++) B("belt", x, Z, 0);
+		var first = sim.At(X, Z); var crossing = sim.At(X + 4, Z - 3);
+		for (int f = 0; f < 600; f++)
+		{
+			if (f % 20 == 0) { first.Cargo.Insert(0, new ColonySim.Cargo { Item = "plate", Pos = 0, PrevX = X - .5f, PrevZ = Z, X = X - .5f, Z = Z }); crossing.Cargo.Insert(0, new ColonySim.Cargo { Item = "coal", Pos = 0, PrevX = X + 4, PrevZ = Z - 3.5f, X = X + 4, Z = Z - 3.5f }); }
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+		}
+		foreach (var (name, zoom) in new[] { ("default", CameraMath.DefaultZoom), ("close", 4.5f) })
+		{
+			camera.Snap(new Vector3(X + 5, Height(X + 5, Z), Z), zoom);
+			for (int f = 0; f < 20; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			GetViewport().GetTexture().GetImage().SavePng($"{dir}/bridge-{name}.png");
+			GD.Print($"captured bridge-{name}");
 		}
 		GetTree().Quit();
 	}

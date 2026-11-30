@@ -381,6 +381,13 @@ State reconciled 23 November 2026; this is a snapshot, not a scheduler configura
     - Mesh LOD threshold is now 0.25 px.
     - Day fog 0.004 → 0.0015, day glow 0.35 → 0.2, contrast 1.04 → 1.08, sun shadow blur 1.2 → 0.6.
     - Not yet judged side by side by the owner.
+  - **Belt bridges, implemented (30 Nov 2026, after the owner approved the turret pass with "Good, carry on"):**
+    - New kind ridge (Role.Belt, 1×1, Logistics bar, icon ui/icons/bridge.svg). ColonySim.LinkBridges pairs each bridge with the first bridge in line ahead facing the same way within BridgeReach = 4 + (level − 1) / 4 tiles (4 → 9). An off-ramp is never also an on-ramp.
+    - A paired on-ramp's belt runs across the whole span (pos 0..1 over Span tiles, speed and spacing scaled) and hands its cargo to the off-ramp. Anything may stand on the tiles between. An unpaired bridge is an ordinary belt. Pairs are relinked on build, remove, rotate and upgrade, and come back after save/load.
+    - View (Bridges.cs): ramp up, deck at 1.25 on trestle legs with braces, ramp down; cargo follows the ramps and deck. Unpaired, it is drawn as a belt with a stub. Placing one says whether it paired and how far.
+    - The scripted player now carries its timber over a bridge pair (warehouse first: wood on a bridge with no end would wait) and upgrades and maxes the bridge too.
+    - Tests: 7 new sim checks (pairing, crossing over a barricade and a belt, the belt beneath keeps its cargo, reach, upgrade reach, unpairing, save/load). SimChecks 197/0; node 39/39.
+    - Captured in game with --bridge-shot=DIR (default and close zoom, HUD on). Not yet tried by the owner with the mouse.
   - **Belt layout ("very hard to make large builds"):**
     - Owner: overground is a new concept and less taken from Factorio; underground is probably best for gameplay.
     - **Decision (Claude, within the owner's delegation):** overground belt bridges with underground-belt rules (an on-ramp and an off-ramp a few tiles apart, anything may stand beneath), raised and open so what lies below stays readable.
