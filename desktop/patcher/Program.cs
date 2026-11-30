@@ -11,7 +11,6 @@ internal sealed class Patcher : Form
     private readonly HttpClient http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
     private GameUpdates updates;
     private string installBase;
-    private readonly Button channelSwitch = new Button { Text = "Godot preview ›" };
     private readonly Label installed = new Label();
     private readonly Label status = new Label();
     private readonly ProgressBar progress = new ProgressBar();
@@ -43,9 +42,7 @@ internal sealed class Patcher : Form
         ForeColor = Color.FromArgb(229, 235, 222);
 
         var title = new Label { Text = "IRONHAVEN", Font = new Font("Segoe UI", 22F, FontStyle.Bold), ForeColor = Color.FromArgb(238, 185, 110) };
-        // Only as wide as the word: at 446 px the title (added first, so on top) covered the Godot preview button
-        // (owner, 1 Dec 2026: "there is no button").
-        title.SetBounds(22, 12, 290, 43);
+        title.SetBounds(22, 12, 446, 43);
         installed.SetBounds(24, 62, 442, 23);
         status.SetBounds(24, 94, 442, 57);
         progress.SetBounds(24, 158, 442, 8);
@@ -59,16 +56,13 @@ internal sealed class Patcher : Form
         }
         play.BackColor = Color.FromArgb(238, 185, 110);
         play.ForeColor = Color.FromArgb(16, 30, 33);
-        channelSwitch.SetBounds(326, 20, 140, 30);
-        channelSwitch.BackColor = Color.FromArgb(38, 65, 67);
-        channelSwitch.FlatStyle = FlatStyle.Flat;
-        Controls.AddRange(new Control[] { title, channelSwitch, installed, status, progress, check, install, play });
-        channelSwitch.BringToFront();
+        Controls.AddRange(new Control[] { title, installed, status, progress, check, install, play });
 
         http.DefaultRequestHeaders.UserAgent.ParseAdd("IronhavenPatcher/1.0");
         installBase = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IronhavenPatcher");
-        updates = new GameUpdates(Path.Combine(installBase, ReleaseChannel.Game.Folder), http);
-        channelSwitch.Click += (sender, args) => SwitchChannel();
+        // Only the Godot game (owner, 1 Dec 2026: "old should be hidden and only new godot"). The old Electron installs stay on
+        // disk untouched; the channel code for them stays in Updates.cs but the patcher no longer offers it.
+        updates = new GameUpdates(Path.Combine(installBase, ReleaseChannel.Preview.Folder), http, ReleaseChannel.Preview);
         Shown += (sender, args) => Check();
         check.Click += (sender, args) => Check();
         install.Click += (sender, args) => Install();
@@ -77,28 +71,13 @@ internal sealed class Patcher : Form
         RefreshButtons();
     }
 
-    // The Godot preview installs and plays beside the game; switching never touches the other install.
-    private void SwitchChannel()
-    {
-        if (busy) return;
-        var next = updates.Channel == ReleaseChannel.Game ? ReleaseChannel.Preview : ReleaseChannel.Game;
-        updates = new GameUpdates(Path.Combine(installBase, next.Folder), http, next);
-        channelSwitch.Text = next == ReleaseChannel.Game ? "Godot preview ›" : "‹ Back to the game";
-        install.Text = next == ReleaseChannel.Game ? "Install latest" : "Install preview";
-        play.Text = next == ReleaseChannel.Game ? "Play Ironhaven" : "Play preview";
-        release = null;
-        RefreshButtons();
-        Check();
-    }
-
-    private string Edition { get { return updates.Channel == ReleaseChannel.Game ? "Windows build" : "Godot preview"; } }
+    private string Edition { get { return "Ironhaven version"; } }
 
     private void RefreshButtons()
     {
         installedVersion = updates.LatestInstalled();
-        installed.Text = installedVersion == null ? (updates.Channel == ReleaseChannel.Game ? "No game version installed" : "No Godot preview installed") : "Installed · " + installedVersion;
+        installed.Text = installedVersion == null ? "Not installed yet" : "Installed · " + installedVersion;
         check.Enabled = !busy;
-        channelSwitch.Enabled = !busy;
         install.Enabled = !busy && release != null && (installedVersion == null || release.Version.CompareTo(installedVersion) > 0);
         play.Enabled = installedVersion != null;
     }
@@ -111,7 +90,7 @@ internal sealed class Patcher : Form
         status.Text = "Checking GitHub for the latest " + Edition + "…";
         try
         {
-            release = GameRelease.FromJson(await updates.LatestReleaseJson());
+            release = await updates.Latest();
             status.Text = installedVersion != null && release.Version.CompareTo(installedVersion) <= 0 ? "You have the latest " + Edition + "." :
                 "Version " + release.Version + " is ready to install (" + (release.Size / 1048576.0).ToString("0") + " MB).";
         }

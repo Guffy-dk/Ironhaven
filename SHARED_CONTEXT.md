@@ -345,7 +345,11 @@ State reconciled 23 November 2026; this is a snapshot, not a scheduler configura
   - Fix: the title is now 290 px wide and the button is brought to front. A node test guards it.
   - Verified on the PC from a local build's window render: the button shows top right.
   - Republished by tag preview-patcher-v0.2.2 (elease-preview-patcher.yml, attaches with --clobber to preview-v0.2.2).
-  - Proposal awaiting the owner: open the patcher on the Godot game first.
+  - **Owner, same night: "old should be hidden and only new godot".** The patcher now offers only the Godot game: preview channel from the start, no channel switch. The old Electron installs stay on disk untouched, and the Game channel code remains in Updates.cs unused by the GUI.
+  - **Second bug found while testing on the PC:** both GUIs (Windows Program.cs and LinuxPatcher.cs) parsed the release metadata with the Game channel (FromJson(json)). Every preview-v tag was rejected as missing valid download verification metadata, so the Windows patcher could never have installed a Godot preview, button or not. The CI check (linux/tests --preview) passes the channel itself and never caught it.
+  - Fix: GameUpdates.Latest() parses with the channel, and both GUIs use it. A node test guards this.
+  - Verified on the PC: a local build of the patcher window shows Version 0.2.2 is ready to install (844 MB). Patcher unit tests pass.
+  - Republished by tag preview-patcher-v0.2.2b.
 
 ### 2026-11-29 — Claude Code — combat you can see, a bot that plays to win, and fps under big swarms
 

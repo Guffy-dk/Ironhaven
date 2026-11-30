@@ -120,15 +120,15 @@ test('belt bridges: overground look, underground rules (owner, 30 Nov 2026: larg
  for(const t of ['an item crosses the bridge over a wall and a belt','the belt underneath keeps its own cargo','upgrading lengthens the reach','bridge pairs come back after save and load'])assert.ok(checks.includes(t),t);
  await stat('godot/ui/icons/bridge.svg');
 });
-test('the patcher\'s Godot preview button is visible (owner, 1 Dec 2026: "there is no button")',async()=>{
- const p=await read('desktop/patcher/Program.cs');
- // The title is added first, so it is on top: it must not reach the button at x 326..466, y 20..50.
- const [x,,w]=p.match(/title\.SetBounds\((\d+), (\d+), (\d+), (\d+)\)/).slice(1).map(Number);
- const [bx]=p.match(/channelSwitch\.SetBounds\((\d+),/).slice(1).map(Number);
- assert.ok(x+w<bx,`title ends at ${x+w}, button starts at ${bx}`);
- assert.match(p,/channelSwitch\.BringToFront\(\);/);
-});
-test('barricades join into one wall in any direction (owner, 29 Nov 2026: "walls look hideous")',async()=>{
+test('the patcher offers only the Godot game and reads its releases as Godot releases (owner, 1 Dec 2026)',async()=>{
+ const p=await read('desktop/patcher/Program.cs'),linux=await read('desktop/patcher/linux/LinuxPatcher.cs'),u=await read('desktop/patcher/Updates.cs');
+ // "old should be hidden and only new godot": no channel switch, the preview channel from the start.
+ assert.match(p,/updates = new GameUpdates\(Path\.Combine\(installBase, ReleaseChannel\.Preview\.Folder\), http, ReleaseChannel\.Preview\);/);
+ assert.doesNotMatch(p,/channelSwitch/,'no way back to the old game in the patcher');
+ // Both patchers parse the release with their channel's tag prefix (they used the game's and rejected preview-v tags).
+ assert.match(u,/internal async Task<GameRelease> Latest\(\) \{ return GameRelease\.FromJson\(await LatestReleaseJson\(\)\.ConfigureAwait\(false\), channel\); \}/);
+ for(const src of [p,linux]){assert.match(src,/release = await updates\.Latest\(\);/);assert.doesNotMatch(src,/GameRelease\.FromJson\(await updates\.LatestReleaseJson\(\)\)/);}
+});test('barricades join into one wall in any direction (owner, 29 Nov 2026: "walls look hideous")',async()=>{
  const walls=await read('godot/scripts/Walls.cs'),view=await read('godot/scripts/SimView.cs');
  assert.match(walls,/foreach \(var \(dx, dz\) in WallDiagonal\)/,'diagonal neighbours join too');assert.match(walls,/!IsWall\(b\.X \+ dx, b\.Z\) && !IsWall\(b\.X, b\.Z \+ dz\)/,'unless a straight neighbour closes the corner');
  assert.match(view,/Role\.Wall\) \{ simNodes\[b\.Id\] = WallNode\(b\); RejoinWalls\(b\.X, b\.Z\); return; \}/);

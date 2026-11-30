@@ -74,6 +74,10 @@ internal sealed class GameUpdates
     }
     internal ReleaseChannel Channel { get { return channel; } }
 
+    // The newest release of this channel, read with this channel's tag prefix (1 Dec 2026: both patchers read preview
+    // metadata as if it were the game's and rejected every Godot release).
+    internal async Task<GameRelease> Latest() { return GameRelease.FromJson(await LatestReleaseJson().ConfigureAwait(false), channel); }
+
     internal async Task<string> LatestReleaseJson()
     {
         if (channel == ReleaseChannel.Game) return await client.GetStringAsync(GameRelease.LatestManifest).ConfigureAwait(false);

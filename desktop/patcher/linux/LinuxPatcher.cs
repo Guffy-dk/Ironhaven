@@ -139,7 +139,7 @@ internal sealed class PatcherWindow : Window
         status.Text = "Checking GitHub for the latest " + Edition + "…";
         try
         {
-            release = GameRelease.FromJson(await updates.LatestReleaseJson());
+            release = await updates.Latest();
             status.Text = installedVersion != null && release.Version.CompareTo(installedVersion) <= 0 ? "You have the latest " + Edition + "." :
                 "Version " + release.Version + " is ready to install (" + (release.Size / 1048576.0).ToString("0") + " MB).";
         }
