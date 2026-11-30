@@ -701,7 +701,7 @@ public partial class Hud : CanvasLayer
 	double refreshTimer;
 	public override void _Process(double delta)
 	{
-		UpdateBadges(); UpdateDepositTip(); UpdatePlaceTip(); UpdateNotice(); UpdateMenu(); UpdateTitle(); UpdateEnd(); UpdateGroup();
+		UpdateBadges(); UpdateDepositTip(); UpdatePlaceTip(); UpdateNotice(); UpdateMenu(); UpdateTitle(); UpdateEnd(); UpdateGroup(); UpdateGoals();
 		// The cycle bar moves every frame without rebuilding the inspector.
 		if (cycleMeter != null && IsInstanceValid(cycleMeter) && View.Selected is { } sel) cycleMeter.Value = sel.Cycle;
 		refreshTimer -= delta; if (refreshTimer > 0) return; refreshTimer = .2;

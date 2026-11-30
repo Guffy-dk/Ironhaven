@@ -143,6 +143,12 @@ test('the patcher offers only the Godot game and reads its releases as Godot rel
  assert.match(play,/public static List<Step> Opening\(\)/,'the scripted player opens from nothing');
  assert.match(checks,/check\(win\.Won, \$"\{level\}: the scripted player wins a new game/,'Easy and Normal are won from a new game in the tests');
 });
+test('first steps lead a new player through the opening (Steam checklist 1)',async()=>{
+ const o=await read('godot/scripts/Objectives.cs'),view=await read('godot/scripts/SimView.cs'),checks=await read('godot/tests/SimChecks.cs');
+ for(const g of ['Cut wood','Mine iron ore','Belt the ore to a smelter','Bring plates home','Make gears','Arm the approach','Hold the first swarm','Grow the harbour'])assert.ok(o.includes(`new("${g}"`),g);
+ assert.match(view,/colony\.ShowGoals = !hero && !tooling;/,'shown in games a player starts');
+ assert.match(checks,/every first-steps goal is met in a won game/);
+});
 test('several buildings at once: box drag, Shift-click, group actions (owner, 1 Dec 2026)',async()=>{
  const sel=await read('godot/scripts/Selection.cs'),slice=await read('godot/scripts/HarbourSlice.cs'),hud=await read('godot/scripts/HudGroup.cs'),view=await read('godot/scripts/SimView.cs');
  assert.match(slice,/if \(from\.DistanceTo\(mb\.Position\) > 10\) BoxSelect\(from, mb\.Position, mb\.ShiftPressed\);/);

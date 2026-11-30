@@ -138,6 +138,11 @@ static class SimChecks
 			check(fresh.Buildings.Count == 1 + rules.Sentries && fresh.Buildings.Exists(b => b.Kind.Role == ColonySim.Role.Hq) && fresh.Stock["wood"] == rules.Wood && fresh.Stock["plate"] == rules.Plate && fresh.Countdown == rules.Prep,
 				$"{rules.Name}: a new game is the lighthouse, {rules.Sentries} sentries and {rules.Wood} wood / {rules.Plate} plates, {rules.Prep:0} s before the first swarm");
 		}
+		// First steps on a new game: nothing done; the opening of the scripted player meets the first five within 8 minutes.
+		var guide = new ColonySim(); guide.StartNew(ColonySim.Difficulty.Normal);
+		check(Objectives.Progress(guide) == (0, 0), "a new game starts at the first goal (Cut wood)");
+		guide.SetTrees(grove); var gp = new Playthrough(guide, -40, 41) { Survive = true }; gp.Play(480);
+		check(Objectives.Progress(guide).done >= 5, $"the opening meets the first goals in order: wood, ore, smelter, plates, gears ({Objectives.Progress(guide).done} met, next: {(Objectives.Progress(guide).index < 0 ? "none" : Objectives.Goals[Objectives.Progress(guide).index].Title)})");
 		var hardSave = new ColonySim(); hardSave.StartNew(ColonySim.Difficulty.Hard); var hardLoaded = new ColonySim(); hardLoaded.Load(hardSave.Save());
 		check(hardLoaded.Level == ColonySim.Difficulty.Hard, "the difficulty is saved with the game");
 		// The scripted player plays a new game to win, building everything from nothing: Easy and Normal must be won; Hard
@@ -149,6 +154,11 @@ static class SimChecks
 			wp.Play(win.Rule.Prep + ColonySim.FinalWave * win.Rule.Interval + 600);
 			var hq = win.Buildings.Find(b => b.Kind.Role == ColonySim.Role.Hq);
 			Console.WriteLine($"     {level} from a new game: swarm {win.Wave}, won {win.Won}, {wp.TurretsBuilt} turrets, {wp.WallsBuilt} barricades, {wp.LinesBuilt} lines, plan {wp.Next}/{wp.Steps.Count}, lighthouse {hq?.Hp ?? 0:0} HP, {win.Time:0} s");
+			if (level == ColonySim.Difficulty.Normal)
+			{
+				// First steps: every goal is met by a won game (the player sees them complete in order).
+				check(Objectives.Progress(win).done == Objectives.Goals.Count, $"every first-steps goal is met in a won game ({Objectives.Progress(win).done}/{Objectives.Goals.Count})");
+			}
 			if (level == ColonySim.Difficulty.Hard) continue;
 			check(win.Won, $"{level}: the scripted player wins a new game, all {ColonySim.FinalWave} swarms (swarm {win.Wave}, lost {win.Lost})");
 			check(wp.Next == wp.Steps.Count && wp.TurretsBuilt >= 20 && wp.LinesBuilt >= 6, $"{level}: it built its whole plan, the defence and the production behind it ({wp.TurretsBuilt} turrets, {wp.LinesBuilt} lines)");

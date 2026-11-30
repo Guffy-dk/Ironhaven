@@ -42,6 +42,8 @@ public partial class HarbourSlice
 		else if (hero) sim.SeedFromLayout();
 		else if (tooling) sim.StartNew(asked != null ? Enum.Parse<ColonySim.Difficulty>(asked[13..], true) : ColonySim.Difficulty.Normal);
 		else { sim.StartNew(ColonySim.Difficulty.Normal); colony.TitleOpen = true; colony.TitleStep = "main"; }
+		// First steps show in games a player starts or loads (not in captures, benchmarks or the scripted player).
+		colony.ShowGoals = !hero && !tooling;
 		colony.Difficulty = sim.Rule.Name; colony.CountdownSpan = sim.Wave == 0 ? sim.Rule.Prep : sim.Rule.Interval;
 		colony.HasSave = FileAccess.FileExists(SavePath); // the menu's Load is enabled whenever a save exists
 		// The top bar shows the real preview version (it said "0.1 PREVIEW" on 0.2.1).
@@ -287,6 +289,9 @@ public partial class HarbourSlice
 		colony.Banner = sim.Won ? "THE HARBOUR HOLDS · VICTORY" : sim.Lost ? "THE LIGHTHOUSE HAS FALLEN" : null;
 		colony.GameOver = sim.Won || sim.Lost; colony.GameWon = sim.Won;
 		UpdateGroup();
+		var (goal, met) = Objectives.Progress(sim);
+		colony.GoalCount = Objectives.Goals.Count; colony.GoalDone = met; colony.GoalIndex = goal;
+		colony.GoalTitle = goal < 0 ? null : Objectives.Goals[goal].Title; colony.GoalHint = goal < 0 ? null : Objectives.Goals[goal].Hint;
 		var played = TimeSpan.FromSeconds(sim.Time);
 		colony.Summary = sim.Won ? $"{sim.Rule.Name} · all {ColonySim.FinalWave} swarms held · {(int)played.TotalMinutes}:{played.Seconds:00}"
 			: $"{sim.Rule.Name} · the lighthouse fell during swarm {sim.Wave} of {ColonySim.FinalWave} · {(int)played.TotalMinutes}:{played.Seconds:00}";
@@ -431,6 +436,7 @@ public partial class HarbourSlice
 			case "restart": pendingLoad = null; pendingNew = sim.Level; GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
 			case "mainMenu": pendingLoad = null; pendingNew = null; GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
 			case "newGame": colony.TitleStep = "difficulty"; colony.SettingsOpen = false; return;
+			case "hideGoals": colony.ShowGoals = false; return;
 			case "titleBack": colony.TitleStep = "main"; return;
 			case "continue": Act("load"); return;
 			case var s when s.StartsWith("start:"):

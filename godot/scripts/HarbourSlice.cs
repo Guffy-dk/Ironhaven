@@ -954,7 +954,7 @@ public partial class HarbourSlice : Node3D
 	async System.Threading.Tasks.Task StartShot(string dir)
 	{
 		DirAccess.MakeDirRecursiveAbsolute(dir);
-		await Frames(90); Shoot($"{dir}/new-game.png");
+		colony.ShowGoals = true; await Frames(90); Shoot($"{dir}/new-game.png");
 		GetTree().Quit();
 	}
 

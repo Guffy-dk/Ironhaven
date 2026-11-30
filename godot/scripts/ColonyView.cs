@@ -53,6 +53,8 @@ public class ColonyView
 	public bool TitleOpen; public string TitleStep = "main";
 	// Several buildings at once (owner, 1 Dec 2026: "you cannot mark things or multitask"): a box drag or Shift-clicks.
 	// Group: what is selected, by type, and what upgrading each one level would cost. Box: the drag in screen pixels.
+	// First steps (onboarding): the current goal, its hint, and progress; hidden by the player or once all are met.
+	public bool ShowGoals; public string GoalTitle, GoalHint; public int GoalDone, GoalCount, GoalIndex;
 	public List<int> Group = new();
 	public record GroupLine(string Kind, string Name, string Icon, int Count, int Paused, int Damaged);
 	public List<GroupLine> GroupLines = new();

@@ -378,7 +378,11 @@ State reconciled 23 November 2026; this is a snapshot, not a scheduler configura
     - help page;
     - pause and speed.
   - Missing for a first public playtest:
-    1. **Onboarding:** first-steps objectives that lead a new player through sawmill → drill → belt → smelter → defence, with highlights.
+    1. ~~Onboarding~~ **done (1 Dec 2026):**
+       - `Objectives.cs`: 8 goals read from the colony (Cut wood, Mine iron ore, Belt the ore to a smelter, Bring plates home, Make gears, Arm the approach, Hold the first swarm, Grow the harbour), each with the key and card to use.
+       - `HudGoals.cs` shows a FIRST STEPS panel under the swarm panel, with Hide. It appears in player games only.
+       - Tests: a new game starts at goal 1; the bot's opening meets 7 within 8 minutes; a won game meets all 8. SimChecks 206/0.
+       - Still missing: on-map highlights (arrows to the ore field and trees).
     2. **Sound and music:** none at all today. CC0 effects for buildings, belts, guns and hostiles, plus ambient sea/wind and a calm/swarm music pair.
     3. **Settings:** audio volumes, resolution / window, UI scale, key rebinding, camera edge-pan and speed.
     4. **Save slots and autosave;** a confirmation before overwriting or quitting.
