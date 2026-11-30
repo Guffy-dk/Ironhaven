@@ -340,6 +340,12 @@ State reconciled 23 November 2026; this is a snapshot, not a scheduler configura
   - previews/channel.json on main = preview-v0.2.2.
   - Direct link: https://github.com/Guffy-dk/Ironhaven/releases/download/preview-v0.2.2/Ironhaven-Patcher.exe
   - Not yet installed and played through the patcher on the owner's PC.
+- **1 Dec 2026, owner: "patcher is still old game only?" / "there is no button"** (screenshot of the just-downloaded patcher).
+  - Cause: the 446 px title label is added first, so it sits on top and covered the Godot preview › button. This was true since the button was added; 0.2.1's patcher had the same bug.
+  - Fix: the title is now 290 px wide and the button is brought to front. A node test guards it.
+  - Verified on the PC from a local build's window render: the button shows top right.
+  - Republished by tag preview-patcher-v0.2.2 (elease-preview-patcher.yml, attaches with --clobber to preview-v0.2.2).
+  - Proposal awaiting the owner: open the patcher on the Godot game first.
 
 ### 2026-11-29 — Claude Code — combat you can see, a bot that plays to win, and fps under big swarms
 

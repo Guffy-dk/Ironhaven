@@ -43,7 +43,9 @@ internal sealed class Patcher : Form
         ForeColor = Color.FromArgb(229, 235, 222);
 
         var title = new Label { Text = "IRONHAVEN", Font = new Font("Segoe UI", 22F, FontStyle.Bold), ForeColor = Color.FromArgb(238, 185, 110) };
-        title.SetBounds(22, 12, 446, 43);
+        // Only as wide as the word: at 446 px the title (added first, so on top) covered the Godot preview button
+        // (owner, 1 Dec 2026: "there is no button").
+        title.SetBounds(22, 12, 290, 43);
         installed.SetBounds(24, 62, 442, 23);
         status.SetBounds(24, 94, 442, 57);
         progress.SetBounds(24, 158, 442, 8);
@@ -61,6 +63,7 @@ internal sealed class Patcher : Form
         channelSwitch.BackColor = Color.FromArgb(38, 65, 67);
         channelSwitch.FlatStyle = FlatStyle.Flat;
         Controls.AddRange(new Control[] { title, channelSwitch, installed, status, progress, check, install, play });
+        channelSwitch.BringToFront();
 
         http.DefaultRequestHeaders.UserAgent.ParseAdd("IronhavenPatcher/1.0");
         installBase = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IronhavenPatcher");
