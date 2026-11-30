@@ -1,0 +1,157 @@
+# Ironhaven Godot — plan to a beta test (written 1 Dec 2026, execution starts Wed 2 Dec 2026 06:05)
+
+Owner, 1 Dec 2026: "Keep track of all things and ideas, and first start to execute them on Wednesday at 6:05 AM.
+Make the game ready for a beta test, not just a preview. Still only log your process, so it can be done on Wednesday."
+The owner was at 88 % of the usage limit; nothing below is implemented yet unless marked done. Work log at the end.
+
+## State at hand-off (branch `ccr-6dd57fd4-9a8hab`, last commit 944bdcc)
+
+Done and verified (SHARED_CONTEXT entries 29 Nov – 1 Dec): title screen (Continue / New game / Settings / Quit),
+difficulty Easy/Normal/Hard, new game from nothing (lighthouse + stock + sentries), end screens (Try again / Main menu),
+box + Shift selection with group panel (upgrade/pause/repair/dismantle all, U/P/Q), first-steps guide (8 goals),
+belt bridges, connected barricades, 3 s repair rule, rigged animated hostiles, damage numbers and health bars, survival
+bot (wins Easy and Normal from nothing, Hard to swarm 13), fps fix for big swarms, sharper rendering, detailed turrets,
+Godot-only patcher that reads preview tags correctly. Tests: SimChecks 206/0, node 42/42, in-game `--uitest` 27/27.
+Preview 0.2.2 is on GitHub as a prerelease; **nobody is invited; no release or patcher promotion without the owner's
+explicit word.**
+
+## Beta exit criteria (what "ready for a beta test" means here)
+
+1. A new player can start, learn and finish a Standard game without outside help (title → difficulty → field guide →
+   25 swarms → victory screen, or a clear defeat screen with retry).
+2. No dead buttons, no soft-locks, no crash in a 3-hour session; every menu page works (in-game click test).
+3. Sound and music with volume settings; display, resolution, UI scale and key settings remembered.
+4. Saves: several slots, autosave, a checkpoint before each swarm, retry from it.
+5. Building is pleasant: belt route preview with corners, copy/paste, move, undo, group upgrade, clear refusals.
+6. 60 fps at 1080p on the owner's RTX 5070 with 200+ hostiles; benchmark recorded.
+7. Balance: about 35 automated runs over difficulties, strategies and seeds (report on GitHub); Relaxed and Standard
+   winnable by the bot, Veteran hard but not hopeless; a weak single-turret control loses.
+8. An internal build with commit id, build id, test artefacts and a short beta-tester guide (controls, known issues,
+   how to report bugs). The owner decides when and to whom it goes.
+
+## Phase 0 — playable and fun FIRST (owner, 1 Dec 2026, last words before the pause: "the game's current state is
+## literally unplayable and unfun")
+
+Nothing in phases A–C matters until a person enjoys the first 30 minutes. Start Wednesday here:
+0.1 **Play it by hand** on the owner's PC (computer use; real mouse and keyboard, a plain launch through the title,
+    Standard) for 30–45 minutes. Write every moment of confusion, waiting, fiddliness or boredom into the work log with
+    the time it happened. Also play Relaxed for 15 minutes as a first-time player would.
+0.2 **Diagnose against known fun factors** of the genre and fix the worst first. Likely suspects to check, not assume:
+    - Pacing: is there anything to do in the first 4 minutes? Factorio and They Are Billions give the player a working
+      loop within the first minute (hand-mining / a starting command centre producing). Consider a free starter iron
+      drill + smelter pair at the ore field on Relaxed/Standard, or much faster level-1 machines early.
+    - Costs vs income: can the player afford their second and third machines quickly enough to feel growth?
+    - Building friction: placement precision, belt laying, rotation, finding which side is input/output, readable arrows;
+      the build bar's 9 production cards at once may overwhelm — unlock/reveal progressively.
+    - Feedback: does each action visibly do something (sound is missing entirely — that alone makes a game feel dead;
+      bring B1 sound forward into phase 0 if the hand test agrees), numbers rising, smoke, items moving.
+    - Combat: can the player see the swarm coming and understand why buildings die; are turrets satisfying (sound,
+      muzzle flash, impact); is defence too automatic or too punishing.
+    - Clarity: what to do next (first-steps guide), why a machine stops, where the swarm lands.
+    - Camera: start position (it opens at -16,2, not on the lighthouse), zoom range, edge pan.
+0.3 Fix the top 5 issues from 0.1/0.2, then play again and compare. Repeat until a 30-minute session has a clear loop:
+    build → see production grow → prepare for the swarm → fight it → expand. Log before/after in the work log.
+
+## Phase A — difficulty and building tools (owner's first delivery; acceptance test below)
+
+A1. **Difficulties renamed Relaxed / Standard / Veteran** (data-driven `ColonySim.Difficulties`, saved). Veteran prep
+    must be ≥ Standard prep (today Hard has 180 s vs 240 s — fix). The next-swarm timer counts from the end of a fight
+    (old Standard reference: 120 s to the first swarm, 110 s after a fight ends). First Abyss Walker milder; later
+    walkers tested separately. Keep enum values backward compatible with existing saves (map old names).
+A2. **Belt route preview**: while dragging a belt, ghost every tile of the L-shaped route with direction arrows; R / Shift+R
+    flips which leg comes first (and turns the route); the whole route is checked first and built all-or-nothing; no
+    existing belt is turned by a rejected route; ends join existing belts; corners and merges show direction.
+A3. **Copy/paste**: Ctrl+C copies the selection (group or single, belts included) as a blueprint: relative positions,
+    kinds, directions, pause state (later: dispatch settings). Never copies materials, ammo, buffers or levels (pastes at
+    level 1 — note this in the UI). Ctrl+V shows translucent ghosts of every piece following the cursor, R rotates the
+    blueprint, invalid tiles red, the panel shows total price and what is missing; one click places all or nothing.
+A4. **Move group** (M or a Move button in the group panel/inspector): ghosts of the group follow the cursor; buildings
+    keep id, level, hp, state and cargo where sensible; validation counts the group's own old tiles as free; invalid plan
+    is refused; **Shift-confirm packs the buildings that cannot stand there into an inventory** (shown in the build bar
+    as placeable "packed" cards, placed free of charge, no duplication). Recently attacked buildings (LastHit < 3 s)
+    cannot be moved or dismantled; the lighthouse cannot be moved under attack (decide: lighthouse not movable at all).
+A5. **Group upgrade as one transaction**: price of upgrading every member one level shown; if stock covers all, all are
+    upgraded, else none, with the exact shortfall ("Need 120 more plate"). (Today it upgrades as many as affordable.)
+A6. **Undo** (Ctrl+Z) of the last build action (single, belt route, paste) with full refund while level 1.
+A7. **Placement overlays**: turret range circle (with lit range), sawmill 5-tile work area with tree count, lamp radius,
+    bridge pairing line to the partner it would join (or "no partner within N").
+A8. **Barricades in rows**: drag like belts.
+A9. Selection polish: count shown; no conflict with belt drag, placement, middle-mouse pan, UI panels.
+**Acceptance test (record results):** one colony per difficulty, save and reload; select a mixed factory, copy, paste
+legally, then with too few materials, then over a blocked spot; move an area across its own old place; move a miner off
+its deposit (refused) and use Shift to pack it; upgrade and dismantle a group; try build/select keys during an attack and
+with a dialog open. Add SimChecks for blueprint/move/undo logic (pure C# in a new `BuildTools.cs`), node source tests,
+and an in-game capture mode for each tool.
+
+## Phase B — what a beta tester needs
+
+B1. **Sound and music** (none exists). CC0 sources only (Kenney.nl audio packs, freesound.org CC0 filter, OpenGameArt
+    CC0); record each file in `assets/manifest.json` + `docs/LICENSING.md`. Buses: master, music, effects, ambience, UI.
+    Effects: build, belt hum (looped, distance-attenuated), drill/smelter loops, turret shots per type, hostile footsteps/
+    attack/hit/death, lighthouse horn on swarm start, UI clicks. Music: calm build theme + swarm theme crossfade. Settings
+    sliders, remembered. Keep in Godot-native code (AudioStreamPlayer3D pools, max voices).
+B2. **Settings pages**: Esc menu split into pages Save & load, Settings (Display: window/fullscreen, resolution, vsync,
+    quality, UI scale; Audio; Controls: key rebinding, camera edge-pan and speed; Gameplay: reduce UI motion), Help.
+    Separate device settings (graphics/window) from portable preferences.
+B3. **Saves**: versioned schema (`SaveData.Version`), slots (list with date, difficulty, swarm), autosave every N minutes,
+    rolling checkpoint before each swarm (keep 3), "Retry from before this swarm" on defeat, confirm before overwrite/quit.
+B4. **Campaign end**: victory screen with an active **Continue endlessly** choice (same colony, no final swarm, scaling
+    continues; endless goals later). Keep the victory recorded.
+B5. **Field training**: extend the first-steps guide into a skippable in-world tutorial with on-map highlights (arrow to
+    ore field and nearest grove, ghost suggestion), paused countdown until the first drill+smelter stand on Relaxed.
+B6. **Diagnostics**: inspector explains missing input / full output / no power / no ammo / next upgrade gain; I opens a
+    production report (stock, made per minute, used per minute, net); B toggles bottleneck markers on machines;
+    "Find turret" on the out-of-ammo warning moves the camera to it.
+B7. **Defence and light**: Pulse needs power and ammo (decide ammo: circuits?) ; power shown as generation / load /
+    reserve; beam direction drawn on the minimap; a clear "Resume auto light" button when aimed manually; light rules per
+    species; hostiles route around trees (grid A* or flow field over tree tiles; check performance); add **Fog Spitter**
+    (ranged, mist; model from the existing blend parts, rig like the others); incoming-swarm panel shows direction, time,
+    count by species.
+B8. **Quality**: grouped review of in-game captures at several zooms and dusk; fix what looks off; 60 fps benchmark.
+B9. **Beta build**: internal build with commit + build id in the title corner and the log; `docs/BETA_TESTERS.md`
+    (controls, known issues, how to report); crash log to `user://logs`. Release only on the owner's word.
+
+## Phase C — depth after the beta starts (keep for later; do not start before A and B pass)
+
+Shared storage with physical ownership per warehouse and export reserve; Dispatch hub (in 1, straight 2, left 3, right 4,
+quotas, filters, buffer); sawmill rotatable output; Send/Receive between machines; output blocking never discards;
+industrial depth (ore press, coal finery, bearings, marine generator; harbour chain crusher → aggregate → refractory
+bricks, coke, marine alloy, resin, cables, hull panels, hydraulics, freight frames, switchgear, Harbor Equipment);
+harbour projects (Harbor Grid, Dock Depot, Resupply Shipment, breakwaters, signal masts, Coast Watch); movable/minimisable
+panels; Loeth Studios intro; co-op up to 4 (host-authoritative, no port forwarding); modding (only if prioritised);
+Steamworks (achievements, cloud, overlay) and store page (owner approval).
+
+## Research notes (from general knowledge of the games; verify details when implementing)
+
+- **Factorio — building**: ghosts (translucent placement previews) can be placed without materials and get built later
+  by robots; blueprints copy entities with their settings (recipes, filters, direction), never contents; Ctrl+C / Ctrl+V,
+  R rotates, F/G flip; invalid tiles red; belt dragging follows the cursor and R while dragging changes direction; a
+  "pipette" (Q) picks the hovered entity type; undo (Ctrl+Z) reverts the last placements/removals; underground belts pair
+  automatically with the nearest matching one in reach; splitters with priority and filter settings. Takeaway: show the
+  plan first, commit it whole, keep the player's intent (direction, settings) and never move items with the plan.
+- **Factorio — information**: production statistics window (items produced/consumed over time), alerts with a click to
+  jump to the entity (out of ammo, no power, under attack), entity status text ("no input", "output full", "low power"),
+  power graph with production/consumption/satisfaction. Takeaway: B6 report + jump-to alerts.
+- **They Are Billions — waves and difficulty**: the colony survives a set number of days; difficulty scales by map,
+  days and "infected population" multipliers and gives a score multiplier; the final wave is announced with a countdown
+  and a direction; waves come from map edges and pathfind around obstacles; walls and gates channel hordes; the game can
+  be paused at any time to give orders (a key strength). Takeaway: keep pause-anytime, show the next attack's direction
+  and size well ahead, let walls shape paths (requires routing around obstacles, B7), consider a score multiplier per
+  difficulty for the victory screen.
+- **They Are Billions — economy and buildings**: energy grid with towers; buildings need space and food/workers; upgrades
+  of structures unlock in a research tree. Takeaway for us: keep the harbour projects as long-term goals (Phase C).
+- **Mindustry / Riftbreaker (art bible references)**: readable bullets and clear base failure feedback; defence shown with
+  range circles while placing (A7).
+
+## Working rules for the executing session
+
+Read `CLAUDE.md`, `SHARED_CONTEXT.md` (top entries), this file, and the auto-memory before starting. Owner rules: decide
+small things yourself, ask only for big/reserved decisions (releases, purchases, paid assets, Steamworks); never trigger a
+UAC prompt; the PC can be used freely for real-time tests; look at real game frames with player eyes and fix small
+annoyances; tests + SHARED_CONTEXT entry + push with every change; report to the owner in Danish. Work phase A, then B,
+in order; keep each step committed and logged below so a later session can resume.
+
+## Work log
+
+- 2026-12-01: plan written; nothing of phase 0/A/B implemented. Execution scheduled for 2026-12-02 06:05 (local time).
+  Owner's last verdict: "literally unplayable and unfun" → phase 0 first.
