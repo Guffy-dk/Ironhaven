@@ -191,6 +191,20 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-02 00:55 CET — Claude Code — tutorial for new players (skippable)
+
+- Owner: "Add a tutorial for new players, that you can skip if you don't want it. The fact you need sawmill first and drill is not written anywhere or made obvious from the start."
+- Done in 80a9382 (`Tutorial.cs`, `Objectives.cs`, `HudTitle.cs`, `Hud.cs`, `HudGoals.cs`, `SimView.cs`, `ColonySim.cs`):
+  - The difficulty screen has "Tutorial for new players: ON/OFF" (on by default, remembered in settings.cfg).
+  - With it on, a new game opens with a welcome card. It says that everything is paid in wood and iron plates, and gives the order: sawmill → iron drill → smelter fed by a belt → belt home → gears → guns.
+  - Then one coach card per first-steps goal says why the step comes now and which key to press. The goals gained `Why`/`Tab`/`Card` fields. The card's build card is highlighted ("NEXT", blue border) and its tab opens.
+  - Every card pauses the game (building works while paused). "Got it" lets it run; "Skip tutorial" ends it at any step.
+  - For the first three builds, the camera moves to a marked spot ("Sawmill here", "Iron drill here", "Smelter here"). New sim helpers find the spots: `SawmillSpot` (4+ trees, free) and `DrillSpot` (ore under all 9 tiles). The smelter spot is in line with the player's drill. The ring hides once the step is done or something is built on it.
+  - The small First steps panel hides while a card is open. The tool in hand is put away when a step completes.
+  - Starting a game now shows "Loading the harbour…": the scene takes over 3 s to load, and the start click looked lost.
+- Verified by hand (computer use): welcome card, then steps 1–3 with camera, ring and highlight; the belt joined drill and smelter first time; step 4 opened. Steps 4–7 and the end card were not hand-played yet.
+- Validation: dotnet build OK; SimChecks 214/0 (new: tutorial texts, sawmill first then drill, sawmill and drill spots); godot-play.test.mjs 21/0. Correction to the round-1 entry below: its node count was 20/0, not 21/0.
+- Pushed on `ccr-6dd57fd4-9a8hab`; internal only, no release.
 ### 2026-12-02 00:35 CET — Claude Code — hand-test round 1: fixes found by playing on the PC
 
 - Owner: carry on the hand test with pause. Played a new Standard game by computer use (pause → place → resume). Fixed what got in the way:
