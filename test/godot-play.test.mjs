@@ -130,7 +130,7 @@ test('the patcher offers only the Godot game and reads its releases as Godot rel
  for(const src of [p,linux]){assert.match(src,/release = await updates\.Latest\(\);/);assert.doesNotMatch(src,/GameRelease\.FromJson\(await updates\.LatestReleaseJson\(\)\)/);}
 });test('a real start: title screen, difficulty, a new colony from nothing, end screens (owner, 1 Dec 2026)',async()=>{
  const sim=await read('godot/scripts/ColonySim.cs'),view=await read('godot/scripts/SimView.cs'),title=await read('godot/scripts/HudTitle.cs'),cv=await read('godot/scripts/ColonyView.cs'),play=await read('godot/scripts/Playthrough.cs'),checks=await read('godot/tests/SimChecks.cs');
- for(const d of ['Easy','Normal','Hard'])assert.match(sim,new RegExp(`\\[Difficulty\\.${d}\\] = new\\("${d}"`),d);
+ for(const [d,name] of [['Easy','Relaxed'],['Normal','Standard'],['Hard','Veteran']])assert.match(sim,new RegExp(`\\[Difficulty\\.${d}\\] = new\\("${name}"`),name);
  assert.match(sim,/public void StartNew\(Difficulty level\)/);assert.match(sim,/Build\("lighthouse", 0, 0, 0, 1, free: true\);/);
  assert.match(sim,/int count = \(int\)MathF\.Round\(SwarmSize\(Wave\) \* Rule\.Count\);/,'difficulty scales the swarms');
  // A player launch shows the title over a fresh colony; the hero-test colony is only for review captures.

@@ -330,6 +330,16 @@ State reconciled 23 November 2026; this is a snapshot, not a scheduler configura
 - **First real GPU frames (owner's Windows PC, RTX 5070, Godot 4.4.1 .NET Vulkan Forward+; models from Blender 5.3):** `docs/design/summer/godot-2026-11-28/` (day and dusk: overview, factory, lighthouse). Render 1 showed a near-black, burnt-looking patch with a hard edge, and the dark ironstone outcrops vanished into it. Fix: the ground becomes rust-brown earth (`iron_ground` 0.21/0.135/0.095), ironstone becomes lighter blue-grey (0.30/0.29/0.30) with brighter rust streaks, the slabs are bigger, and a faint uneven 0.35 halo bleeds into the turf. A test now requires the stone to be at least 1.5× the ground's luminance. Render 2: the outcrops read and the colour is right. **Still not good enough:** from the overview the deposit is one hard-edged blob, and the slice as a whole was rejected by the owner the same day (see the next entry).
 - Windows tooling fixes: `scripts/fetch-assets.mjs` never ran its main block on Windows (hand-built `file://` URL; now `pathToFileURL`). `build_summer_harbour.py` makes its paths absolute, because Blender on Windows did not find relative texture paths. Blender 5.3 builds all 43 models with only `Material.use_nodes` deprecation warnings. Installed on the owner's PC: Git, Node LTS, .NET 8 SDK, Godot 4.4.1 .NET (portable, `%LOCALAPPDATA%\Programs\Godot-4.4.1-mono`). A full first-time setup (1 GB fetch, Blender build, Godot import) took tens of minutes; a re-render of six frames takes about 50 s.
 
+### 2026-12-01 — Claude Code — plan item A1 done early (owner: "use the rest of the quota")
+
+- Difficulties are shown as **Relaxed / Standard / Veteran**; the enum keeps Easy/Normal/Hard for save compatibility.
+- Veteran prep is 240 s (= Standard), per the owner backlog.
+- The next swarm's countdown runs only while no hostiles are on the island, so a long fight no longer eats rebuild time.
+- The first Abyss Walkers have 60 % health before swarm 10.
+- SimChecks 209/0, node 43/43.
+- **Balance consequence:** the bot now also wins Veteran, so Veteran needs more pressure. This is noted in `BETA_PLAN.md` for after the hand test.
+- **Phase 0 hand play could not start today.** The computer-use app resolver did not find the Godot window, even after adding a user Start-menu shortcut "Ironhaven Dev"; details are in the BETA_PLAN work log.
+
 ### 2026-12-01 — Claude Code — beta plan; execution scheduled for Wed 2 Dec 06:05
 
 - **Owner, at 88 % of the usage limit:** "keep track of all things and ideas, and first start to execute them on Wednesday at 6:05 AM ... make the game ready for a beta test, not just a preview ... still only log your process."

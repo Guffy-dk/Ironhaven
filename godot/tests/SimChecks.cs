@@ -108,7 +108,7 @@ static class SimChecks
 		var real = new ColonySim(); real.SeedFromLayout(); real.SetTrees(grove);
 		// (Playing to win: the plain build-everything player held only by repairing mid-fight, which repair now forbids.)
 		var rp = new Playthrough(real, -40, 41) { Survive = true };
-		rp.Play(ColonySim.PrepSeconds + 10 * ColonySim.IntervalSeconds);
+		rp.Play(ColonySim.PrepSeconds + 10 * (ColonySim.IntervalSeconds + 150)); // the clock waits while a swarm is on the island
 		Console.WriteLine("     with swarms " + rp.Report());
 		check(!real.Lost && real.Wave >= 10, $"the scripted player survives ten swarms (swarm {real.Wave}, lost {real.Lost}, {real.Buildings.Count} buildings)");
 		rp.Play(16 * ColonySim.IntervalSeconds + 300); // the rest of the campaign, reported (balance information, not a pass condition)
@@ -143,6 +143,13 @@ static class SimChecks
 		check(Objectives.Progress(guide) == (0, 0), "a new game starts at the first goal (Cut wood)");
 		guide.SetTrees(grove); var gp = new Playthrough(guide, -40, 41) { Survive = true }; gp.Play(480);
 		check(Objectives.Progress(guide).done >= 5, $"the opening meets the first goals in order: wood, ore, smelter, plates, gears ({Objectives.Progress(guide).done} met, next: {(Objectives.Progress(guide).index < 0 ? "none" : Objectives.Goals[Objectives.Progress(guide).index].Title)})");
+		// Owner backlog (1 Dec 2026): Veteran keeps at least Standard's preparation time; the next swarm's clock runs only
+		// once the last swarm is beaten; the first Abyss Walkers are milder.
+		check(ColonySim.Difficulties[ColonySim.Difficulty.Hard].Prep >= ColonySim.Difficulties[ColonySim.Difficulty.Normal].Prep, "Veteran has at least Standard's preparation time");
+		var clock = new ColonySim(); clock.StartNew(ColonySim.Difficulty.Normal); clock.CallSwarm(); clock.Advance(1);
+		float during = clock.Countdown; clock.Advance(60 * 5);
+		check(clock.Hostiles.Count == 0 || clock.Countdown == during, $"the next swarm's clock waits while hostiles are on the island ({during:0} → {clock.Countdown:0})");
+		clock.Hostiles.Clear(); clock.Advance(60); check(clock.Countdown < during, "and runs again once they are gone");
 		var hardSave = new ColonySim(); hardSave.StartNew(ColonySim.Difficulty.Hard); var hardLoaded = new ColonySim(); hardLoaded.Load(hardSave.Save());
 		check(hardLoaded.Level == ColonySim.Difficulty.Hard, "the difficulty is saved with the game");
 		// The scripted player plays a new game to win, building everything from nothing: Easy and Normal must be won; Hard
@@ -151,7 +158,7 @@ static class SimChecks
 		{
 			var win = new ColonySim(); win.StartNew(level); win.SetTrees(forest);
 			var wp = new Playthrough(win, -40, 41) { Survive = true };
-			wp.Play(win.Rule.Prep + ColonySim.FinalWave * win.Rule.Interval + 600);
+			wp.Play(win.Rule.Prep + ColonySim.FinalWave * (win.Rule.Interval + 150)); // the clock waits while a swarm is on the island
 			var hq = win.Buildings.Find(b => b.Kind.Role == ColonySim.Role.Hq);
 			Console.WriteLine($"     {level} from a new game: swarm {win.Wave}, won {win.Won}, {wp.TurretsBuilt} turrets, {wp.WallsBuilt} barricades, {wp.LinesBuilt} lines, plan {wp.Next}/{wp.Steps.Count}, lighthouse {hq?.Hp ?? 0:0} HP, {win.Time:0} s");
 			if (level == ColonySim.Difficulty.Normal)

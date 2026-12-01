@@ -549,7 +549,9 @@ public class ColonySim
 		BeamHeading = BeamAuto ? SideBearing[SwarmSide] + .45f * MathF.Sin(Time * .5f) : BeamManual;
 		if (Wave < FinalWave)
 		{
-			Countdown -= Step;
+			// The next swarm's clock runs once the last one is beaten (owner backlog: the old Standard counted 110 s from the
+			// end of a fight), so a long fight never eats the time to rebuild.
+			if (Hostiles.Count == 0 || Wave == 0) Countdown -= Step;
 			if (Countdown <= 0) Spawn();
 		}
 		foreach (var h in Hostiles) MoveHostile(h);
@@ -588,12 +590,15 @@ public class ColonySim
 			float x = MathF.Cos(a) * r, z = MathF.Sin(a) * r;
 			Hostiles.Add(new Hostile
 			{
-				Id = nextHostile++, Species = sp.Species, X = x, Z = z, PrevX = x, PrevZ = z, Hp = health * sp.Health, MaxHp = health * sp.Health,
+				Id = nextHostile++, Species = sp.Species, X = x, Z = z, PrevX = x, PrevZ = z, Hp = health * sp.Health * WalkerEase(sp.Species), MaxHp = health * sp.Health * WalkerEase(sp.Species),
 				Speed = sp.Speed * (1 + .03f * (i % 4) + .015f * Wave), Damage = sp.Damage * damage, CoreHunter = sp.Species == "drowned", Cooldown = (i % 5) * .15f,
 			});
 		}
 		SwarmSide = (SwarmSide + 3) % 8; // the next swarm comes from elsewhere
 	}
+
+	// The first Abyss Walkers are milder (0.22: ×0.6 before swarm 10), so the first giant teaches rather than ends a game.
+	float WalkerEase(string species) => species == "walker" && Wave < 10 ? .6f : 1f;
 
 	public bool Lit(float x, float z)
 	{
@@ -685,9 +690,11 @@ public class ColonySim
 	public record Rules(string Name, string Blurb, int Wood, int Plate, int Gear, float Prep, float Interval, float Health, float Count, float Damage, int Sentries);
 	public static readonly Dictionary<Difficulty, Rules> Difficulties = new()
 	{
-		[Difficulty.Easy] = new("Easy", "More materials, 5 minutes before the first swarm, smaller and weaker swarms.", 320, 300, 40, 300, 150, .7f, .75f, .7f, 4),
-		[Difficulty.Normal] = new("Normal", "The intended challenge: 4 minutes to prepare, a swarm every 2 minutes.", 250, 220, 30, 240, 120, 1f, 1f, 1f, 2),
-		[Difficulty.Hard] = new("Hard", "Scarce materials, 3 minutes to prepare, larger and tougher swarms every 105 s.", 210, 190, 25, 180, 105, 1.2f, 1.1f, 1.15f, 1),
+		[Difficulty.Easy] = new("Relaxed", "More materials, 5 minutes before the first swarm, smaller and weaker swarms.", 320, 300, 40, 300, 150, .7f, .75f, .7f, 4),
+		[Difficulty.Normal] = new("Standard", "The intended challenge: 4 minutes to prepare; after each fight, 2 minutes until the next swarm.", 250, 220, 30, 240, 120, 1f, 1f, 1f, 2),
+		// Veteran keeps Standard's preparation time (owner backlog, 1 Dec 2026); the pressure comes from scarcer stock,
+		// tougher swarms and less time between fights.
+		[Difficulty.Hard] = new("Veteran", "Scarce materials, tougher and larger swarms, 105 s between fights; the same 4 minutes to prepare.", 210, 190, 25, 240, 105, 1.2f, 1.1f, 1.15f, 1),
 	};
 	public Difficulty Level = Difficulty.Normal;
 	public Rules Rule => Difficulties[Level];
