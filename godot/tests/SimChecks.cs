@@ -141,6 +141,15 @@ static class SimChecks
 		// First steps on a new game: nothing done; the opening of the scripted player meets the first five within 8 minutes.
 		var guide = new ColonySim(); guide.StartNew(ColonySim.Difficulty.Normal);
 		check(Objectives.Progress(guide) == (0, 0), "a new game starts at the first goal (Cut wood)");
+		// Tutorial (owner, 2 Dec 2026): every step but the last explains why, and the opening order is sawmill, then drill.
+		check(Objectives.Goals.GetRange(0, Objectives.Goals.Count - 1).TrueForAll(g => !string.IsNullOrEmpty(g.Why) && g.Tab != null), "every tutorial step says why and which tab to open");
+		check(Objectives.Goals[0].Card == "sawmill" && Objectives.Goals[1].Card == "drill", "the tutorial starts with a sawmill, then an iron drill");
+		var woods = new ColonySim(); woods.StartNew(ColonySim.Difficulty.Normal); woods.SetTrees(grove);
+		var spot = woods.SawmillSpot(-40, 30);
+		check(spot is { } sp && woods.Blocker("sawmill", sp.x, sp.z) == null && woods.TreesNear(sp.x, sp.z) >= 4, $"the tutorial finds a free sawmill spot with 4+ trees in reach ({spot})");
+		check(woods.SawmillSpot(60, -60, 10) == null, "no spot is offered where no trees grow");
+		var drillAt = woods.DrillSpot(0, 0);
+		check(drillAt is { } da && woods.Build("drill", da.x, da.z, 0) == null && woods.Buildings.Find(b => b.Kind.Id == "drill").DepositTiles == 9, $"the tutorial's drill spot takes a drill with ore under all nine tiles ({drillAt})");
 		guide.SetTrees(grove); var gp = new Playthrough(guide, -40, 41) { Survive = true }; gp.Play(480);
 		check(Objectives.Progress(guide).done >= 5, $"the opening meets the first goals in order: wood, ore, smelter, plates, gears ({Objectives.Progress(guide).done} met, next: {(Objectives.Progress(guide).index < 0 ? "none" : Objectives.Goals[Objectives.Progress(guide).index].Title)})");
 		// Owner backlog (1 Dec 2026): Veteran keeps at least Standard's preparation time; the next swarm's clock runs only

@@ -690,12 +690,12 @@ public partial class Hud : CanvasLayer
 		foreach (var card in BuildCatalog.Cards[View.ActiveTab])
 		{
 			n++;
-			bool active = card.Type == View.ActiveTool;
+			bool active = card.Type == View.ActiveTool, coach = card.Type == View.CoachCard; // coach: the tutorial's next card
 			var p = new PanelContainer { CustomMinimumSize = new Vector2(100, 118) };
-			var s = Box(active ? new Color("#1f2a2e") : Well, active ? Signal : new Color(0, 0, 0, .8f), active ? 2 : 1, 3); s.SetContentMarginAll(6);
+			var s = Box(active ? new Color("#1f2a2e") : Well, active ? Signal : coach ? Sea : new Color(0, 0, 0, .8f), active || coach ? 3 : 1, 3); s.SetContentMarginAll(6);
 			p.AddThemeStyleboxOverride("panel", s);
 			var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", 2); col.Alignment = BoxContainer.AlignmentMode.Center;
-			var top = new HBoxContainer(); top.AddChild(L((n % 10).ToString(), mono, 10, Dim)); top.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); top.AddChild(L("0", mono, 10, Dim));
+			var top = new HBoxContainer(); top.AddChild(L((n % 10).ToString(), mono, 10, Dim)); top.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); top.AddChild(coach ? L("NEXT", mono, 10, Sea) : L("0", mono, 10, Dim));
 			col.AddChild(top);
 			var icon = Pic(Icon(card.Icon), 34, BrassHi); icon.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter; col.AddChild(icon);
 			var name = L(card.Name, textMedium, 12, Ink, HorizontalAlignment.Center); name.AutowrapMode = TextServer.AutowrapMode.WordSmart; name.CustomMinimumSize = new Vector2(88, 0); col.AddChild(name);
@@ -711,7 +711,7 @@ public partial class Hud : CanvasLayer
 	double refreshTimer;
 	public override void _Process(double delta)
 	{
-		UpdateBadges(); UpdateDepositTip(); UpdatePlaceTip(); UpdateNotice(); UpdateMenu(); UpdateTitle(); UpdateEnd(); UpdateGroup(); UpdateGoals();
+		UpdateBadges(); UpdateDepositTip(); UpdatePlaceTip(); UpdateNotice(); UpdateMenu(); UpdateTitle(); UpdateEnd(); UpdateGroup(); UpdateGoals(); UpdateCoach();
 		// The cycle bar moves every frame without rebuilding the inspector.
 		if (cycleMeter != null && IsInstanceValid(cycleMeter) && View.Selected is { } sel) cycleMeter.Value = sel.Cycle;
 		refreshTimer -= delta; if (refreshTimer > 0) return; refreshTimer = .2;
@@ -752,7 +752,7 @@ public partial class Hud : CanvasLayer
 		warningText.Text = (View.Attacking ? "SWARM ATTACKING FROM " : "NEXT SWARM FROM ") + View.SwarmSide.ToUpperInvariant();
 		warning.Visible = View.Attacking || seconds <= 40;
 
-		if (shownTab != View.ActiveTab + View.ActiveTool) { shownTab = View.ActiveTab + View.ActiveTool; RebuildTabs(); RebuildCards(); }
+		if (shownTab != View.ActiveTab + View.ActiveTool + View.CoachCard) { shownTab = View.ActiveTab + View.ActiveTool + View.CoachCard; RebuildTabs(); RebuildCards(); }
 		var b = View.Selected; string key = b == null ? "" : $"{b.Id}:{b.Level}:{b.Condition}:{b.Hp}:{string.Join(",", View.Resources.ConvertAll(r => r.Amount))}";
 		inspector.Visible = b != null;
 		if (b != null && key != shownSelection) { cycleMeter = null; shownSelection = key; FillInspector(b); }

@@ -38,7 +38,7 @@ public partial class HarbourSlice
 		bool tooling = Array.Exists(args, a => a.StartsWith("--") && a != "--dusk");
 		var asked = Array.Find(args, a => a.StartsWith("--difficulty="));
 		if (pendingLoad != null) { sim.Load(pendingLoad); pendingLoad = null; Say("Game loaded"); }
-		else if (pendingNew is { } level) { sim.StartNew(level); pendingNew = null; }
+		else if (pendingNew is { } level) { sim.StartNew(level); pendingNew = null; colony.Tutorial = pendingTutorial == true; pendingTutorial = null; }
 		else if (hero) sim.SeedFromLayout();
 		else if (tooling) sim.StartNew(asked != null ? Enum.Parse<ColonySim.Difficulty>(asked[13..], true) : ColonySim.Difficulty.Normal);
 		else { sim.StartNew(ColonySim.Difficulty.Normal); colony.TitleOpen = true; colony.TitleStep = "main"; }
@@ -292,6 +292,7 @@ public partial class HarbourSlice
 		var (goal, met) = Objectives.Progress(sim);
 		colony.GoalCount = Objectives.Goals.Count; colony.GoalDone = met; colony.GoalIndex = goal;
 		colony.GoalTitle = goal < 0 ? null : Objectives.Goals[goal].Title; colony.GoalHint = goal < 0 ? null : Objectives.Goals[goal].Hint;
+		UpdateTutorial(goal);
 		var played = TimeSpan.FromSeconds(sim.Time);
 		colony.Summary = sim.Won ? $"{sim.Rule.Name} · all {ColonySim.FinalWave} swarms held · {(int)played.TotalMinutes}:{played.Seconds:00}"
 			: $"{sim.Rule.Name} · the lighthouse fell during swarm {sim.Wave} of {ColonySim.FinalWave} · {(int)played.TotalMinutes}:{played.Seconds:00}";
@@ -433,15 +434,16 @@ public partial class HarbourSlice
 				pendingLoad = file.GetAsText(); GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
 			}
 			// Try again / Restart: a new game at the same difficulty. Main menu: back to the title.
-			case "restart": pendingLoad = null; pendingNew = sim.Level; GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
+			case "restart": pendingLoad = null; pendingNew = sim.Level; pendingTutorial = colony.TutorialPick; GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
 			case "mainMenu": pendingLoad = null; pendingNew = null; GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
 			case "newGame": colony.TitleStep = "difficulty"; colony.SettingsOpen = false; return;
 			case "hideGoals": colony.ShowGoals = false; return;
 			case "titleBack": colony.TitleStep = "main"; return;
 			case "continue": Act("load"); return;
 			case var s when s.StartsWith("start:"):
-				pendingLoad = null; pendingNew = Enum.Parse<ColonySim.Difficulty>(s[6..]);
-				GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
+				pendingLoad = null; pendingNew = Enum.Parse<ColonySim.Difficulty>(s[6..]); pendingTutorial = colony.TutorialPick;
+				colony.TitleStep = "loading"; // the harbour takes seconds to load: say so first (hand test 2 Dec 2026: a click seemed lost)
+				GetTree().CreateTimer(.15).Timeout += () => GetTree().ReloadCurrentScene(); return;
 			case "quit": GetTree().Quit(); return;
 			case "fullscreen": colony.Fullscreen = !colony.Fullscreen; ApplySettings(true); return;
 			case "vsync": colony.VSync = !colony.VSync; ApplySettings(true); return;
@@ -449,7 +451,8 @@ public partial class HarbourSlice
 			case "autoLight": sim.SetAutoBeam(!sim.BeamAuto); return;
 			case "aimLight": sim.AimBeam(colony.HoverX, colony.HoverZ); Say("Beam aimed · Auto light turns it back to the swarm"); return;
 		}
-		if (GroupAct(action)) return; // a group selection takes U, P, Q and the group panel's buttons
+		if (GroupAct(action)) return;
+		if (TutorialAct(action)) return; // a group selection takes U, P, Q and the group panel's buttons
 		if (colony.SelectedId is not int id) return;
 		string error = null;
 		switch (action)
@@ -490,6 +493,7 @@ public partial class HarbourSlice
 			colony.Quality = (string)cfg.GetValue("graphics", "quality", "High");
 		}
 		cfg.Dispose();
+		LoadTutorialPick();
 		ApplySettings(false);
 	}
 	void ApplySettings(bool store)
@@ -506,6 +510,7 @@ public partial class HarbourSlice
 		if (!store) return;
 		var cfg = new ConfigFile();
 		cfg.SetValue("display", "fullscreen", colony.Fullscreen); cfg.SetValue("display", "vsync", colony.VSync); cfg.SetValue("graphics", "quality", colony.Quality);
+		cfg.SetValue("game", "tutorial", colony.TutorialPick);
 		cfg.Save(SettingsPath); cfg.Dispose();
 	}
 

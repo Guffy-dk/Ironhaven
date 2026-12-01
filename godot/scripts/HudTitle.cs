@@ -54,6 +54,9 @@ public partial class Hud
 			var start = Btn("Start " + rules.Name.ToLowerInvariant(), 17, level == ColonySim.Difficulty.Normal); start.CustomMinimumSize = new Vector2(0, 44);
 			var action = "start:" + level; start.Pressed += () => OnAction?.Invoke(action); c.AddChild(start);
 		}
+		// Tutorial on or off for the game about to start (owner, 2 Dec 2026), remembered between launches.
+		tutorialButton = TitleButton("", "tutorialToggle", null); tutorialButton.CustomMinimumSize = new Vector2(420, 44); tutorialButton.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin; column.AddChild(tutorialButton);
+		loadingLabel = L("Loading the harbour…", display, 34, BrassHi); loadingLabel.Visible = false; column.AddChild(loadingLabel);
 		var back = TitleButton("‹ Back", "titleBack", null); back.CustomMinimumSize = new Vector2(160, 40); back.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin; column.AddChild(back); backButton = back;
 
 		var version = L(View.Version, mono, 13, Dim, HorizontalAlignment.Right);
@@ -61,7 +64,7 @@ public partial class Hud
 		version.OffsetLeft = -260; version.OffsetRight = -24; version.OffsetTop = -40; version.OffsetBottom = -16;
 		titleLayer.AddChild(version);
 	}
-	Button backButton;
+	Button backButton, tutorialButton; Label loadingLabel;
 
 	Button TitleButton(string label, string action, VBoxContainer into)
 	{
@@ -76,7 +79,10 @@ public partial class Hud
 		root.Visible = !View.TitleOpen;
 		if (!View.TitleOpen) return;
 		bool main = View.TitleStep == "main";
-		titleMain.Visible = main; titleDifficulty.Visible = !main; backButton.Visible = !main;
+		bool loading = View.TitleStep == "loading";
+		titleMain.Visible = main; titleDifficulty.Visible = backButton.Visible = tutorialButton.Visible = !main && !loading;
+		loadingLabel.Visible = loading;
+		tutorialButton.Text = View.TutorialPick ? "   Tutorial for new players:  ON" : "   Tutorial for new players:  OFF";
 		continueButton.Visible = View.HasSave;
 		titleSettings.Visible = View.SettingsOpen;
 		tDisplay.Text = "   Display: " + (View.Fullscreen ? "Full screen" : "Window");

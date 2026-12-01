@@ -22,7 +22,7 @@ public partial class Hud
 			goalTitle = L("", display, 22, Ink); c.AddChild(goalTitle);
 			goalHint = L("", text, 14, Muted); goalHint.AutowrapMode = TextServer.AutowrapMode.WordSmart; goalHint.CustomMinimumSize = new Vector2(276, 0); c.AddChild(goalHint);
 		}
-		goalPanel.Visible = View.ShowGoals && View.GoalTitle != null;
+		goalPanel.Visible = View.ShowGoals && View.GoalTitle != null && !(View.Tutorial && View.CoachOpen); // the coach card says it already
 		if (!goalPanel.Visible) return;
 		goalHead.Text = $"FIRST STEPS · {View.GoalDone}/{View.GoalCount}";
 		goalBar.Value = View.GoalCount == 0 ? 0 : (double)View.GoalDone / View.GoalCount;

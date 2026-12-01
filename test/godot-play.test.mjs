@@ -184,3 +184,13 @@ test('every menu and HUD button works (owner, 29 Nov 2026), checked by --uitest 
  assert.match(sel,/var hit = TallestHit\(p\);/,'a click on a roof selects the building');
  assert.match(hud,/recipe\.AutowrapMode = TextServer\.AutowrapMode\.WordSmart/,'long inspector lines wrap inside the panel');
 });
+test('tutorial for new players, skippable (owner, 2 Dec 2026)',async()=>{
+ const tut=await read('godot/scripts/Tutorial.cs'),title=await read('godot/scripts/HudTitle.cs'),view=await read('godot/scripts/SimView.cs'),hud=await read('godot/scripts/Hud.cs'),obj=await read('godot/scripts/Objectives.cs');
+ assert.match(title,/"tutorialToggle"/,'the difficulty screen turns the tutorial on or off');assert.match(view,/cfg\.SetValue\("game", "tutorial", colony\.TutorialPick\)/,'the choice is remembered');
+ assert.match(view,/colony\.Tutorial = pendingTutorial == true/,'a new game starts the tutorial when chosen');
+ assert.match(tut,/case "coachSkip":[\s\S]*colony\.Tutorial = false/,'Skip tutorial ends it at any step');
+ assert.match(tut,/1\.  a sawmill, for wood\\n  2\.  an iron drill/,'the welcome card says the opening order: sawmill, then drill');
+ assert.match(tut,/sim\.SawmillSpot\(0, 0\)/);assert.match(tut,/sim\.DrillSpot\(0, 0\)/);assert.match(tut,/ShowMark\(sx, sz, "Smelter here"\)/,'the camera goes to a marked spot for the first three builds');
+ assert.match(hud,/coach \? Sea/,'the build card for the step is highlighted');assert.match(obj,/build a sawmill \(Z → 6\)/);
+ assert.match(view,/colony\.TitleStep = "loading"/,'starting a game says it is loading');
+});

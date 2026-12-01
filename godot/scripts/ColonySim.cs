@@ -185,6 +185,40 @@ public class ColonySim
 		return n;
 	}
 	public static bool IsSawmill(Kind k) => k.Id == "sawmill";
+
+	// The nearest free sawmill spot with a fair stand of trees (the tutorial points the camera there: the start view
+	// shows no trees in a sawmill's reach, hand test 2 Dec 2026). Prefers 4+ trees, then the most trees, then the nearest.
+	// The nearest free iron drill spot with ore under all of it (the tutorial's second step).
+	public (int x, int z)? DrillSpot(int cx, int cz, int radius = 45)
+	{
+		(int x, int z)? best = null; float bestD = float.MaxValue;
+		var k = Kinds["drill"];
+		for (int x = cx - radius; x <= cx + radius; x++)
+			for (int z = cz - radius; z <= cz + radius; z++)
+			{
+				float d = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+				if (d >= bestD || d > radius * radius || Blocker("drill", x, z) != null) continue;
+				bool full = true; foreach (var t in Footprint(x, z, k.Size)) if (Deposits.ItemAt(t.x, t.z) != k.Deposit) { full = false; break; }
+				if (full) { bestD = d; best = (x, z); }
+			}
+		return best;
+	}
+
+	public (int x, int z)? SawmillSpot(int cx, int cz, int radius = 45)
+	{
+		(int x, int z)? best = null; float bestScore = float.MinValue;
+		for (int x = cx - radius; x <= cx + radius; x++)
+			for (int z = cz - radius; z <= cz + radius; z++)
+			{
+				float d = MathF.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz));
+				if (d > radius) continue;
+				int n = TreesNear(x, z);
+				if (n == 0 || Blocker("sawmill", x, z) != null) continue;
+				float score = MathF.Min(n, 4) * 100 + n - d;
+				if (score > bestScore) { bestScore = score; best = (x, z); }
+			}
+		return best;
+	}
 	static readonly Dictionary<string, string> DepositNames = new() { ["ore"] = "iron ore", ["copperOre"] = "copper ore", ["coal"] = "coal" };
 
 	// Why `kind` cannot stand at (x, z), or null when it can. Uses the same per-tile deposit rule as the placement grid.
