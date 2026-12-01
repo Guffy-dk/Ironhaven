@@ -171,4 +171,16 @@ test('every menu and HUD button works (owner, 29 Nov 2026), checked by --uitest 
  assert.match(view,/case "save":[\s\S]*sim\.Save\(\)/);assert.match(view,/case "load":[\s\S]*ReloadCurrentScene/);assert.match(view,/cfg\.Save\(SettingsPath\)/,'settings are remembered');
  assert.match(sim,/public string Save\(\)/);assert.match(sim,/public void Load\(string json\)/);assert.match(sim,/public void AimBeam\(float x, float z\)/);
  assert.match(slice,/Key\.F1/);assert.match(slice,/cmd\.Keycode == Key\.L/);assert.match(view,/async System\.Threading\.Tasks\.Task UiTestSteps\(\)/,'--uitest clicks every button');
+});test('hand test 2 Dec 2026: pause key, port arrows, tab keys, sawmill trees, roof clicks',async()=>{
+ const slice=await read('godot/scripts/HarbourSlice.cs'),ports=await read('godot/scripts/Ports.cs'),hud=await read('godot/scripts/Hud.cs'),sel=await read('godot/scripts/Selection.cs'),view=await read('godot/scripts/SimView.cs');
+ assert.match(slice,/public override void _Input\(InputEvent e\)[\s\S]*Key\.Space[\s\S]*Act\("pauseGame"\); GetViewport\(\)\.SetInputAsHandled\(\)/,'Space pauses before a focused HUD button can take it');
+ assert.match(slice,/Key\.Key9 && !colony\.Blocking/,'number keys do nothing while a menu is open');
+ assert.match(slice,/Key\.Z => "production", Key\.X => "defense", Key\.C => "power", _ => "logistics"/,'Z X C V open the tabs their labels name');
+ assert.match(slice,/if \(kind != null\) UpdatePlacement\(colony\.HoverX, colony\.HoverZ\);/,'a hotkey shows the ghost at once');
+ assert.match(ports,/PlacePort\(portOut, x, z, k\.Size, dir, dir\);/,'an amber arrow marks the outlet');assert.match(ports,/PlacePort\(portIn, x, z, k\.Size, inDir, \(inDir \+ 2\) % 4\)/,'a blue arrow marks a machine\'s input');
+ assert.match(view,/UpdatePorts\(\);/);
+ assert.match(slice,/Trees in reach: \{n\}/,'the sawmill preview counts its trees');assert.match(view,/IsSawmill\(k\) \? MathF\.Sqrt\(b\.Trees \/ 6f\)/,'the inspector rate follows the trees');
+ assert.match(hud,/placeTip\.CustomMinimumSize = new Vector2\(wide \+ 28, 0\)/,'the placement box is as wide as its longest line');
+ assert.match(sel,/var hit = TallestHit\(p\);/,'a click on a roof selects the building');
+ assert.match(hud,/recipe\.AutowrapMode = TextServer\.AutowrapMode\.WordSmart/,'long inspector lines wrap inside the panel');
 });

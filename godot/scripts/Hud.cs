@@ -401,7 +401,12 @@ public partial class Hud : CanvasLayer
 			recipeRow.AddChild(cycle);
 			well.AddChild(recipeRow); inspectorBody.AddChild(well);
 		}
-		else if (!string.IsNullOrEmpty(b.Recipe)) inspectorBody.AddChild(L(b.Recipe, text, 13, Muted));
+		else if (!string.IsNullOrEmpty(b.Recipe))
+		{
+			// Wraps inside the panel (hand test 2 Dec 2026: the lighthouse line ran off screen and pushed the costs with it).
+			var recipe = L(b.Recipe, text, 13, Muted); recipe.AutowrapMode = TextServer.AutowrapMode.WordSmart; recipe.CustomMinimumSize = new Vector2(200, 0);
+			inspectorBody.AddChild(recipe);
+		}
 
 		// Health.
 		var hp = new HBoxContainer(); hp.AddThemeConstantOverride("separation", 8);
@@ -597,15 +602,20 @@ public partial class Hud : CanvasLayer
 		string name = View.ActiveTool;
 		foreach (var cards in BuildCatalog.Cards.Values) foreach (var c in cards) if (c.Type == View.ActiveTool) name = c.Name;
 		placeName.Text = $"{name.ToUpperInvariant()}  ·  {f.Size}×{f.Size}";
-		placeOre.Visible = f.NeedsOre && f.Blocked == null;
-		placeOre.Text = $"{f.Ore} under it: {f.OreTiles} / {f.Tiles} tiles";
-		placeOre.AddThemeColorOverride("font_color", f.OreTiles == f.Tiles ? Sea : f.OreTiles > 0 ? Signal : Danger);
+		placeOre.Visible = (f.NeedsOre || View.PlaceNote != null) && f.Blocked == null;
+		placeOre.Text = View.PlaceNote ?? $"{f.Ore} under it: {f.OreTiles} / {f.Tiles} tiles";
+		placeOre.AddThemeColorOverride("font_color", View.PlaceNote != null ? (View.PlaceNote.StartsWith("No") ? Danger : Sea) : f.OreTiles == f.Tiles ? Sea : f.OreTiles > 0 ? Signal : Danger);
 		string how = View.ActiveTool == "belt" ? "Drag to lay a row" : "Click to build · R rotate";
 		placeState.Text = f.Blocked ?? (f.NeedsOre && f.OreTiles == 0 ? "No ore here" : f.NeedsOre && f.OreTiles < f.Tiles ? "Fits · part of it stands off the ore" : "Fits") + $"   ·   {how} · Esc cancels";
 		placeState.AddThemeColorOverride("font_color", f.Ok ? Muted : Danger);
 		var world = new Vector3(f.X + f.Size / 2f, 0, f.Z + f.Size / 2f);
 		if (Camera.IsPositionBehind(world)) { placeTip.Visible = false; return; }
 		placeTip.Position = Camera.UnprojectPosition(world) + new Vector2(14, 6);
+		// Hand test 2 Dec 2026: the bottom line ("… Esc cancels") was cut off, as the box took its width from the upper lines.
+		float wide = 0;
+		foreach (var l in new[] { placeName, placeOre, placeState })
+			if (l.Visible) wide = Mathf.Max(wide, l.GetThemeFont("font").GetStringSize(l.Text, HorizontalAlignment.Left, -1, l.GetThemeFontSize("font_size")).X);
+		placeTip.CustomMinimumSize = new Vector2(wide + 28, 0);
 		placeTip.Size = Vector2.Zero;
 	}
 

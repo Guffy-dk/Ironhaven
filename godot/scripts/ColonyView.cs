@@ -39,7 +39,7 @@ public class ColonyView
 	public Deposits.Deposit Hovered;
 	public float HoverX, HoverZ;
 	// While a build card is active: the snapped footprint under the cursor and whether it fits.
-	public Deposits.Fit Placement;
+	public Deposits.Fit Placement; public string PlaceNote; // PlaceNote: e.g. a sawmill's trees in reach
 	// A short message after a command that could not be carried out ("Need 12 more wood").
 	public string Notice;
 	// Victory or defeat, shown across the screen; game speed (1, 2 or 4).

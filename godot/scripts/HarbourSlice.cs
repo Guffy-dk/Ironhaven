@@ -210,6 +210,7 @@ public partial class HarbourSlice : Node3D
 		colony.Placement = null; colony.Hovered = kind == null ? colony.Hovered : null;
 		terrainMat.SetShaderParameter("placing", kind == null ? 0f : 1f);
 		if (ghostKind != kind) { ghost?.QueueFree(); ghost = null; ghostKind = kind; }
+		if (kind != null) UpdatePlacement(colony.HoverX, colony.HoverZ); // hand test: a hotkey showed no ghost until the mouse moved
 	}
 
 	void UpdatePlacement(float x, float z)
@@ -217,6 +218,14 @@ public partial class HarbourSlice : Node3D
 		if (colony.ActiveTool is not string kind) return;
 		var fit = SimFit(kind, x, z);
 		colony.Placement = fit;
+		colony.PlaceNote = null;
+		if (fit != null && kind == "sawmill" && sim != null)
+		{
+			// Hand test 2 Dec 2026: the sawmill preview said nothing about the trees it would reach.
+			int n = sim.TreesNear(fit.X, fit.Z);
+			float perMinute = 60f / 3f * 3 * ColonySim.Speed(ColonySim.Kinds["sawmill"], 1) * Mathf.Sqrt(n / 6f);
+			colony.PlaceNote = n == 0 ? "No trees within 5 tiles" : $"Trees in reach: {n}  ·  about {perMinute:0} wood / min";
+		}
 		terrainMat.SetShaderParameter("placing", fit == null ? 0f : 1f);
 		if (fit == null) return; // repair and dismantle: click a building, no footprint
 		float r = fit.Size / 2f;
@@ -685,10 +694,20 @@ public partial class HarbourSlice : Node3D
 		selectionRing.Position = new Vector3(b.X, Height(b.X, b.Z) + .06f, b.Z);
 	}
 
+	// Space pauses and resumes (build orders still work while paused). Caught here, before the HUD: in _UnhandledInput a
+	// HUD button that had keyboard focus (a clicked build tab) took the Space press instead (hand test 2 Dec 2026).
+	public override void _Input(InputEvent e)
+	{
+		if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Space } && !colony.Blocking && sim != null)
+		{
+			Act("pauseGame"); GetViewport().SetInputAsHandled();
+		}
+	}
+
 	public override void _UnhandledInput(InputEvent e)
 	{
 		// Build cards: number keys pick a card of the open tab (as the HUD numbers them); Esc or right click puts it away.
-		if (e is InputEventKey { Pressed: true, Echo: false } key && key.Keycode >= Key.Key1 && key.Keycode <= Key.Key9)
+		if (e is InputEventKey { Pressed: true, Echo: false } key && key.Keycode >= Key.Key1 && key.Keycode <= Key.Key9 && !colony.Blocking)
 		{
 			var cards = BuildCatalog.Cards[colony.ActiveTab]; int i = (int)(key.Keycode - Key.Key1);
 			if (i < cards.Length) Place(colony.ActiveTool == cards[i].Type ? null : cards[i].Type);
@@ -753,7 +772,9 @@ public partial class HarbourSlice : Node3D
 			if (cmd.Keycode == Key.P) Act("pause");
 			if (cmd.Keycode == Key.Q) Act("dismantle");
 			if (cmd.Keycode == Key.L) Act("aimLight");
-			if (cmd.Keycode == Key.Space) Act("pauseGame"); // build orders still work while paused
+			// Z X C V open the build tabs, as their labels show (hand test 2 Dec 2026: the letters did nothing).
+			if (cmd.Keycode is Key.Z or Key.X or Key.C or Key.V)
+				colony.ActiveTab = cmd.Keycode switch { Key.Z => "production", Key.X => "defense", Key.C => "power", _ => "logistics" };
 		}
 		if (e is InputEventMouseMotion motion && camera.PlayerControl && camera.GroundAt(motion.Position) is Vector3 g) Hover(g.X, g.Z);
 	}

@@ -191,6 +191,20 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-02 00:35 CET — Claude Code — hand-test round 1: fixes found by playing on the PC
+
+- Owner: carry on the hand test with pause. Played a new Standard game by computer use (pause → place → resume). Fixed what got in the way:
+  - Space now pauses in `_Input`. In `_UnhandledInput`, a HUD button with keyboard focus (a clicked build tab) took the Space press, so the game kept running.
+  - Machines had no outlet marker, although the guide says "drag a belt from the drill's outlet (the arrow)". The first belt was laid one row off, and the drill showed "Output blocked". New `Ports.cs`: an amber arrow on the outlet tile and a blue arrow on a machine's input tile, on the placement ghost and on the selected building.
+  - Z X C V now open the build tabs their labels name (they did nothing). Number keys no longer pick a building while a menu is open.
+  - A hotkey shows the ghost at once (before, nothing appeared until the mouse moved).
+  - The placement box is as wide as its longest line ("… Esc cancels" was cut off).
+  - The sawmill preview shows "Trees in reach: N · about X wood / min". The inspector rate now includes the tree yield (it showed the full 240/min for a sawmill with 1 tree).
+  - A click on a roof or the lighthouse tower selects that building. Before, it hit the tiles behind it and showed the ore readout.
+  - Long inspector lines wrap: the lighthouse line ran off screen and pushed its upgrade costs out of view.
+- Logged, not fixed: belt drags lay only straight rows (Phase A route preview). The start area has few trees (forest is sparse; 1 tree still gives ~98 wood/min). A double click zoomed the camera far in. Early plates are tight: the warehouse costs 180 plates.
+- Validation: dotnet build OK; SimChecks 209/0; `godot-play.test.mjs` 21/0 including a new hand-test check. The full `node --test test/` run gives 158 pass / 63 fail; the same 63 failures exist at HEAD without these changes (old JS-game tests). Each fix was checked by eye in the running game.
+- Pushed on `ccr-6dd57fd4-9a8hab`; internal only, no release.
 ### 2026-12-02 00:30 CET — Claude Code — hand-test finding: Space pauses the game
 
 - Owner, during Claude's computer-use hand test: the swarm timer is fine, but Claude moves too slowly in computer-use mode (the first swarm arrived before a building was placed). Decision: keep the swarm timer unchanged; a short-lived 'clock waits for the first building' change was reverted before commit.

@@ -254,7 +254,7 @@ public partial class HarbourSlice
 		}
 		float alpha = simClock / ColonySim.Step;
 		RenderingServer.GlobalShaderParameterSet("belt_time", simTime + alpha * ColonySim.Step);
-		DrawCargo(alpha); DrawHostiles(alpha); DrawFire(); DrawCombat(gamePaused || colony.Blocking ? 0 : dt);
+		DrawCargo(alpha); DrawHostiles(alpha); DrawFire(); DrawCombat(gamePaused || colony.Blocking ? 0 : dt); UpdatePorts();
 		if (beamPivot != null) beamPivot.Rotation = new Vector3(0, Mathf.Atan2(-Mathf.Cos(sim.BeamHeading), -Mathf.Sin(sim.BeamHeading)), 0);
 		FillView();
 	}
@@ -330,7 +330,7 @@ public partial class HarbourSlice
 		string unit = ItemNames.GetValueOrDefault(r.Output, r.Output).ToLowerInvariant() + "s";
 		return view with
 		{
-			Inputs = inputs, Output = new(r.Output, r.OutputCount), Seconds = r.Seconds, Speed = speed * (k.Power > 0 ? sim.PowerFactor : 1), Cycle = b.Progress,
+			Inputs = inputs, Output = new(r.Output, r.OutputCount), Seconds = r.Seconds, Speed = speed * (k.Power > 0 ? sim.PowerFactor : 1) * (ColonySim.IsSawmill(k) ? MathF.Sqrt(b.Trees / 6f) : 1), Cycle = b.Progress,
 			Benefit = $"Speed {speed:0.00}× → {next:0.00}×  ·  {60 / r.Seconds * speed * r.OutputCount:0} → {60 / r.Seconds * next * r.OutputCount:0} {unit} / min",
 		};
 	}

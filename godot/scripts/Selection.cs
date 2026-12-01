@@ -11,9 +11,31 @@ public partial class HarbourSlice
 	Vector2? boxStart;
 	readonly List<MeshInstance3D> groupRings = new();
 
+	// The building under the cursor. The ground point alone missed a click on a roof, which lies over the tiles behind the
+	// building (hand test 2 Dec 2026: clicking the smelter's roof showed the ore readout). Walk the view ray down from
+	// roof height and take the first building it passes over, then fall back to the ground tile.
+	ColonySim.Building TallestHit(Vector3 ground)
+	{
+		var cam = GetViewport().GetCamera3D();
+		if (cam != null)
+		{
+			var from = cam.GlobalPosition;
+			for (float h = 11f; h > .2f; h -= .25f)
+			{
+				float t = (from.Y - (ground.Y + h)) / (from.Y - ground.Y);
+				if (t <= 0 || t >= 1) continue;
+				var at = from.Lerp(ground, t);
+				// Roof height by kind: the lighthouse tower stands far above the machines.
+				if (sim.At(Deposits.Tile(at.X), Deposits.Tile(at.Z)) is { } b && b.Kind.Role != ColonySim.Role.Belt && b.Kind.Size >= 2
+					&& h <= (b.Kind.Role == ColonySim.Role.Hq ? 11f : 1.4f * b.Kind.Size)) return b;
+			}
+		}
+		return sim.At(Deposits.Tile(ground.X), Deposits.Tile(ground.Z));
+	}
+
 	void ClickSelect(Vector3 p, bool add)
 	{
-		var hit = sim.At(Deposits.Tile(p.X), Deposits.Tile(p.Z));
+		var hit = TallestHit(p);
 		if (!add)
 		{
 			colony.Group.Clear();
