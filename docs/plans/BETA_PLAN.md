@@ -157,3 +157,12 @@ in order; keep each step committed and logged below so a later session can resum
 - 2026-12-01: plan written; nothing of phase 0/A/B implemented. Execution scheduled for 2026-12-02 06:05 (local time).
   Owner's last verdict: "literally unplayable and unfun" → phase 0 first.
 - 2026-12-01: dispatch hub research written (docs/plans/DISPATCH_RESEARCH.md), not implemented.
+- 2026-12-01 (owner: "use the rest of the quota"):
+  - **Phase 0.1 hand play could not start.** `request_access` resolves only apps in its cached Start-menu list, and the Godot window (process `Godot_v4.4.1-stable_mono_win64`, title "Ironhaven (DEBUG)") is not in it. A user Start-menu shortcut "Ironhaven Dev" was created (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Ironhaven Dev.lnk`); the list did not refresh in this session. Wednesday: try `request_access(["Ironhaven Dev"])` again. If that still fails, play through capture modes plus scripted input, or ask the owner to grant the app.
+  - **A1 done (commit 7ff01d3):**
+    - Difficulties shown as Relaxed / Standard / Veteran; enum names Easy/Normal/Hard kept so saves stay compatible.
+    - Veteran prep 240 s (= Standard).
+    - The next swarm's clock runs only while no hostiles are on the island.
+    - First Abyss Walkers at 60 % health before swarm 10.
+    - Tests: SimChecks 209/0, node 43/43.
+  - **Balance note:** with prep 240 and the clock waiting, the bot now **wins Veteran too** (lighthouse untouched; Relaxed 5462 s, Standard 5080 s, Veteran 4511 s simulated). Veteran needs more pressure after the hand test.
