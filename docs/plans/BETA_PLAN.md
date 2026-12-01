@@ -113,8 +113,9 @@ B9. **Beta build**: internal build with commit + build id in the title corner an
 
 ## Phase C — depth after the beta starts (keep for later; do not start before A and B pass)
 
-Shared storage with physical ownership per warehouse and export reserve; Dispatch hub (in 1, straight 2, left 3, right 4,
-quotas, filters, buffer); sawmill rotatable output; Send/Receive between machines; output blocking never discards;
+Shared storage with physical ownership per warehouse and export reserve; Dispatch hub — **see
+docs/plans/DISPATCH_RESEARCH.md** (recommended: keep Splitter, add a small Sorter, rebuild the hub as a smart router
+with one rule per output: Any / Only… / Overflow / Off, optional shares, icon plates on the model, port-click inspector); sawmill rotatable output; Send/Receive between machines; output blocking never discards;
 industrial depth (ore press, coal finery, bearings, marine generator; harbour chain crusher → aggregate → refractory
 bricks, coke, marine alloy, resin, cables, hull panels, hydraulics, freight frames, switchgear, Harbor Equipment);
 harbour projects (Harbor Grid, Dock Depot, Resupply Shipment, breakwaters, signal masts, Coast Watch); movable/minimisable
@@ -155,3 +156,4 @@ in order; keep each step committed and logged below so a later session can resum
 
 - 2026-12-01: plan written; nothing of phase 0/A/B implemented. Execution scheduled for 2026-12-02 06:05 (local time).
   Owner's last verdict: "literally unplayable and unfun" → phase 0 first.
+- 2026-12-01: dispatch hub research written (docs/plans/DISPATCH_RESEARCH.md), not implemented.
