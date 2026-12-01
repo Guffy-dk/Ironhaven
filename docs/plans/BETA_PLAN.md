@@ -52,6 +52,15 @@ Nothing in phases A–C matters until a person enjoys the first 30 minutes. Star
 0.3 Fix the top 5 issues from 0.1/0.2, then play again and compare. Repeat until a 30-minute session has a clear loop:
     build → see production grow → prepare for the swarm → fight it → expand. Log before/after in the work log.
 
+## Content and swarm rhythm (owner, 1 Dec 2026)
+
+"There is too little to do in the game. Swarms must come with longer between them, but also be harder." See
+**docs/plans/CONTENT_IDEAS.md**: 35 ideas (production, components, logistics, power, defences, support/harbour) and the
+new rhythm (about 4–5 min between swarms on Standard, larger, mixed, typed swarms with elites and a boss every fifth).
+Fold the rhythm into phase 0 balance; pick the first content wave (Sorter, Overflow gate, Searchlight, traps, Gate,
+Research office with tiers, Charcoal kiln, Ore crusher, Rivets, Shells, Accumulator, swarm types, Fog Spitter) after
+the hand test, and ask the owner which of the 35 to build first if the order is unclear.
+
 ## Phase A — difficulty and building tools (owner's first delivery; acceptance test below)
 
 A1. **Difficulties renamed Relaxed / Standard / Veteran** (data-driven `ColonySim.Difficulties`, saved). Veteran prep
