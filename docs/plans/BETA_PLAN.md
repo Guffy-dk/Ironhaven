@@ -177,3 +177,4 @@ in order; keep each step committed and logged below so a later session can resum
     - First Abyss Walkers at 60 % health before swarm 10.
     - Tests: SimChecks 209/0, node 43/43.
   - **Balance note:** with prep 240 and the clock waiting, the bot now **wins Veteran too** (lighthouse untouched; Relaxed 5462 s, Standard 5080 s, Veteran 4511 s simulated). Veteran needs more pressure after the hand test.
+- **2 Dec 00:30 — hand test (Claude, computer use):** computer use is too slow for real time; the first swarm came before a building was placed. The owner says the timer is fine. Fix: Space pauses the game (build while paused). Hand tests now go pause → place → resume.

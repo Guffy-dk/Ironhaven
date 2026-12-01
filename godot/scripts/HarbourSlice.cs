@@ -753,6 +753,7 @@ public partial class HarbourSlice : Node3D
 			if (cmd.Keycode == Key.P) Act("pause");
 			if (cmd.Keycode == Key.Q) Act("dismantle");
 			if (cmd.Keycode == Key.L) Act("aimLight");
+			if (cmd.Keycode == Key.Space) Act("pauseGame"); // build orders still work while paused
 		}
 		if (e is InputEventMouseMotion motion && camera.PlayerControl && camera.GroundAt(motion.Position) is Vector3 g) Hover(g.X, g.Z);
 	}

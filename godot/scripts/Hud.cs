@@ -650,7 +650,7 @@ public partial class Hud : CanvasLayer
 		tabRow = new HBoxContainer(); tabRow.AddThemeConstantOverride("separation", 2); head.AddChild(tabRow);
 		head.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(24, 0) });
 		var save = Btn("Save", 12); save.Pressed += () => OnAction?.Invoke("save"); head.AddChild(save);
-		var pause = Btn("Ⅱ", 12); pause.Pressed += () => OnAction?.Invoke("pauseGame"); head.AddChild(pause);
+		var pause = Btn("Ⅱ", 12); pause.TooltipText = "Pause or resume the game (Space). You can still build while paused."; pause.FocusMode = Control.FocusModeEnum.None; pause.Pressed += () => OnAction?.Invoke("pauseGame"); head.AddChild(pause);
 		speedButton = Btn("1×", 12); speedButton.Pressed += () => OnAction?.Invoke("speed"); head.AddChild(speedButton);
 		col.AddChild(head);
 		cardRow = new HBoxContainer(); cardRow.AddThemeConstantOverride("separation", 5); col.AddChild(cardRow);

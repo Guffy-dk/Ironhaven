@@ -191,6 +191,13 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-02 00:30 CET — Claude Code — hand-test finding: Space pauses the game
+
+- Owner, during Claude's computer-use hand test: the swarm timer is fine, but Claude moves too slowly in computer-use mode (the first swarm arrived before a building was placed). Decision: keep the swarm timer unchanged; a short-lived 'clock waits for the first building' change was reverted before commit.
+- Done: Space toggles game pause (`HarbourSlice.cs`; ignored while the title, menu or help is open). The Ⅱ button got a tooltip and no longer takes keyboard focus. Building still works while paused, so computer-use hand tests pause, place, then resume.
+- The hand-test game window closed with a clean log (no crash). The likely cause is that it was started from the agent's shell, which ended when the conversation was compacted. Start hand-test runs detached, or from the Start-menu shortcut `Ironhaven Dev`.
+- Validation: dotnet build OK; SimChecks 209/0. Pushed on branch `ccr-6dd57fd4-9a8hab`; internal only, no release.
+
 ### 2026-11-24 — Codex — earned marine-power baseline
 
 - Source `021b2b6`, measuring driver `3d7e854`. 35 earned-resource simulations on two workers, including 15 paired tests of a physical bearing line and marine generator. 14 trials powered the generator. Campaign rank versus the controls: 4 bedre, 3 dårligere og 8 lige.
