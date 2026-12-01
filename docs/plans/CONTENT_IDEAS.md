@@ -97,7 +97,7 @@ in the calm must be near zero for an engaged player, and every third swarm shoul
 - **Fog Spitter** (missing species): ranged, attacks turrets from outside their range, hides in mist that light clears.
 - **Landing boats**: swarms arrive by sea in boats that coastal guns and breakwaters can deal with before landing.
 
-## Suggested order (when the owner approves)
+## Order — APPROVED by the owner (2 Dec 2026: "Your suggested order")
 
 First the ones that give the calm something to do and the swarm more bite with little new art: Sorter (16), Overflow
 gate (17), Searchlight (28), Spike pit/tar trap (29), Gate (30), Research office with tiers (34), Charcoal kiln (1),

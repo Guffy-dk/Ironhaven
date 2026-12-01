@@ -59,7 +59,9 @@ Nothing in phases A–C matters until a person enjoys the first 30 minutes. Star
 new rhythm (about 4–5 min between swarms on Standard, larger, mixed, typed swarms with elites and a boss every fifth).
 Fold the rhythm into phase 0 balance; pick the first content wave (Sorter, Overflow gate, Searchlight, traps, Gate,
 Research office with tiers, Charcoal kiln, Ore crusher, Rivets, Shells, Accumulator, swarm types, Fog Spitter) after
-the hand test, and ask the owner which of the 35 to build first if the order is unclear.
+the hand test. **Owner approved this order on 2 Dec 2026 ("Your suggested order")**: build the first wave in the
+order listed in CONTENT_IDEAS.md after phase 0's fixes, each with a model in three eras, a card, tests and a place in
+the bot's plan.
 
 ## Phase A — difficulty and building tools (owner's first delivery; acceptance test below)
 
