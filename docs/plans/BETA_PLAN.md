@@ -180,3 +180,27 @@ in order; keep each step committed and logged below so a later session can resum
 - **2 Dec 00:30 — hand test (Claude, computer use):** computer use is too slow for real time; the first swarm came before a building was placed. The owner says the timer is fine. Fix: Space pauses the game (build while paused). Hand tests now go pause → place → resume.
 - **2 Dec 00:35 — hand test round 1 (Claude):** fixed Space pause vs focused buttons, outlet/input arrows (Ports.cs), Z/X/C/V tabs, hotkey ghost, cut-off placement box, sawmill tree count and true rate, roof/tower clicks, wrapping inspector text. Open: straight-only belt drags (A), sparse start trees, double-click zoom, tight early plates (warehouse 180). Next: continue from goal 3/8 (plates home) through the first swarm.
 - **2 Dec 00:55 — tutorial (owner request):** skippable tutorial (difficulty-screen toggle, welcome card with the sawmill → drill → smelter order, coach card per goal that pauses the game, highlighted build card, camera + ring on sawmill/drill/smelter spots), plus 'Loading the harbour…'. Hand-checked to step 4; steps 4–7 still to hand-play.
+- **2 Dec 06:05 — scheduled Phase 0 session (Claude), part 1: evidence without hand play.**
+  - **Hand play blocked again:** in a scheduled run `request_access(["Ironhaven Dev"])` answers "can't be approved during a
+    scheduled run". The app is now in the resolver's list. **Owner action:** add "Ironhaven Dev" to the scheduled task's
+    allowed apps, or approve it once in a live message, and the next session can play by hand.
+  - **Substitute evidence:** (a) real frames (`--start-shot`, `--autoplay=150 --speed=4 --autoplay-shots`) read with player
+    eyes; (b) a headless "novice probe" (scratch, not committed): tutorial order, 20 s thinking per building, 1.5 s per
+    belt tile, Standard, forest of 16 trees, repairs below 60 %.
+  - Probe, Standard, novice follows the tutorial: sawmill 20 s, drill 40 s, smelter 66 s, second line 152 s, assembler 182 s.
+    **Never waited for materials (0 s).** Wood hits the 500 cap at 90 s; plates and gears sit at 500 from about 5-6 min.
+    → after the opening nothing limits or directs the player: the "boredom" gap. Without guns: lost at swarm 2 (505 s).
+    With 2 gun turrets: lost at swarm 6 (21 min, 9 buildings lost). With 8: alive at 30 min, swarm 8.
+  - Frames, as a player:
+    1. **The swarm cannot be seen.** In fight frames only damage numbers float over a fence; the hostiles are small and
+       hidden under tree crowns and behind barricades. Only an accident of the camera shows a red crab.
+    2. **The minimap is dead.** It is drawn once at load: no buildings built later, no swarm (the legend says SWARM), no
+       view frame. "Where the swarm lands" cannot be read from it.
+    3. **Silence.** No sound at all: building, shots, hits, deaths and the swarm horn give no feedback.
+    4. **No direction after the tutorial.** Goal 8 "Grow the harbour" is one vague line while storage overflows.
+    5. **The build bar shows 9 production cards at once**, five of them for materials the player has never seen (red
+       costs in steel, circuits, components). Overwhelming at minute one.
+    - Smaller: fps 41-51 calm and 25 in a 14-hostile fight at 4× speed (B8); "DAY 01" never changes.
+  - **Top five to fix (in this order):** live minimap with swarm and view frame; hostiles readable through foliage and a
+    click-to-jump swarm banner; procedural sound effects (Godot-native, no downloads); a second chapter of goals after
+    the tutorial; build cards for unseen materials locked with a clear reason.
