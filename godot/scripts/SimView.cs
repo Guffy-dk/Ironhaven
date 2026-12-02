@@ -442,6 +442,7 @@ public partial class HarbourSlice
 		var error = sim.Build(kind, x, z, placeDir);
 		if (error != null) { Say(error); Sfx("refuse"); return; }
 		Sfx("build");
+		if (sim.At(x, z) is { } built) undo.Record(new() { built.Id });
 		// A bridge says whether it paired, so the player knows where its other end goes.
 		if (kind == "bridge" && sim.At(x, z) is { } placed)
 		{
@@ -452,11 +453,12 @@ public partial class HarbourSlice
 
 	// Belt routes (beta plan A2): the L from the tile where the drag began to the tile under the cursor, all or nothing.
 	bool beltZFirst;
+	readonly BuildTools.UndoLog undo = new();
 	void BuildBeltRoute((int x, int z) from, (int x, int z) to)
 	{
 		var plan = BuildTools.PlanBelt(sim, from, to, beltZFirst, placeDir);
 		if (BuildTools.BuildBelt(sim, plan) is string why) { Say(why); Sfx("refuse"); }
-		else Sfx("belt");
+		else { Sfx("belt"); undo.Record(BuildTools.Ids(sim, plan)); }
 		beltZFirst = false;
 	}
 
@@ -483,6 +485,10 @@ public partial class HarbourSlice
 		switch (action)
 		{
 			case "callSwarm": sim.CallSwarm(); return;
+			case "undo":
+				if (undo.Undo(sim, out int back) is string cannot) { Say(cannot); Sfx("refuse"); }
+				else { Say(back == 1 ? "Undone: refunded in full" : $"Undone: {back} pieces refunded in full"); Select(null); }
+				return;
 			// The swarm banner (Phase 0): the camera goes to the fight, or to the coast the next swarm will land on.
 			case "findSwarm":
 			{

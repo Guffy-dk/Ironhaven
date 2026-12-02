@@ -101,10 +101,9 @@ public partial class HarbourSlice
 		switch (action)
 		{
 			case "upgrade":
-				members.Sort((p, q) => Price(p).CompareTo(Price(q)));
-				int done = 0, open = 0; string why = null;
-				foreach (var o in members) { if (o.Level >= o.Kind.MaxLevel) continue; open++; var err = sim.Upgrade(o.Id); if (err == null) done++; else why ??= err; }
-				Say(open == 0 ? "All at their top level" : done == open ? $"Upgraded {done}" : $"Upgraded {done} of {open} · {why}");
+				// One transaction (beta plan A5): all of them, or none with the exact shortfall.
+				if (BuildTools.UpgradeGroup(sim, members, out int done) is string why) { Say(why); Sfx("refuse"); }
+				else { Say($"Upgraded {done}"); Sfx("upgrade"); }
 				return true;
 			case "pause":
 				bool resume = members.Exists(o => o.Paused);
@@ -125,5 +124,4 @@ public partial class HarbourSlice
 		}
 		return false;
 	}
-	static int Price(ColonySim.Building o) { int n = 0; foreach (var v in ColonySim.UpgradeCost(o).Values) n += v; return n; }
 }

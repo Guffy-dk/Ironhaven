@@ -786,7 +786,10 @@ public partial class HarbourSlice : Node3D
 			if (cmd.Keycode == Key.Q) Act("dismantle");
 			if (cmd.Keycode == Key.L) Act("aimLight");
 			// Z X C V open the build tabs, as their labels show (hand test 2 Dec 2026: the letters did nothing).
-			if (cmd.Keycode is Key.Z or Key.X or Key.C or Key.V)
+			// Ctrl+Z takes back the last build (beta plan A6); Ctrl+C/V are kept free for copy and paste (A3).
+			if (cmd.Keycode == Key.Z && cmd.CtrlPressed) Act("undo");
+			else if (cmd.CtrlPressed) { }
+			else if (cmd.Keycode is Key.Z or Key.X or Key.C or Key.V)
 				colony.ActiveTab = cmd.Keycode switch { Key.Z => "production", Key.X => "defense", Key.C => "power", _ => "logistics" };
 		}
 		if (e is InputEventMouseMotion motion && camera.PlayerControl && camera.GroundAt(motion.Position) is Vector3 g) Hover(g.X, g.Z);

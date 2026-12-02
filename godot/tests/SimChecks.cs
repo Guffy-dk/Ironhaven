@@ -40,6 +40,37 @@ static class SimChecks
 		check(poor.Error == "Need 4 more wood for 7 belts" && BuildTools.BuildBelt(s, poor) != null && s.Buildings.Count == before && s.Stock["wood"] == 3, $"a route the player cannot pay for builds nothing and says what is missing ({poor.Error})");
 	}
 
+	// Beta plan A5: a group upgrade is one transaction.
+	static void GroupUpgradeChecks(Action<bool, string> check)
+	{
+		var s = new ColonySim(); s.StartNew(ColonySim.Difficulty.Normal);
+		var turrets = s.Buildings.FindAll(b => b.Kind.Role == ColonySim.Role.Turret);
+		var total = BuildTools.GroupUpgradeCost(turrets, out int count);
+		// Enough for all but one: nothing changes, and the message names the exact shortfall.
+		foreach (var item in ColonySim.Stored) s.Stock[item] = total.GetValueOrDefault(item);
+		var firstItem = new List<string>(total.Keys)[0]; s.Stock[firstItem] -= 1;
+		var err = BuildTools.UpgradeGroup(s, turrets, out int up);
+		check(count == turrets.Count && count >= 2 && err == $"Need 1 more {firstItem} to upgrade all {count}" && up == 0 && turrets.TrueForAll(t => t.Level == 1), $"a group upgrade short of one item upgrades none and names the shortfall ({err})");
+		s.Stock[firstItem] += 1;
+		err = BuildTools.UpgradeGroup(s, turrets, out up);
+		check(err == null && up == count && turrets.TrueForAll(t => t.Level == 2) && s.Stock[firstItem] == 0, "with exactly enough, every member is upgraded at the shown price");
+	}
+
+	// Beta plan A6: undo the last build action with a full refund while it is at level 1.
+	static void UndoChecks(Action<bool, string> check)
+	{
+		var s = new ColonySim(); s.StartNew(ColonySim.Difficulty.Normal); var log = new BuildTools.UndoLog();
+		int wood = s.Stock["wood"], count = s.Buildings.Count;
+		var plan = BuildTools.PlanBelt(s, (8, 10), (14, 12), false, 0);
+		BuildTools.BuildBelt(s, plan); log.Record(BuildTools.Ids(s, plan));
+		s.Build("turret", 10, 15, 0); var turret = s.At(10, 15); log.Record(new() { turret.Id });
+		check(log.Undo(s, out int back) == null && back == 1 && s.At(10, 15) == null, "Ctrl+Z takes back the last building");
+		check(log.Undo(s, out back) == null && back == plan.Tiles.Count && s.Buildings.Count == count && s.Stock["wood"] == wood, "then the whole belt route, refunded in full");
+		check(log.Undo(s, out _) == "Nothing to undo", "with nothing left, undo says so");
+		s.Build("turret", 10, 15, 0); turret = s.At(10, 15); log.Record(new() { turret.Id }); s.Stock["plate"] += 500; s.Stock["gear"] += 500; s.Upgrade(turret.Id);
+		check(log.Undo(s, out _) == "Upgraded since: dismantle it instead" && s.At(10, 15) == turret, "an upgraded building is not undone");
+	}
+
 	public static void Run(Action<bool, string> check)
 	{
 		check(ColonySim.TicksPerSecond == 60 && MathF.Abs(ColonySim.Step - 1f / 60) < 1e-7f, "the simulation runs at 60 ticks per second");
@@ -210,7 +241,7 @@ static class SimChecks
 		var gunAt = woods.GunSpot(); float gb = ColonySim.SideBearing[woods.SwarmSide];
 		check(gunAt is { } gs && woods.Blocker("gunTurret", gs.x, gs.z) == null && gs.x * MathF.Cos(gb) + gs.z * MathF.Sin(gb) > 3,
 			$"the tutorial's gun spot is free and lies toward where the swarm lands ({gunAt})");
-		BeltRouteChecks(check);
+		BeltRouteChecks(check); GroupUpgradeChecks(check); UndoChecks(check);
 		woods.Stock["plate"] = 300; int gearsBefore = woods.Stock["gear"];
 		for (int s = 0; s < 30; s++) woods.Advance(ColonySim.TicksPerSecond);
 		check(woods.Stock["gear"] > gearsBefore, $"an assembler fed from the lighthouse with nothing at its outlet puts gears into storage ({gearsBefore} → {woods.Stock["gear"]})");

@@ -67,6 +67,56 @@ public static class BuildTools
 		}
 	}
 
+	// A5, group upgrade as one transaction: the price of raising every member below its top level by one, and the upgrade
+	// itself, which happens for all of them or, with the exact shortfall named, for none.
+	public static Dictionary<string, int> GroupUpgradeCost(IEnumerable<ColonySim.Building> members, out int count)
+	{
+		var total = new Dictionary<string, int>(); count = 0;
+		foreach (var b in members)
+		{
+			if (b.Level >= b.Kind.MaxLevel) continue;
+			count++;
+			foreach (var (item, n) in ColonySim.UpgradeCost(b)) total[item] = total.GetValueOrDefault(item) + n;
+		}
+		return total;
+	}
+
+	public static string UpgradeGroup(ColonySim s, List<ColonySim.Building> members, out int upgraded)
+	{
+		upgraded = 0;
+		var total = GroupUpgradeCost(members, out int count);
+		if (count == 0) return "All at their top level";
+		var cost = new List<(string Item, int Count)>(); foreach (var (item, n) in total) cost.Add((item, n));
+		if (s.Shortage(cost) is string why) return $"{why} to upgrade all {count}";
+		foreach (var b in members) if (b.Level < b.Kind.MaxLevel && s.Upgrade(b.Id) == null) upgraded++;
+		return null;
+	}
+
+	// A6, undo: each build action (one building, a belt route, later a paste) is remembered as the ids it placed; Ctrl+Z
+	// takes the last one back with a full refund, as long as its pieces are still at level 1.
+	public sealed class UndoLog
+	{
+		readonly List<List<int>> actions = new();
+		public int Count => actions.Count;
+		public void Record(List<int> ids) { if (ids.Count == 0) return; actions.Add(ids); if (actions.Count > 30) actions.RemoveAt(0); }
+		public void Clear() => actions.Clear();
+		public string Undo(ColonySim s, out int removed)
+		{
+			removed = 0;
+			if (actions.Count == 0) return "Nothing to undo";
+			var ids = actions[^1]; actions.RemoveAt(actions.Count - 1);
+			int raised = 0;
+			foreach (var id in ids)
+			{
+				if (s.Find(id) is not { } b) continue; // already gone
+				if (b.Level > 1) { raised++; continue; }
+				if (s.Demolish(id, undo: true)) removed++;
+			}
+			if (removed == 0) return raised > 0 ? "Upgraded since: dismantle it instead" : "Already gone";
+			return null;
+		}
+	}
+
 	// Builds a plan whole, or nothing (the plan was checked against the same colony a moment ago).
 	public static string BuildBelt(ColonySim s, BeltPlan plan)
 	{
@@ -74,5 +124,10 @@ public static class BuildTools
 		foreach (var t in plan.Tiles) if (s.Blocker("belt", t.X, t.Z) is string why) return why;
 		foreach (var t in plan.Tiles) s.Build("belt", t.X, t.Z, t.Dir);
 		return null;
+	}
+	public static List<int> Ids(ColonySim s, BeltPlan plan)
+	{
+		var ids = new List<int>(); foreach (var t in plan.Tiles) if (s.At(t.X, t.Z) is { } b) ids.Add(b.Id);
+		return ids;
 	}
 }

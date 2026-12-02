@@ -317,12 +317,12 @@ public class ColonySim
 		return null;
 	}
 
-	public bool Demolish(int id)
+	public bool Demolish(int id, bool undo = false)
 	{
 		var b = Find(id);
-		if (b == null || b.Kind.Role == Role.Hq) return false;
-		// Refund 80 % of construction (0.22), whole items; cargo on a belt is lost with it.
-		foreach (var (item, n) in b.Kind.Cost) Stock[item] += n * 4 / 5;
+		if (b == null || b.Kind.Role == Role.Hq || undo && b.Level > 1) return false;
+		// Refund 80 % of construction (0.22), whole items; cargo on a belt is lost with it. Undo (beta plan A6) refunds all.
+		foreach (var (item, n) in b.Kind.Cost) Stock[item] += undo ? n : n * 4 / 5;
 		Remove(b);
 		return true;
 	}

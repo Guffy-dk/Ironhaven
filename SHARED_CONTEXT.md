@@ -191,6 +191,18 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-02 12:50 CET — Claude Code — beta plan A5 group upgrade as one transaction, A6 undo
+
+- **A5:**
+  - `BuildTools.UpgradeGroup` prices raising every member below its top level by one. It upgrades all of them, or none with the exact shortfall, e.g. "Need 1 more plate to upgrade all 4".
+  - Before, it upgraded as many as stock allowed. The group panel already showed the total price.
+- **A6:**
+  - `BuildTools.UndoLog` remembers each build action (one building, or a whole belt route) as its ids, last 30 actions.
+  - Ctrl+Z takes the last one back with a full refund (`ColonySim.Demolish(id, undo: true)`), only while the pieces are at level 1. Upgraded pieces say "Upgraded since: dismantle it instead".
+  - Ctrl with C/V no longer opens the build tabs; those keys are kept for A3.
+- **By hand:** a 25-belt route, then Ctrl+Z: "Undone: 25 pieces refunded in full", wood 225 → 250.
+- **Tests:** SimChecks 258/0 (group short by one item upgrades none and names it; with exactly enough, all are upgraded; undo of building, then route, full refund; nothing to undo; upgraded piece kept). Node godot-* 40/0.
+- **Owner question (2 Dec, Danish):** should the lighthouse simply give 500 storage of each item? Answered: it already does (500 per item, plus 200 per warehouse). The hand-test finding was about belts reaching the lighthouse's 3×3 tower, which stands on a wider stone base.
 ### 2026-12-02 12:45 CET — Claude Code — beta plan A2: belt route preview (L-shaped, all or nothing)
 
 - New pure `godot/scripts/BuildTools.cs`:

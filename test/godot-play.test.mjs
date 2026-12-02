@@ -213,6 +213,13 @@ test('Phase A2: belt routes are previewed, L-shaped and built all or nothing',as
  assert.match(view,/BuildTools\.BuildBelt\(sim, plan\)/,'release builds the planned route');
 });
 
+test('Phase A5/A6: group upgrade is one transaction; Ctrl+Z undoes the last build',async()=>{
+ const tools=await read('godot/scripts/BuildTools.cs'),sel=await read('godot/scripts/Selection.cs'),slice=await read('godot/scripts/HarbourSlice.cs'),view=await read('godot/scripts/SimView.cs');
+ assert.match(sel,/BuildTools\.UpgradeGroup\(sim, members, out int done\)/,'the group panel upgrades all or none');assert.match(tools,/to upgrade all \{count\}/,'and names the shortfall');
+ assert.match(slice,/cmd\.Keycode == Key\.Z && cmd\.CtrlPressed\) Act\("undo"\)/,'Ctrl+Z undoes');assert.match(view,/undo\.Record\(BuildTools\.Ids\(sim, plan\)\)/,'a belt route is one undo step');
+ assert.match(tools,/s\.Demolish\(id, undo: true\)/,'undo refunds in full');
+});
+
 test('Phase 0: harbour goals follow the first steps; the tutorial covers only the first steps',async()=>{
  const obj=await read('godot/scripts/Objectives.cs'),tut=await read('godot/scripts/Tutorial.cs'),goals=await read('godot/scripts/HudGoals.cs');
  for(const t of ['Raise storage','Upgrade a machine','Mine copper','Make circuits','Make steel','Light the approach','Hold ten swarms','Hold all 25 swarms'])assert.ok(obj.includes(`new("${t}"`),`goal ${t}`);
