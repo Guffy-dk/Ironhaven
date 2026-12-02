@@ -224,3 +224,11 @@ in order; keep each step committed and logged below so a later session can resum
   swarm) the left panel becomes "HARBOUR GOALS · n/8": Raise storage (warehouse), Upgrade a machine, Mine copper,
   Make circuits, Make steel, Light the approach (lamp), Hold ten swarms, Hold all 25 swarms. Each has a concrete hint and
   a why-text; a met goal chimes. SimChecks 236/0 (the bot meets all 15 goals in a won Standard game), `--uitest` 31/31.
+- **2 Dec — Phase 0 fix 5 done (Claude): locked build cards.** A card priced in a material the colony has never had is
+  dimmed and reads "NEEDS STEEL" (tooltip and click: "Make steel first (Steel foundry, Z → 7)", with the refuse sound)
+  instead of a red price; it unlocks for good once the material has been in storage. Build rules are unchanged. On a
+  new Standard game this locks Coal mine and Component factory (production), Mortar and Pulse turret (defence) and Coal
+  generator (power) — fewer than the "five of nine" first estimated, because the starting 30 gears open the foundry and
+  circuit cards. Known gap: production totals are not saved, so after a reload a card can lock again until its material
+  reappears, and goals counted from production restart (pre-existing; for B3 saves). SimChecks 239/0, node 49/49,
+  `--uitest` 31/31; checked in a new-game frame.

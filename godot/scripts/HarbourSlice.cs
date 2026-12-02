@@ -206,6 +206,8 @@ public partial class HarbourSlice : Node3D
 	static StandardMaterial3D ghostOk, ghostBad;
 	void Place(string kind)
 	{
+		// A locked card says what to make first instead of handing over a tool that can never be paid for.
+		if (kind != null && sim?.Locked(kind) is string locked) { Say(locked); Sfx("refuse"); return; }
 		colony.ActiveTool = kind;
 		if (kind != null) Select(null);
 		colony.Placement = null; colony.Hovered = kind == null ? colony.Hovered : null;

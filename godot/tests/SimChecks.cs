@@ -151,6 +151,13 @@ static class SimChecks
 		check(Objectives.Goals.TrueForAll(g => g.Card == null || ColonySim.Kinds.ContainsKey(g.Card)), "every goal's highlighted card is a building in the game");
 		var full = new ColonySim(); full.StartNew(ColonySim.Difficulty.Normal); full.Build("warehouse", 20, 20, 0);
 		check(Objectives.Goals[Objectives.FirstSteps].Done(full) && !Objectives.Goals[^1].Done(full), "a warehouse meets Raise storage; only a victory meets the last goal");
+		// Locked cards (beta plan Phase 0): a card priced in a material the colony never had says what makes it; it unlocks
+		// once that material has been in storage; the lock never changes what Build allows.
+		var locks = new ColonySim(); locks.StartNew(ColonySim.Difficulty.Normal);
+		check(locks.Locked("coalMine") == "Make steel first (Steel foundry, Z → 7)" && locks.Locked("pulseTurret") != null && locks.Locked("drill") == null && locks.Locked("gunTurret") == null,
+			$"a new game locks steel-priced cards and names the foundry ({locks.Locked("coalMine")}); starting materials are open");
+		locks.Stock["steel"] = 1; check(locks.Locked("coalMine") == null, "a card unlocks once its material has been in storage");
+		locks.Stock["steel"] = 0; check(locks.Locked("coalMine") == null, "and stays unlocked after it is spent");
 		var woods = new ColonySim(); woods.StartNew(ColonySim.Difficulty.Normal); woods.SetTrees(grove);
 		var spot = woods.SawmillSpot(-40, 30);
 		check(spot is { } sp && woods.Blocker("sawmill", sp.x, sp.z) == null && woods.TreesNear(sp.x, sp.z) >= 4, $"the tutorial finds a free sawmill spot with 4+ trees in reach ({spot})");

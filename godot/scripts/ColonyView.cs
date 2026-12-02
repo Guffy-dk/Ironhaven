@@ -37,6 +37,8 @@ public class ColonyView
 	public int? SelectedId;
 	public string ActiveTab = "production";
 	public string ActiveTool;
+	// Build cards locked until their materials have been seen, with the reason (ColonySim.Locked); LockKey changes when one unlocks.
+	public Dictionary<string, string> Locked = new(); public string LockKey = "";
 	public Building Selected => SelectedId is int id ? Buildings.Find(b => b.Id == id) : null;
 	// The deposit under the cursor (null over buildings or plain ground) and the ground point it was read at.
 	public Deposits.Deposit Hovered;

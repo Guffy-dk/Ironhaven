@@ -707,7 +707,14 @@ public partial class Hud : CanvasLayer
 			col.AddChild(top);
 			var icon = Pic(Icon(card.Icon), 34, BrassHi); icon.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter; col.AddChild(icon);
 			var name = L(card.Name, textMedium, 12, Ink, HorizontalAlignment.Center); name.AutowrapMode = TextServer.AutowrapMode.WordSmart; name.CustomMinimumSize = new Vector2(88, 0); col.AddChild(name);
-			var price = Price(card.Cost, stock); price.Alignment = BoxContainer.AlignmentMode.Center; col.AddChild(price);
+			// A locked card (its materials never seen) is dimmed and names what it needs instead of a red price.
+			if (View.Locked.TryGetValue(card.Type, out var why) && !active)
+			{
+				string missing = why.Split(' ')[1];
+				col.AddChild(L("NEEDS " + missing.ToUpperInvariant(), mono, 9, Muted, HorizontalAlignment.Center));
+				p.Modulate = new Color(1, 1, 1, .5f); p.TooltipText = why;
+			}
+			else { var price = Price(card.Cost, stock); price.Alignment = BoxContainer.AlignmentMode.Center; col.AddChild(price); }
 			p.AddChild(col);
 			string type = card.Type;
 			p.GuiInput += e => { if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) OnTool?.Invoke(View.ActiveTool == type ? null : type); };
@@ -760,7 +767,7 @@ public partial class Hud : CanvasLayer
 		warningText.Text = (View.Attacking ? "SWARM ATTACKING FROM " : "NEXT SWARM FROM ") + View.SwarmSide.ToUpperInvariant();
 		warning.Visible = View.Attacking || seconds <= 40;
 
-		if (shownTab != View.ActiveTab + View.ActiveTool + View.CoachCard) { shownTab = View.ActiveTab + View.ActiveTool + View.CoachCard; RebuildTabs(); RebuildCards(); }
+		if (shownTab != View.ActiveTab + View.ActiveTool + View.CoachCard + View.LockKey) { shownTab = View.ActiveTab + View.ActiveTool + View.CoachCard + View.LockKey; RebuildTabs(); RebuildCards(); }
 		var b = View.Selected; string key = b == null ? "" : $"{b.Id}:{b.Level}:{b.Condition}:{b.Hp}:{string.Join(",", View.Resources.ConvertAll(r => r.Amount))}";
 		inspector.Visible = b != null;
 		if (b != null && key != shownSelection) { cycleMeter = null; shownSelection = key; FillInspector(b); }

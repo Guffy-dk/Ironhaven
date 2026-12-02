@@ -237,6 +237,24 @@ public class ColonySim
 		if (k.Deposit != null && deposit == 0) return $"No {DepositNames[k.Deposit]} under it";
 		return null;
 	}
+	// Build cards for materials the colony has never had are locked (beta plan Phase 0, 2 Dec 2026: nine production
+	// cards at minute one, five priced in steel, circuits and components nobody had seen, overwhelmed a new player). A card
+	// unlocks once every material in its price has been in storage; the reason names what makes the missing one. This is
+	// a hint, not a rule: Build itself still only checks the price.
+	public static readonly Dictionary<string, string> MadeBy = new()
+	{
+		["gear"] = "Assembler, Z → 5", ["copper"] = "a smelter fed by a copper drill, Z → 2", ["steel"] = "Steel foundry, Z → 7",
+		["circuit"] = "Circuit assembler, Z → 8", ["module"] = "Component factory, Z → 9", ["coal"] = "Coal mine, Z → 3",
+	};
+	public static string ItemPlural(string item) => item switch { "module" => "components", "circuit" => "circuits", "gear" => "gears", "plate" => "plates", _ => item };
+	readonly HashSet<string> seen = new(); // once seen, a material stays seen (a card does not lock again when it is spent)
+	public bool Seen(string item) { if (seen.Contains(item)) return true; if (Stock.GetValueOrDefault(item) > 0 || Produced.GetValueOrDefault(item) > 0 || Consumed.GetValueOrDefault(item) > 0) { seen.Add(item); return true; } return false; }
+	public string Locked(string kind)
+	{
+		if (!Kinds.TryGetValue(kind, out var k)) return null;
+		foreach (var (item, _) in k.Cost) if (!Seen(item)) return $"Make {ItemPlural(item)} first ({MadeBy.GetValueOrDefault(item, item)})";
+		return null;
+	}
 	public string Shortage(IEnumerable<(string Item, int Count)> cost)
 	{
 		foreach (var (item, n) in cost) if (Stock.GetValueOrDefault(item) < n) return $"Need {n - Stock.GetValueOrDefault(item)} more {item}";

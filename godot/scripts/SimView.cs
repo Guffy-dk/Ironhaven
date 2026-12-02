@@ -344,6 +344,9 @@ public partial class HarbourSlice
 		colony.GoalCount = first ? Objectives.FirstSteps : Objectives.Goals.Count - Objectives.FirstSteps;
 		colony.GoalDone = first ? Math.Min(met, Objectives.FirstSteps) : Math.Max(0, met - Objectives.FirstSteps); colony.GoalIndex = goal;
 		colony.GoalTitle = goal < 0 ? null : Objectives.Goals[goal].Title; colony.GoalHint = goal < 0 ? null : Objectives.Goals[goal].Hint;
+		colony.Locked.Clear();
+		foreach (var cards in BuildCatalog.Cards.Values) foreach (var card in cards) if (sim.Locked(card.Type) is string why) colony.Locked[card.Type] = why;
+		colony.LockKey = string.Join(",", colony.Locked.Keys);
 		UpdateTutorial(goal);
 		var played = TimeSpan.FromSeconds(sim.Time);
 		colony.Summary = sim.Won ? $"{sim.Rule.Name} · all {ColonySim.FinalWave} swarms held · {(int)played.TotalMinutes}:{played.Seconds:00}"
