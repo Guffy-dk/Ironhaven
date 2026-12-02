@@ -67,6 +67,7 @@ public class ColonyView
 	public List<SaveSlots.Slot> Slots = new(); public bool SlotsOpen; public string ConfirmSlot, RetryLabel;
 	public string Quality = "High";
 	public int SoundVolume = 66; // effects volume in percent: 0 (off), 33, 66, 100
+	public int MusicVolume = 33, AmbienceVolume = 66; // the same steps (beta plan B1)
 	// The title screen (owner, 1 Dec 2026: "why is there no start menu before you play? no difficulty selector?"):
 	// main page or the difficulty page; and the end of a game, won or lost, with what the player reached.
 	public bool TitleOpen; public string TitleStep = "main";

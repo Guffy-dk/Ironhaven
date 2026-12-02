@@ -1,0 +1,277 @@
+{
+ "note": "CC0 audio (beta plan B1). OpenGameArt files are fetched by scripts/fetch-assets.mjs into assets-cache/audio and copied into the Godot build; Kenney clips ship in godot/audio/kenney (Kenney gives only expiring download links). Every file is pinned by size and MD5.",
+ "assets": [
+  {
+   "id": "music-exploration",
+   "source": "https://opengameart.org/content/exploration-theme",
+   "license": "CC0-1.0",
+   "author": "CleytonKauffman",
+   "kind": "audio",
+   "role": "calm build music",
+   "files": {
+    "exploration_theme.ogg": {
+     "url": "https://opengameart.org/sites/default/files/exploration_theme.ogg",
+     "size": 5438663,
+     "md5": "af2d9a60618d40f94d6026cb1311a71f"
+    }
+   }
+  },
+  {
+   "id": "music-heavenly-loop",
+   "source": "https://opengameart.org/content/heavenly-loop",
+   "license": "CC0-1.0",
+   "author": "isaiah658",
+   "kind": "audio",
+   "role": "calm build music",
+   "files": {
+    "heavenly_loop.ogg": {
+     "url": "https://opengameart.org/sites/default/files/Heavenly%20Loop.ogg",
+     "size": 1224922,
+     "md5": "77aabfd7e97666c281835d072cfb5697"
+    }
+   }
+  },
+  {
+   "id": "music-battle",
+   "source": "https://opengameart.org/content/battle-theme-0",
+   "license": "CC0-1.0",
+   "author": "Wolfgang_",
+   "kind": "audio",
+   "role": "swarm music",
+   "files": {
+    "battle.mp3": {
+     "url": "https://opengameart.org/sites/default/files/Battle.mp3",
+     "size": 4646747,
+     "md5": "1a26bb99caafd05e46ef778218dbaf73"
+    }
+   }
+  },
+  {
+   "id": "music-battle-a",
+   "source": "https://opengameart.org/content/battle-theme-a",
+   "license": "CC0-1.0",
+   "author": "cynicmusic",
+   "kind": "audio",
+   "role": "swarm music",
+   "files": {
+    "battle_theme_a.mp3": {
+     "url": "https://opengameart.org/sites/default/files/battleThemeA.mp3",
+     "size": 3289143,
+     "md5": "c4ef1d99d24712cbd452c788f61adc0f"
+    }
+   }
+  },
+  {
+   "id": "ambience-waves",
+   "source": "https://opengameart.org/content/beach-ocean-waves",
+   "license": "CC0-1.0",
+   "author": "qubodup (recording by jasinski, freesound 18363)",
+   "kind": "audio",
+   "role": "shore ambience",
+   "files": {
+    "waves.ogg": {
+     "url": "https://opengameart.org/sites/default/files/jasinski-wave-prev.ogg",
+     "size": 163241,
+     "md5": "023dc8ef0fa691b072752a0a93910caa"
+    }
+   }
+  },
+  {
+   "id": "ambience-seagulls",
+   "source": "https://opengameart.org/content/solo-seagull-sound-effects",
+   "license": "CC0-1.0",
+   "author": "Rango Mango",
+   "kind": "audio",
+   "role": "gulls over the harbour",
+   "files": {
+    "seagull_1.wav": {
+     "url": "https://opengameart.org/sites/default/files/Seagull%20Ambient%201.wav",
+     "size": 686636,
+     "md5": "7103e95481c2ddba915965ee02b89fc2"
+    },
+    "seagull_3.wav": {
+     "url": "https://opengameart.org/sites/default/files/Seagull%20Ambient%203.wav",
+     "size": 198764,
+     "md5": "084e8b210bd06c6fb941c810c8a39a2a"
+    },
+    "seagull_5.wav": {
+     "url": "https://opengameart.org/sites/default/files/Seagull%20Ambient%205.wav",
+     "size": 256044,
+     "md5": "b6cc5723c4607272e6682441852c5c49"
+    }
+   }
+  },
+  {
+   "id": "sfx-gunshots",
+   "source": "https://opengameart.org/content/gunshots",
+   "license": "CC0-1.0",
+   "author": "kurt",
+   "kind": "audio",
+   "role": "sentry and gun turret shots",
+   "files": {
+    "black_powder.wav": {
+     "url": "https://opengameart.org/sites/default/files/Black%20Powder.wav",
+     "size": 1545152,
+     "md5": "bd67f785dae81d4534bbccaaab8dda10"
+    },
+    "magnum.wav": {
+     "url": "https://opengameart.org/sites/default/files/22%20Magnum.wav",
+     "size": 830924,
+     "md5": "aa7c6dedd9a125daded753f6e130ea9e"
+    }
+   }
+  },
+  {
+   "id": "sfx-cannon-fire",
+   "source": "https://opengameart.org/content/cannon-fire",
+   "license": "CC0-1.0",
+   "author": "Thimras",
+   "kind": "audio",
+   "role": "mortar shot",
+   "files": {
+    "cannon_fire.ogg": {
+     "url": "https://opengameart.org/sites/default/files/cannon_fire.ogg",
+     "size": 179939,
+     "md5": "3115838bd4ed2a6dcf657f080e6b2173"
+    }
+   }
+  },
+  {
+   "id": "sfx-cannon-hit",
+   "source": "https://opengameart.org/content/cannon-hit",
+   "license": "CC0-1.0",
+   "author": "Thimras",
+   "kind": "audio",
+   "role": "a building falling",
+   "files": {
+    "cannon_hit.ogg": {
+     "url": "https://opengameart.org/sites/default/files/cannon_hit.ogg",
+     "size": 327787,
+     "md5": "0eab90ba03609967b1c147f490d08173"
+    }
+   }
+  },
+  {
+   "id": "sfx-horn",
+   "source": "https://opengameart.org/content/their-coming-generic-horn-sound",
+   "license": "CC0-1.0",
+   "author": "StumpyStrust",
+   "kind": "audio",
+   "role": "lighthouse horn when a swarm lands",
+   "files": {
+    "horn.ogg": {
+     "url": "https://opengameart.org/sites/default/files/theircoming.ogg",
+     "size": 117400,
+     "md5": "087648c8cd3efcee159e7898eb55dd22"
+    }
+   }
+  },
+  {
+   "id": "kenney-impact-sounds",
+   "source": "https://kenney.nl/assets/impact-sounds",
+   "license": "CC0-1.0",
+   "author": "Kenney (www.kenney.nl)",
+   "kind": "audio",
+   "role": "hits, deaths, building and belts",
+   "files": {
+    "impactBell_heavy_000.ogg": {
+     "bundled": "godot/audio/kenney/impactBell_heavy_000.ogg",
+     "size": 13915,
+     "md5": "59698e3609b413aedcd7d96c27badd4d"
+    },
+    "impactMetal_heavy_000.ogg": {
+     "bundled": "godot/audio/kenney/impactMetal_heavy_000.ogg",
+     "size": 6110,
+     "md5": "7e54f01fa9104a0bbf7b15edb96785bd"
+    },
+    "impactMetal_medium_000.ogg": {
+     "bundled": "godot/audio/kenney/impactMetal_medium_000.ogg",
+     "size": 7117,
+     "md5": "81990e0b141b2bea91517dd22aec13b5"
+    },
+    "impactMetal_medium_001.ogg": {
+     "bundled": "godot/audio/kenney/impactMetal_medium_001.ogg",
+     "size": 6151,
+     "md5": "c603ac726af6e32f97351bb6d0f2f0f8"
+    },
+    "impactPlate_light_000.ogg": {
+     "bundled": "godot/audio/kenney/impactPlate_light_000.ogg",
+     "size": 10474,
+     "md5": "1947e83d084b368fac8deba03a822e9b"
+    },
+    "impactPlate_light_001.ogg": {
+     "bundled": "godot/audio/kenney/impactPlate_light_001.ogg",
+     "size": 11730,
+     "md5": "e27b7dce6467defb35b975fdc4f6b4ba"
+    },
+    "impactPunch_medium_000.ogg": {
+     "bundled": "godot/audio/kenney/impactPunch_medium_000.ogg",
+     "size": 8800,
+     "md5": "b15360076f8b90ba46aad48e3c230972"
+    },
+    "impactPunch_medium_001.ogg": {
+     "bundled": "godot/audio/kenney/impactPunch_medium_001.ogg",
+     "size": 8701,
+     "md5": "46698d923f81e1b84bfeee31496a67ff"
+    },
+    "impactPunch_medium_002.ogg": {
+     "bundled": "godot/audio/kenney/impactPunch_medium_002.ogg",
+     "size": 10399,
+     "md5": "1f8b75d8a51261a5fdb4d795a7b9be69"
+    },
+    "impactSoft_heavy_000.ogg": {
+     "bundled": "godot/audio/kenney/impactSoft_heavy_000.ogg",
+     "size": 6570,
+     "md5": "acd27374cc64829184819560e550e8cd"
+    },
+    "impactSoft_heavy_001.ogg": {
+     "bundled": "godot/audio/kenney/impactSoft_heavy_001.ogg",
+     "size": 6689,
+     "md5": "923bb6cc607e94bbaef712af28e8ccb4"
+    },
+    "impactWood_heavy_000.ogg": {
+     "bundled": "godot/audio/kenney/impactWood_heavy_000.ogg",
+     "size": 6233,
+     "md5": "87e4ce8a211b6e9529649cf9f2f0a083"
+    },
+    "impactWood_heavy_001.ogg": {
+     "bundled": "godot/audio/kenney/impactWood_heavy_001.ogg",
+     "size": 6239,
+     "md5": "3f61b920daa19f2177406c8f421a146e"
+    }
+   },
+   "licenseFile": "godot/audio/kenney/LICENSE-impact-sounds.txt"
+  },
+  {
+   "id": "kenney-interface-sounds",
+   "source": "https://kenney.nl/assets/interface-sounds",
+   "license": "CC0-1.0",
+   "author": "Kenney (www.kenney.nl)",
+   "kind": "audio",
+   "role": "interface clicks",
+   "files": {
+    "click_002.ogg": {
+     "bundled": "godot/audio/kenney/click_002.ogg",
+     "size": 4275,
+     "md5": "722ec540eb252470b8b0cf3577ceba27"
+    },
+    "confirmation_002.ogg": {
+     "bundled": "godot/audio/kenney/confirmation_002.ogg",
+     "size": 14169,
+     "md5": "67c1280c7ee58806e09e80900f157354"
+    },
+    "error_004.ogg": {
+     "bundled": "godot/audio/kenney/error_004.ogg",
+     "size": 6393,
+     "md5": "8f156f95b61f82b7e73fc8b44ecf9c77"
+    },
+    "switch_002.ogg": {
+     "bundled": "godot/audio/kenney/switch_002.ogg",
+     "size": 7097,
+     "md5": "23878cdaa2bfaaa916173541626514e2"
+    }
+   },
+   "licenseFile": "godot/audio/kenney/LICENSE-interface-sounds.txt"
+  }
+ ]
+}

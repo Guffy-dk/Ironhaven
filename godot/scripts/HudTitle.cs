@@ -9,7 +9,7 @@ namespace Ironhaven;
 public partial class Hud
 {
 	Control titleLayer; VBoxContainer titleMain, titleSettings; HBoxContainer titleDifficulty; Button continueButton;
-	Button tDisplay, tVsync, tQuality, tSound;
+	Button tDisplay, tVsync, tQuality, tSound, tMusic, tAmbience;
 	PanelContainer endPanel; Label endSummary;
 
 	void BuildTitle()
@@ -37,9 +37,10 @@ public partial class Hud
 		continueButton = TitleButton("Continue", "continue", titleMain);
 		TitleButton("New game", "newGame", titleMain);
 		TitleButton("Settings", "settings", titleMain);
-		TitleButton("Quit to desktop", "quit", titleMain);
 		titleSettings = new VBoxContainer(); titleSettings.AddThemeConstantOverride("separation", 8); titleMain.AddChild(titleSettings);
 		tDisplay = TitleButton("", "fullscreen", titleSettings); tVsync = TitleButton("", "vsync", titleSettings); tQuality = TitleButton("", "quality", titleSettings); tSound = TitleButton("", "sound", titleSettings);
+		tMusic = TitleButton("", "music", titleSettings); tAmbience = TitleButton("", "ambience", titleSettings);
+		TitleButton("Quit to desktop", "quit", titleMain);
 
 		// New game: one card per difficulty, saying what it changes.
 		titleDifficulty = new HBoxContainer(); titleDifficulty.AddThemeConstantOverride("separation", 16); column.AddChild(titleDifficulty);
@@ -88,7 +89,8 @@ public partial class Hud
 		tDisplay.Text = "   Display: " + (View.Fullscreen ? "Full screen" : "Window");
 		tVsync.Text = "   VSync: " + (View.VSync ? "On" : "Off");
 		tQuality.Text = "   Graphics: " + View.Quality;
-		tSound.Text = "   Sound: " + SoundText(View.SoundVolume);
+		tSound.Text = "   Effects: " + SoundText(View.SoundVolume);
+		tMusic.Text = "   Music: " + SoundText(View.MusicVolume); tAmbience.Text = "   Ambience: " + SoundText(View.AmbienceVolume);
 	}
 
 	// Won or lost: what was reached, and the way on.

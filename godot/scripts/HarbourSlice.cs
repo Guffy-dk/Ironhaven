@@ -853,7 +853,7 @@ public partial class HarbourSlice : Node3D
 	{
 		float dt = (float)delta, t = (float)Time.GetTicksMsec() / 1000f;
 		// The simulation advances in fixed steps; cargo is drawn between them (SimView).
-		StepSim(dt);
+		StepSim(dt); UpdateMusic(delta);
 		// Light slows enemies (owner, 29 Nov 2026): the beam's cone (it turns with beamPivot) and every street lamp.
 		float heading = Mathf.DegToRad(beamPivot?.RotationDegrees.Y ?? 0);
 		float bx = -Mathf.Sin(heading), bz = -Mathf.Cos(heading), reach = beam?.SpotRange ?? 0, half = Mathf.DegToRad(beam?.SpotAngle ?? 0);

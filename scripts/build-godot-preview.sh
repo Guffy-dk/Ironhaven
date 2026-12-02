@@ -9,8 +9,8 @@ export AVALONIA_TELEMETRY_OPTOUT=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 cd "$project"
 node scripts/fetch-assets.mjs
 mkdir -p godot/assets/models
-rm -rf godot/assets/textures godot/assets/sky
-cp -R assets-cache/textures assets-cache/sky godot/assets/
+rm -rf godot/assets/textures godot/assets/sky godot/assets/audio
+cp -R assets-cache/textures assets-cache/sky assets-cache/audio godot/assets/   # audio: CC0 music, ambience and shots (beta plan B1)
 node scripts/texture-imports.mjs godot/assets/textures   # mipmapped, VRAM-compressed: sharp at any distance
 "$BLENDER" -b --python scripts/blender/build_summer_harbour.py -- assets-cache godot/assets/models
 cd godot

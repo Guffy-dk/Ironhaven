@@ -512,7 +512,7 @@ public partial class Hud : CanvasLayer
 	Button speedButton, autoLightButton;
 
 	// ---------- Esc menu, settings and help ----------
-	PanelContainer menuPanel, helpPanel; Label helpBuild; VBoxContainer settingsBox; Button loadButton, restartButton, mainMenuButton, quitButton, displayButton, vsyncButton, qualityButton, soundButton;
+	PanelContainer menuPanel, helpPanel; Label helpBuild; VBoxContainer settingsBox; Button loadButton, restartButton, mainMenuButton, quitButton, displayButton, vsyncButton, qualityButton, soundButton, musicButton, ambienceButton;
 	Button MenuButton(string label, string action, VBoxContainer into)
 	{
 		var b = Btn(label, 16); b.CustomMinimumSize = new Vector2(300, 40); b.Pressed += () => OnAction?.Invoke(action); into.AddChild(b); return b;
@@ -540,6 +540,7 @@ public partial class Hud : CanvasLayer
 		MenuButton("Settings", "settings", col);
 		settingsBox = new VBoxContainer(); settingsBox.AddThemeConstantOverride("separation", 6); col.AddChild(settingsBox);
 		displayButton = MenuButton("", "fullscreen", settingsBox); vsyncButton = MenuButton("", "vsync", settingsBox); qualityButton = MenuButton("", "quality", settingsBox); soundButton = MenuButton("", "sound", settingsBox);
+		musicButton = MenuButton("", "music", settingsBox); ambienceButton = MenuButton("", "ambience", settingsBox);
 		MenuButton("Help  (F1)", "help", col);
 		quitButton = MenuButton("Quit to desktop", "quit", col);
 
@@ -582,7 +583,8 @@ public partial class Hud : CanvasLayer
 		displayButton.Text = "Display: " + (View.Fullscreen ? "Full screen" : "Window");
 		vsyncButton.Text = "VSync: " + (View.VSync ? "On" : "Off");
 		qualityButton.Text = "Graphics: " + View.Quality;
-		soundButton.Text = "Sound: " + SoundText(View.SoundVolume);
+		soundButton.Text = "Effects: " + SoundText(View.SoundVolume);
+		musicButton.Text = "Music: " + SoundText(View.MusicVolume); ambienceButton.Text = "Ambience: " + SoundText(View.AmbienceVolume);
 		if (autoLightButton != null) autoLightButton.Text = "Auto light: " + (View.AutoLight ? "ON" : "OFF");
 	}
 	Label notice, banner;

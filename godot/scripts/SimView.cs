@@ -673,7 +673,9 @@ public partial class HarbourSlice
 			case "quit": if (!Confirmed(action)) return; GetTree().Quit(); return;
 			case "fullscreen": colony.Fullscreen = !colony.Fullscreen; ApplySettings(true); return;
 			case "vsync": colony.VSync = !colony.VSync; ApplySettings(true); return;
-			case "sound": colony.SoundVolume = colony.SoundVolume >= 100 ? 0 : colony.SoundVolume >= 66 ? 100 : colony.SoundVolume >= 33 ? 66 : 33; ApplySettings(true); Sfx("click"); return;
+			case "sound": colony.SoundVolume = NextVolume(colony.SoundVolume); ApplySettings(true); Sfx("click"); return;
+			case "music": colony.MusicVolume = NextVolume(colony.MusicVolume); ApplySettings(true); Sfx("click"); return;
+			case "ambience": colony.AmbienceVolume = NextVolume(colony.AmbienceVolume); ApplySettings(true); Sfx("click"); return;
 			case "quality": colony.Quality = colony.Quality == "High" ? "Medium" : colony.Quality == "Medium" ? "Low" : "High"; ApplySettings(true); return;
 			case "autoLight": sim.SetAutoBeam(!sim.BeamAuto); return;
 			case "aimLight": sim.AimBeam(colony.HoverX, colony.HoverZ); Say("Beam aimed · Auto light turns it back to the swarm"); return;
@@ -720,11 +722,14 @@ public partial class HarbourSlice
 			colony.VSync = (bool)cfg.GetValue("display", "vsync", true);
 			colony.Quality = (string)cfg.GetValue("graphics", "quality", "High");
 			colony.SoundVolume = (int)cfg.GetValue("audio", "effects", 66);
+			colony.MusicVolume = (int)cfg.GetValue("audio", "music", 33);
+			colony.AmbienceVolume = (int)cfg.GetValue("audio", "ambience", 66);
 		}
 		cfg.Dispose();
 		LoadTutorialPick();
 		ApplySettings(false);
 	}
+	static int NextVolume(int v) => v >= 100 ? 0 : v >= 66 ? 100 : v >= 33 ? 66 : 33;
 	void ApplySettings(bool store)
 	{
 		DisplayServer.WindowSetMode(colony.Fullscreen ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Maximized);
@@ -740,6 +745,7 @@ public partial class HarbourSlice
 		if (!store) return;
 		var cfg = new ConfigFile();
 		cfg.SetValue("display", "fullscreen", colony.Fullscreen); cfg.SetValue("display", "vsync", colony.VSync); cfg.SetValue("graphics", "quality", colony.Quality); cfg.SetValue("audio", "effects", colony.SoundVolume);
+		cfg.SetValue("audio", "music", colony.MusicVolume); cfg.SetValue("audio", "ambience", colony.AmbienceVolume);
 		cfg.SetValue("game", "tutorial", colony.TutorialPick);
 		cfg.Save(SettingsPath); cfg.Dispose();
 	}
@@ -794,7 +800,9 @@ public partial class HarbourSlice
 			bool vs = colony.VSync; await Click("VSync:"); Check(colony.VSync != vs, "VSync toggles"); await Click("VSync:");
 			await Click("Graphics:"); Check(colony.Quality == "Medium", "Graphics: High → Medium"); await Click("Graphics:"); Check(colony.Quality == "Low" && !world.Environment.SdfgiEnabled && !world.Environment.VolumetricFogEnabled, "Graphics: Medium → Low switches effects off");
 			await Click("Graphics:"); Check(colony.Quality == "High" && world.Environment.SdfgiEnabled, "Graphics: Low → High");
-			await Click("Sound:"); Check(colony.SoundVolume == 100 && !AudioServer.IsBusMute(AudioServer.GetBusIndex("Effects")), "Sound: 66 % → 100 %"); await Click("Sound:"); Check(colony.SoundVolume == 0 && AudioServer.IsBusMute(AudioServer.GetBusIndex("Effects")), "Sound: 100 % → Off mutes the effects"); await Click("Sound:"); await Click("Sound:"); Check(colony.SoundVolume == 66, "Sound cycles back to 66 %");
+			await Click("Effects:"); Check(colony.SoundVolume == 100 && !AudioServer.IsBusMute(AudioServer.GetBusIndex("Effects")), "Effects: 66 % → 100 %"); await Click("Effects:"); Check(colony.SoundVolume == 0 && AudioServer.IsBusMute(AudioServer.GetBusIndex("Effects")), "Effects: 100 % → Off mutes the effects"); await Click("Effects:"); await Click("Effects:"); Check(colony.SoundVolume == 66, "Effects cycle back to 66 %");
+			await Click("Music:"); Check(colony.MusicVolume == 66 && !AudioServer.IsBusMute(AudioServer.GetBusIndex("Music")), "Music: 33 % → 66 % on its own bus"); await Click("Music:"); await Click("Music:"); await Click("Music:"); Check(colony.MusicVolume == 33, "Music cycles back to 33 %");
+			Check(RecordedSounds >= 14, $"recorded CC0 effects loaded: {RecordedSounds}"); Check(music[musicNow]?.Playing == true, "calm music is playing"); Check(waves?.Playing == true, "the waves are playing");
 			await Click("Help"); Check(colony.HelpOpen, "Help opens from the menu"); await Click("Close"); Check(!colony.HelpOpen, "Close shuts help");
 			await Click("Resume"); Check(!colony.MenuOpen, "Resume closes the menu");
 			await Click("?"); Check(colony.HelpOpen, "? opens help"); await Key(Godot.Key.Escape); Check(!colony.HelpOpen, "Esc closes help");
@@ -806,6 +814,7 @@ public partial class HarbourSlice
 			await Click("Ⅱ"); Check(gamePaused, "Ⅱ pauses"); await Click("Ⅱ"); Check(!gamePaused, "Ⅱ resumes");
 			await Click("1×"); Check(gameSpeed == 2, "1× → 2×"); await Click("2×"); await Click("4×"); Check(gameSpeed == 1, "speed cycles back to 1×");
 			var stock = sim.Stock["plate"]; await Click("Call swarm"); await Frames(2); Check(sim.Wave == 1, "Call swarm brings the first swarm"); Check(voices.Exists(v => v.Playing && v.Stream == sounds["horn"]), "the lighthouse horn sounds when a swarm lands");
+			for (int i = 0; i < 900 && sim.Hostiles.Count == 0; i++) await Frames(1); await Frames(2); Check(musicSwarm && music[musicNow].Playing && music[musicNow].Stream != null && swarm.Contains(music[musicNow].Stream), $"the swarm music takes over while hostiles are ashore ({sim.Hostiles.Count})");
 			await Click("Z"); await Click("X"); Check(colony.ActiveTab == "defense", "build tabs switch"); await Click("Z");
 			await Frames(60);
 			Select(null); await Key(Godot.Key.Escape); Check(colony.MenuOpen, "Esc opens the menu again"); await Click("Save game"); Check(colony.Slots.Exists(x => x.Kind == SaveSlots.SlotKind.Manual), "Save game writes a save slot"); savedTick = sim.Tick;

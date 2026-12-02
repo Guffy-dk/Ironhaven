@@ -38,7 +38,8 @@ colony.
 
 ## Known issues and unfinished parts
 
-- There is no music yet; sound effects are simple synthesised placeholders (beta plan B1).
+- Music, shore ambience and effects are free CC0 recordings chosen for the beta; volumes for effects, music and ambience
+  are in Settings.
 - Settings are a short list in the menu; key rebinding, resolution and UI scale come later (B2).
 - The paste and move previews show coloured footprints, not see-through buildings.
 - Belt corners use straight belt pieces; there is no curved corner model yet.
