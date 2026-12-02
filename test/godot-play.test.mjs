@@ -177,7 +177,7 @@ test('every menu and HUD button works (owner, 29 Nov 2026), checked by --uitest 
  assert.match(slice,/Key\.Key9 && !colony\.Blocking/,'number keys do nothing while a menu is open');
  assert.match(slice,/Key\.Z => "production", Key\.X => "defense", Key\.C => "power", _ => "logistics"/,'Z X C V open the tabs their labels name');
  assert.match(slice,/if \(kind != null\) UpdatePlacement\(colony\.HoverX, colony\.HoverZ\);/,'a hotkey shows the ghost at once');
- assert.match(ports,/PlacePort\(portOut, x, z, k\.Size, dir, dir\);/,'an amber arrow marks the outlet');assert.match(ports,/PlacePort\(portIn, x, z, k\.Size, inDir, \(inDir \+ 2\) % 4\)/,'a blue arrow marks a machine\'s input');
+ assert.match(ports,/PlacePort\(NextPort\(true\), x, z, k\.Size, dir, dir\);/,'an amber arrow marks the outlet');assert.match(ports,/PlacePort\(NextPort\(false\), x, z, k\.Size, inDir, \(inDir \+ 2\) % 4\)/,'a blue arrow marks a machine\'s input');assert.match(ports,/colony\.ActiveTool is "belt" or "bridge"/,'a conveyor in hand shows every machine\'s ports');assert.match(ports,/NoDepthTest = true/,'ports draw over props');
  assert.match(view,/UpdatePorts\(\);/);
  assert.match(slice,/Trees in reach: \{n\}/,'the sawmill preview counts its trees');assert.match(view,/IsSawmill\(k\) \? MathF\.Sqrt\(b\.Trees \/ 6f\)/,'the inspector rate follows the trees');
  assert.match(hud,/placeTip\.CustomMinimumSize = new Vector2\(wide \+ 28, 0\)/,'the placement box is as wide as its longest line');

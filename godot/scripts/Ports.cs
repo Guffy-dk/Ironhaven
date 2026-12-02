@@ -7,7 +7,6 @@ namespace Ironhaven;
 // tile where a machine takes its input in. Shown on the placement ghost and on the selected building.
 public partial class HarbourSlice
 {
-	MeshInstance3D portOut, portIn;
 
 	static ArrayMesh ArrowMesh()
 	{
@@ -16,6 +15,13 @@ public partial class HarbourSlice
 		Vector3[] p = { new(-.38f, 0, -.13f), new(.05f, 0, -.13f), new(.05f, 0, .13f), new(-.38f, 0, .13f), new(.05f, 0, -.32f), new(.42f, 0, 0), new(.05f, 0, .32f) };
 		int[] tri = { 0, 1, 2, 0, 2, 3, 4, 5, 6 };
 		foreach (int i in tri) { st.SetNormal(Vector3.Up); st.AddVertex(p[i]); }
+		// A frame round the tile itself, so the exact port tile reads (hand test 2 Dec 2026: a belt began one tile off).
+		void Bar(float x0, float z0, float x1, float z1)
+		{
+			foreach (var v in new Vector3[] { new(x0, 0, z0), new(x1, 0, z0), new(x1, 0, z1), new(x0, 0, z0), new(x1, 0, z1), new(x0, 0, z1) }) { st.SetNormal(Vector3.Up); st.AddVertex(v); }
+		}
+		const float o = .48f, w = .06f;
+		Bar(-o, -o, o, -o + w); Bar(-o, o - w, o, o); Bar(-o, -o, -o + w, o); Bar(o - w, -o, o, o);
 		return st.Commit();
 	}
 
@@ -24,7 +30,8 @@ public partial class HarbourSlice
 		var mi = new MeshInstance3D
 		{
 			Mesh = ArrowMesh(), Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-			MaterialOverride = new StandardMaterial3D { AlbedoColor = c, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled },
+			// Drawn over props and belts: yard crates and barrels hid the outlet (hand test 2 Dec 2026).
+			MaterialOverride = new StandardMaterial3D { AlbedoColor = c, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled, NoDepthTest = true, RenderPriority = 10 },
 		};
 		AddChild(mi);
 		return mi;
@@ -39,21 +46,36 @@ public partial class HarbourSlice
 		arrow.Visible = true;
 	}
 
-	// Called every frame: follows the ghost while placing, else the selected building.
+	// Called every frame: follows the ghost while placing, else the selected building. With a conveyor or bridge in hand,
+	// every machine near the cursor shows its ports, so belts can start and end on the right tile.
+	readonly System.Collections.Generic.List<MeshInstance3D> outPool = new(), inPool = new();
+	int outsUsed, insUsed;
+	MeshInstance3D NextPort(bool output)
+	{
+		var pool = output ? outPool : inPool; int used = output ? outsUsed++ : insUsed++;
+		if (pool.Count <= used) pool.Add(PortArrow(new Color(output ? "#f0a040" : "#5fb3d9")));
+		return pool[used];
+	}
+	void ShowPorts(ColonySim.Kind k, int x, int z, int dir, int inDir)
+	{
+		if (k.Role is not (ColonySim.Role.Extractor or ColonySim.Role.Machine)) return;
+		PlacePort(NextPort(true), x, z, k.Size, dir, dir);
+		if (k.Role == ColonySim.Role.Machine) PlacePort(NextPort(false), x, z, k.Size, inDir, (inDir + 2) % 4);
+	}
 	void UpdatePorts()
 	{
-		portOut ??= PortArrow(new Color("#f0a040"));
-		portIn ??= PortArrow(new Color("#5fb3d9"));
-		portOut.Visible = portIn.Visible = false;
+		foreach (var a in outPool) a.Visible = false;
+		foreach (var a in inPool) a.Visible = false;
+		outsUsed = insUsed = 0;
 		if (sim == null) return;
-		ColonySim.Kind k; int x, z, dir, inDir;
-		if (colony.ActiveTool is string tool && colony.Placement is { } fit && ColonySim.Kinds.TryGetValue(tool, out var tk))
-		{ k = tk; x = fit.X; z = fit.Z; dir = placeDir; inDir = (placeDir + 2) % 4; }
-		else if (colony.SelectedId is int id && sim.Find(id) is { } b)
-		{ k = b.Kind; x = b.X; z = b.Z; dir = b.Dir; inDir = b.InDir; }
-		else return;
-		if (k.Role is not (ColonySim.Role.Extractor or ColonySim.Role.Machine)) return;
-		PlacePort(portOut, x, z, k.Size, dir, dir);
-		if (k.Role == ColonySim.Role.Machine) PlacePort(portIn, x, z, k.Size, inDir, (inDir + 2) % 4);
+		if (colony.ActiveTool is "belt" or "bridge")
+		{
+			foreach (var b in sim.Buildings)
+				if (Mathf.Abs(b.X - colony.HoverX) < 30 && Mathf.Abs(b.Z - colony.HoverZ) < 30) ShowPorts(b.Kind, b.X, b.Z, b.Dir, b.InDir);
+		}
+		else if (colony.ActiveTool is string tool && colony.Placement is { } fit && ColonySim.Kinds.TryGetValue(tool, out var tk))
+			ShowPorts(tk, fit.X, fit.Z, placeDir, (placeDir + 2) % 4);
+		else if (colony.SelectedId is int id && sim.Find(id) is { } sel)
+			ShowPorts(sel.Kind, sel.X, sel.Z, sel.Dir, sel.InDir);
 	}
 }

@@ -28,7 +28,7 @@ public partial class HarbourSlice
 
 	// A ring and a label on the ground where the tutorial suggests building; gone once that step is done.
 	MeshInstance3D markRing; Label3D markLabel; int markX, markZ;
-	void ShowMark(int x, int z, string text)
+	void ShowMark(int x, int z, string text, float size = 1)
 	{
 		if (markRing == null)
 		{
@@ -40,7 +40,7 @@ public partial class HarbourSlice
 			markLabel = new Label3D { Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FontSize = 64, OutlineSize = 12, Modulate = new Color("#cfeaf5"), NoDepthTest = true, PixelSize = .01f };
 			AddChild(markRing); AddChild(markLabel);
 		}
-		markRing.Position = new Vector3(x, Height(x, z) + .1f, z); markRing.Scale = new Vector3(1, .3f, 1);
+		markRing.Position = new Vector3(x, Height(x, z) + .1f, z); markRing.Scale = new Vector3(size, .3f, size);
 		markLabel.Position = new Vector3(x, Height(x, z) + 3f, z); markLabel.Text = text;
 		markRing.Visible = markLabel.Visible = true; markX = x; markZ = z;
 	}
@@ -54,6 +54,7 @@ public partial class HarbourSlice
 		int want = colony.TutorialShown == -2 ? TutorialIntro : !Objectives.IsFirstStep(goal) ? TutorialEnd : goal;
 		// The welcome card waits for its button; a step card gives way as soon as the player finishes the step.
 		if (colony.TutorialShown == TutorialIntro && colony.CoachOpen) want = TutorialIntro;
+		if (colony.TutorialShown >= 0 && want >= 0 && want < colony.TutorialShown) want = colony.TutorialShown; // never a step back
 		if (want != colony.TutorialShown)
 		{
 			colony.TutorialShown = want; colony.CoachOpen = true; gamePaused = true;
@@ -85,6 +86,14 @@ public partial class HarbourSlice
 						ShowMark(sx, sz, "Smelter here");
 						colony.CoachBody += "\n\nThe blue ring marks a spot in line with your drill: place the smelter there without turning it, then belt the three tiles between.";
 					}
+				}
+				// Plates home: the belt must begin on the smelter's outlet tile (hand test 2 Dec 2026: a belt began one tile off).
+				if (g.Card == "belt" && sim.Buildings.Find(b => b.Kind.Id == "smelter") is { } sm)
+				{
+					var (ox, oz) = ColonySim.Edge(sm.X, sm.Z, sm.Kind.Size, sm.Dir);
+					camera.Focus = new Vector3(ox, camera.Focus.Y, oz - 5);
+					ShowMark(ox, oz, "Belt starts here", .3f);
+					colony.CoachBody += "\n\nThe small ring is the smelter's outlet: start the conveyor on that tile.";
 				}
 				if (g.Card == "drill" && sim.DrillSpot(0, 0) is { } ore)
 				{

@@ -141,6 +141,12 @@ static class SimChecks
 		// First steps on a new game: nothing done; the opening of the scripted player meets the first five within 8 minutes.
 		var guide = new ColonySim(); guide.StartNew(ColonySim.Difficulty.Normal);
 		check(Objectives.Progress(guide) == (0, 0), "a new game starts at the first goal (Cut wood)");
+		// A met goal stays met, also across a save (hand test 2 Dec 2026: the smelter goal flickered between cycles).
+		var latch = new ColonySim(); latch.StartNew(ColonySim.Difficulty.Normal); latch.SetTrees(grove);
+		latch.Build("sawmill", -44, 37, 0); var before = Objectives.Progress(latch);
+		latch.Demolish(latch.Buildings.Find(b => b.Kind.Id == "sawmill").Id);
+		var relatch = new ColonySim(); relatch.Load(latch.Save());
+		check(before.done == 1 && Objectives.Progress(latch).done == 1 && Objectives.Progress(relatch).done == 1, "a met goal stays met when its building goes, and after a save");
 		// Tutorial (owner, 2 Dec 2026): every step but the last explains why, and the opening order is sawmill, then drill.
 		check(Objectives.Goals.GetRange(0, Objectives.Goals.Count - 1).TrueForAll(g => !string.IsNullOrEmpty(g.Why) && g.Tab != null), "every tutorial step says why and which tab to open");
 		check(Objectives.Goals[0].Card == "sawmill" && Objectives.Goals[1].Card == "drill", "the tutorial starts with a sawmill, then an iron drill");

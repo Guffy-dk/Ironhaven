@@ -75,9 +75,11 @@ public static class Objectives
 	// The first goal not yet met (or -1 when all are), and how many are done.
 	public static (int index, int done) Progress(ColonySim s)
 	{
+		// A met goal stays met (hand test 2 Dec 2026: "ore in the smelter" flickers off between smelting cycles, which sent
+		// the tutorial back a step and paused the game again).
 		int first = -1, done = 0;
 		for (int i = 0; i < Goals.Count; i++)
-			if (Goals[i].Done(s)) done++; else if (first < 0) first = i;
+			if (s.GoalsMet.Contains(i) || Goals[i].Done(s)) { s.GoalsMet.Add(i); done++; } else if (first < 0) first = i;
 		return (first, done);
 	}
 }

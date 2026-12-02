@@ -116,6 +116,7 @@ public class ColonySim
 	// Swarms (0.22 standard difficulty): 120 s to prepare, then a swarm every 110 s, each from another side.
 	public const float PrepSeconds = 120, IntervalSeconds = 110;
 	public int Wave; public float Countdown = PrepSeconds; public bool Won, Lost; public int SwarmSide = 1;
+	public readonly HashSet<int> GoalsMet = new(); // goals once met stay met (Objectives.Progress); saved
 	public static readonly string[] Sides = { "West", "North", "East", "South", "North-east", "South-east", "South-west", "North-west" };
 	public static readonly float[] SideBearing = { MathF.PI, -MathF.PI / 2, 0, MathF.PI / 2, -MathF.PI / 4, MathF.PI / 4, 3 * MathF.PI / 4, -3 * MathF.PI / 4 };
 	public float PowerSupply, PowerLoad, PowerFactor = 1;
@@ -801,7 +802,7 @@ public class ColonySim
 	public class SavedHostile { public int Id, TargetId; public string Species; public float X, Z, Hp, MaxHp, Speed, Damage, Cooldown, Light; public bool CoreHunter; }
 	public class SaveData
 	{
-		public int Version = 1; public long Tick; public int Wave, SwarmSide, WaveSide; public Difficulty Level = Difficulty.Normal; public float Countdown, BeamManual; public bool Won, Lost, BeamAuto;
+		public int Version = 1; public long Tick; public int Wave, SwarmSide, WaveSide; public Difficulty Level = Difficulty.Normal; public float Countdown, BeamManual; public bool Won, Lost, BeamAuto; public List<int> GoalsMet = new();
 		public Dictionary<string, int> Stock = new(), Consumed = new(); public Dictionary<string, float> Produced = new();
 		public List<SavedBuilding> Buildings = new(); public List<SavedHostile> Hostiles = new();
 	}
@@ -809,7 +810,7 @@ public class ColonySim
 
 	public string Save()
 	{
-		var d = new SaveData { Level = Level, Tick = Tick, Wave = Wave, SwarmSide = SwarmSide, WaveSide = WaveSide, Countdown = Countdown, BeamManual = BeamManual, Won = Won, Lost = Lost, BeamAuto = BeamAuto,
+		var d = new SaveData { GoalsMet = new(GoalsMet), Level = Level, Tick = Tick, Wave = Wave, SwarmSide = SwarmSide, WaveSide = WaveSide, Countdown = Countdown, BeamManual = BeamManual, Won = Won, Lost = Lost, BeamAuto = BeamAuto,
 			Stock = new(Stock), Consumed = new(Consumed), Produced = new(Produced) };
 		foreach (var b in Buildings)
 		{
@@ -827,7 +828,7 @@ public class ColonySim
 	public void Load(string json)
 	{
 		var d = System.Text.Json.JsonSerializer.Deserialize<SaveData>(json, Json);
-		Level = d.Level; Tick = d.Tick; Wave = d.Wave; SwarmSide = d.SwarmSide; WaveSide = d.WaveSide; Countdown = d.Countdown; BeamManual = d.BeamManual; Won = d.Won; Lost = d.Lost; BeamAuto = d.BeamAuto;
+		GoalsMet.Clear(); if (d.GoalsMet != null) GoalsMet.UnionWith(d.GoalsMet); Level = d.Level; Tick = d.Tick; Wave = d.Wave; SwarmSide = d.SwarmSide; WaveSide = d.WaveSide; Countdown = d.Countdown; BeamManual = d.BeamManual; Won = d.Won; Lost = d.Lost; BeamAuto = d.BeamAuto;
 		foreach (var (k, v) in d.Stock) Stock[k] = v;
 		foreach (var (k, v) in d.Consumed) Consumed[k] = v;
 		foreach (var (k, v) in d.Produced) Produced[k] = v;
