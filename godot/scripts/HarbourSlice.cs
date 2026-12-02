@@ -802,6 +802,9 @@ public partial class HarbourSlice : Node3D
 		{
 			// R turns the building being placed, or the selected one; U, P and Q act on the selection, as the inspector shows.
 			if (cmd.Keycode == Key.R && beltFrom != null) beltZFirst = !beltZFirst; // mid-drag: the other leg first
+			// With nothing selected, R and Q act on the belt under the mouse (beta test: a belt laid the wrong way could be neither
+			// clicked nor dragged over, only boxed and dismantled).
+			else if (cmd.Keycode == Key.R && colony.ActiveTool == null && HoveredBelt() is { } turn) { sim.Rotate(turn.Id); Sfx("belt"); }
 			else if (cmd.Keycode == Key.R) { if (colony.ActiveTool != null) { placeDir = (placeDir + 1) % 4; UpdatePlacement(colony.HoverX, colony.HoverZ); } else Act("rotate"); }
 			if (cmd.Keycode == Key.U) Act("upgrade");
 			if (cmd.Keycode == Key.M) Act("move");
@@ -810,7 +813,8 @@ public partial class HarbourSlice : Node3D
 			if (cmd.Keycode == Key.B && !cmd.CtrlPressed) Act("markers");  // bottleneck markers
 			if (cmd.Keycode == Key.P) Act("pause");
 			if (cmd.Keycode == Key.F) Act("sort");   // a sorter's item
-			if (cmd.Keycode == Key.Q) Act("dismantle");
+			if (cmd.Keycode == Key.Q && colony.ActiveTool == null && HoveredBelt() is { } gone) { sim.Demolish(gone.Id); Sfx("belt"); }
+			else if (cmd.Keycode == Key.Q) Act("dismantle");
 			if (cmd.Keycode == Key.L) Act("aimLight");
 			// Z X C V open the build tabs, as their labels show (hand test 2 Dec 2026: the letters did nothing).
 			// Ctrl+Z takes back the last build (beta plan A6); Ctrl+C/V are kept free for copy and paste (A3).

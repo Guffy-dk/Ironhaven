@@ -33,13 +33,19 @@ public partial class HarbourSlice
 		return sim.At(Deposits.Tile(ground.X), Deposits.Tile(ground.Z));
 	}
 
+	// The plain belt or bridge under the mouse while nothing is selected (R turns it, Q removes it).
+	ColonySim.Building HoveredBelt()
+	{
+		if (colony.SelectedId != null || colony.Group.Count > 0) return null;
+		return sim.At(Deposits.Tile(colony.HoverX), Deposits.Tile(colony.HoverZ)) is { Kind.Role: ColonySim.Role.Belt } b && b.Kind.Id != "gate" ? b : null;
+	}
 	void ClickSelect(Vector3 p, bool add)
 	{
 		var hit = TallestHit(p);
 		if (!add)
 		{
 			colony.Group.Clear();
-			Select(hit != null && hit.Kind.Role != ColonySim.Role.Belt ? hit.Id : null);
+			Select(hit != null && (hit.Kind.Role != ColonySim.Role.Belt || hit.Kind.Id == "gate") ? hit.Id : null); // a gate has health and a repair button
 			return;
 		}
 		if (hit == null) return;

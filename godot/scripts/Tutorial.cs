@@ -117,9 +117,15 @@ public partial class HarbourSlice
 			if (card == "drill" && sim.DrillSpot(0, 0) is { } ore) { ShowMark(ore.x, ore.z, "Iron drill here"); FrameMark(want, ore.x, ore.z); }
 			else if (card == "smelter" && sim.Buildings.Find(b => b.Kind.Id == "drill") is { } drill)
 			{
-				float len = MathF.Max(1, MathF.Sqrt(drill.X * drill.X + drill.Z * drill.Z));
-				int sx = drill.X - (int)MathF.Round(drill.X / len * 6), sz = drill.Z - (int)MathF.Round(drill.Z / len * 6);
-				if (sim.Blocker("smelter", sx, sz) == null) { ShowMark(sx, sz, "Smelter here"); FrameMark(want, sx, sz); }
+				// In line with the drill's outlet, turned the same way, so a straight belt from the amber arrow reaches the
+				// smelter's blue arrow (beta test: a ring off the outlet's row left the belt beside the input).
+				var (ox, oz) = ColonySim.Edge(drill.X, drill.Z, drill.Kind.Size, drill.Dir); var (dx, dz) = ColonySim.Dirs[drill.Dir];
+				for (int gap = 5; gap <= 8; gap++)
+				{
+					int sx = ox + dx * gap, sz = oz + dz * gap;
+					if (sim.Blocker("smelter", sx, sz) != null) continue;
+					ShowMark(sx, sz, "Smelter here"); FrameMark(want, sx, sz); placeDir = drill.Dir; break;
+				}
 			}
 		}
 	}

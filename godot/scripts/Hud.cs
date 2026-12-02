@@ -567,7 +567,7 @@ public partial class Hud : CanvasLayer
 		foreach (var line in new[]
 		{
 			"Build bar: Z production · J fabrication · X defence · C power · V logistics · keys 1–9 and 0 pick a card",
-			"Click to build · drag belts and barricades into a route (R mid-drag swaps the corner) · R rotates · Esc or right click cancels",
+			"Click to build · drag belts and barricades into a route (R mid-drag swaps the corner) · R rotates · with nothing selected, R turns and Q removes the belt under the mouse · Esc or right click cancels",
 			"Click a building: U upgrade · R rotate · P pause · Q dismantle · M move",
 			"Shift-click or drag a box to select a group: U, P, Q and M act on all of it",
 			"Ctrl+C copies the selection, Ctrl+V pastes it (R turns, click places) · Ctrl+Z takes back the last build",

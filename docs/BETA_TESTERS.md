@@ -20,6 +20,7 @@ the New game page.
 | Research | T opens research: build a Research office (Z → 0) with its back on the lighthouse or a warehouse, then click a research to queue it |
 | Build | click; belts and barricades are dragged into a route (R during the drag swaps the corner) |
 | Rotate | R (while placing, or with a building selected) |
+| Fix a belt | with nothing selected, R turns and Q removes the belt under the mouse |
 | Cancel | Esc or right click |
 | Select | click a building; Shift-click or drag a box for a group (the box shows how many it takes) |
 | Act on the selection | U upgrade · P pause · Q dismantle · M move · F changes a sorter's item |

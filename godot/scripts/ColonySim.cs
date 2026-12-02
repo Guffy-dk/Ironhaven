@@ -733,6 +733,9 @@ public class ColonySim
 		if (k.Role is Role.Machine or Role.Extractor && b.Output >= OutputCapacity)
 		{
 			var (ex, ez) = Edge(b.X, b.Z, b.Size, b.Dir);
+			// A full belt is the usual case (beta test: a belt ending in empty ground read as "does not take it").
+			if (At(ex, ez) is { Kind.Role: Role.Belt })
+				return "Output full: the belt at its front is full. Follow it: its last tile must point into a machine, a warehouse or the lighthouse.";
 			string front = At(ex, ez) is { } f ? $"the {f.Kind.Name.ToLowerInvariant()} at its front does not take it" : "nothing takes it at its front";
 			return $"Output full: {front}. Lay a belt away from its output arrow.";
 		}
