@@ -92,6 +92,7 @@ public partial class Hud
 	}
 
 	// Won or lost: what was reached, and the way on.
+	HBoxContainer endRow; string shownEnd = "";
 	void UpdateEnd()
 	{
 		if (endPanel == null)
@@ -101,13 +102,24 @@ public partial class Hud
 			endPanel.OffsetTop = 90; endPanel.GrowHorizontal = Control.GrowDirection.Both; endPanel.GrowVertical = Control.GrowDirection.End;
 			var c = new VBoxContainer(); c.AddThemeConstantOverride("separation", 10); endPanel.AddChild(c);
 			endSummary = L("", text, 17, Ink, HorizontalAlignment.Center); endSummary.CustomMinimumSize = new Vector2(440, 0); c.AddChild(endSummary);
-			var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 10); row.Alignment = BoxContainer.AlignmentMode.Center; c.AddChild(row);
-			foreach (var (label, action, brass) in new[] { ("Try again", "restart", true), ("Main menu", "mainMenu", false), ("Quit", "quit", false) })
-			{
-				var b = Btn(label, 16, brass); b.CustomMinimumSize = new Vector2(150, 44); b.Pressed += () => OnAction?.Invoke(action); row.AddChild(b);
-			}
+			endRow = new HBoxContainer(); endRow.AddThemeConstantOverride("separation", 10); endRow.Alignment = BoxContainer.AlignmentMode.Center; c.AddChild(endRow);
 		}
 		endPanel.Visible = View.GameOver && !View.MenuOpen;
+		// Won: Continue endlessly first (beta plan B4). Lost: retry from the checkpoint before this swarm when there is one.
+		string key = View.GameWon + "|" + View.RetryLabel;
+		if (endPanel.Visible && key != shownEnd)
+		{
+			shownEnd = key;
+			foreach (var old in endRow.GetChildren()) old.QueueFree();
+			var buttons = new System.Collections.Generic.List<(string, string, bool)>();
+			if (View.GameWon) buttons.Add(("Continue endlessly", "endless", true));
+			else if (View.RetryLabel != null) buttons.Add((View.RetryLabel, "retry", true));
+			buttons.Add(("Try again", "restart", buttons.Count == 0)); buttons.Add(("Main menu", "mainMenu", false)); buttons.Add(("Quit", "quit", false));
+			foreach (var (label, action, brass) in buttons)
+			{
+				var b = Btn(label, 16, brass); b.CustomMinimumSize = new Vector2(150, 44); b.Pressed += () => OnAction?.Invoke(action); endRow.AddChild(b);
+			}
+		}
 		endSummary.Text = View.Summary ?? "";
 	}
 }

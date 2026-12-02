@@ -506,7 +506,7 @@ public partial class Hud : CanvasLayer
 	Button speedButton, autoLightButton;
 
 	// ---------- Esc menu, settings and help ----------
-	PanelContainer menuPanel, helpPanel; VBoxContainer settingsBox; Button loadButton, displayButton, vsyncButton, qualityButton, soundButton;
+	PanelContainer menuPanel, helpPanel; VBoxContainer settingsBox; Button loadButton, restartButton, mainMenuButton, quitButton, displayButton, vsyncButton, qualityButton, soundButton;
 	Button MenuButton(string label, string action, VBoxContainer into)
 	{
 		var b = Btn(label, 16); b.CustomMinimumSize = new Vector2(300, 40); b.Pressed += () => OnAction?.Invoke(action); into.AddChild(b); return b;
@@ -529,13 +529,13 @@ public partial class Hud : CanvasLayer
 		MenuButton("Resume  (Esc)", "resume", col);
 		MenuButton("Save game", "save", col);
 		loadButton = MenuButton("Load game", "load", col);
-		MenuButton("Restart", "restart", col);
-		MenuButton("Main menu", "mainMenu", col);
+		restartButton = MenuButton("Restart", "restart", col);
+		mainMenuButton = MenuButton("Main menu", "mainMenu", col);
 		MenuButton("Settings", "settings", col);
 		settingsBox = new VBoxContainer(); settingsBox.AddThemeConstantOverride("separation", 6); col.AddChild(settingsBox);
 		displayButton = MenuButton("", "fullscreen", settingsBox); vsyncButton = MenuButton("", "vsync", settingsBox); qualityButton = MenuButton("", "quality", settingsBox); soundButton = MenuButton("", "sound", settingsBox);
 		MenuButton("Help  (F1)", "help", col);
-		MenuButton("Quit to desktop", "quit", col);
+		quitButton = MenuButton("Quit to desktop", "quit", col);
 
 		helpPanel = PlatePanel(18); root.AddChild(helpPanel); helpPanel.Visible = false;
 		Centre(helpPanel);
@@ -559,7 +559,12 @@ public partial class Hud : CanvasLayer
 	void UpdateMenu()
 	{
 		if (menuPanel == null) BuildMenu();
-		menuPanel.Visible = View.MenuOpen && !View.HelpOpen; helpPanel.Visible = View.HelpOpen;
+		menuPanel.Visible = View.MenuOpen && !View.HelpOpen && !View.SlotsOpen; helpPanel.Visible = View.HelpOpen;
+		UpdateSlots();
+		// Unsaved progress: the first click turns the button into its question (beta plan B3).
+		restartButton.Text = View.ConfirmSlot == "restart" ? "Restart? Unsaved progress is lost" : "Restart";
+		mainMenuButton.Text = View.ConfirmSlot == "mainMenu" ? "Main menu? Unsaved progress is lost" : "Main menu";
+		quitButton.Text = View.ConfirmSlot == "quit" ? "Quit? Unsaved progress is lost" : "Quit to desktop";
 		settingsBox.Visible = View.SettingsOpen; loadButton.Disabled = !View.HasSave;
 		displayButton.Text = "Display: " + (View.Fullscreen ? "Full screen" : "Window");
 		vsyncButton.Text = "VSync: " + (View.VSync ? "On" : "Off");
@@ -783,7 +788,8 @@ public partial class Hud : CanvasLayer
 		waveFill.Value = View.Attacking ? 1 : Mathf.Clamp(1 - View.Countdown / View.CountdownSpan, 0, 1);
 		// Where it lands, always (hand test 2 Dec 2026: the tutorial pointed at the panel for this, and it only said so in the
 		// last 40 seconds).
-		waveDetail.Text = $"SWARM {Mathf.Min(View.FinalWave, View.Wave + (View.Attacking ? 0 : 1))}/{View.FinalWave} · {View.SwarmSide.ToUpperInvariant()}";
+		waveDetail.Text = View.Endless ? $"SWARM {View.Wave + (View.Attacking ? 0 : 1)} · ENDLESS · {View.SwarmSide.ToUpperInvariant()}" // beta plan B4
+			: $"SWARM {Mathf.Min(View.FinalWave, View.Wave + (View.Attacking ? 0 : 1))}/{View.FinalWave} · {View.SwarmSide.ToUpperInvariant()}";
 		warningText.Text = (View.Attacking ? "SWARM ATTACKING FROM " : "NEXT SWARM FROM ") + View.SwarmSide.ToUpperInvariant();
 		warning.Visible = View.Attacking || seconds <= 40;
 

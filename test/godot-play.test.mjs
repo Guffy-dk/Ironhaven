@@ -168,7 +168,7 @@ test('every menu and HUD button works (owner, 29 Nov 2026), checked by --uitest 
  for(const a of ['autoLight','aimLight','help','menu','callSwarm','pauseGame','speed'])assert.match(hud,new RegExp(`OnAction\\?\\.Invoke\\("${a}"\\)`),`HUD: ${a}`);
  assert.doesNotMatch(hud,/Btn\("♪"/,'no dead sound button');assert.doesNotMatch(hud,/COLONY DETAILS|Details & settings|"–   ×"/,'no dead labels dressed as buttons');
  assert.match(hud,/static void Centre\(Control c\)/,'menus are centred by explicit anchors (the preset left them half off screen)');
- assert.match(view,/case "save":[\s\S]*sim\.Save\(\)/);assert.match(view,/case "load":[\s\S]*ReloadCurrentScene/);assert.match(view,/cfg\.Save\(SettingsPath\)/,'settings are remembered');
+ assert.match(view,/case "save": WriteSlot\(slots\.NewManualName\(DateTime\.Now\)/);assert.match(view,/case "load":[\s\S]*ReloadCurrentScene/);assert.match(view,/cfg\.Save\(SettingsPath\)/,'settings are remembered');
  assert.match(sim,/public string Save\(\)/);assert.match(sim,/public void Load\(string json\)/);assert.match(sim,/public void AimBeam\(float x, float z\)/);
  assert.match(slice,/Key\.F1/);assert.match(slice,/cmd\.Keycode == Key\.L/);assert.match(view,/async System\.Threading\.Tasks\.Task UiTestSteps\(\)/,'--uitest clicks every button');
 });test('hand test 2 Dec 2026: pause key, port arrows, tab keys, sawmill trees, roof clicks',async()=>{
@@ -257,6 +257,18 @@ test('Phase A9: selection polish (live box count, no stale box under a build car
  assert.match(slice,/boxStart = null; colony\.BoxActive = false; \}/,'a build card drops a half-drawn box');
  assert.match(group,/\$"\{View\.BoxCount\} buildings"/);assert.match(group,/\{View\.Group\.Count\} BUILDINGS SELECTED/);
  assert.ok((await read('godot/tests/SimChecks.cs')).includes('Phase A acceptance on {level}'),'the Phase A acceptance runs on every difficulty');
+});
+test('Phase B3/B4: save slots, autosave, checkpoints, confirmations, Continue endlessly',async()=>{
+ const slots=await read('godot/scripts/SaveSlots.cs'),sim=await read('godot/scripts/ColonySim.cs'),view=await read('godot/scripts/SimView.cs'),page=await read('godot/scripts/HudSaves.cs'),hud=await read('godot/scripts/Hud.cs'),title=await read('godot/scripts/HudTitle.cs'),checks=await read('godot/tests/SimChecks.cs'),proj=await read('godot/tests/SliceTests.csproj');
+ assert.match(slots,/KeepCheckpoints = 3/);assert.match(slots,/File\.Move\(temp, path, true\)/,'a slot is written beside and moved over, never half-written');
+ assert.match(sim,/public const int SaveVersion = 2;/);assert.match(sim,/if \(d\.Version > SaveVersion\) throw/,'a newer save is refused');
+ assert.match(sim,/public void ContinueEndless\(\)/);assert.match(sim,/if \(!Endless && Wave >= FinalWave && Hostiles\.Count == 0\) \{ Won = true; Victory = true; \}/);
+ assert.match(view,/slots\.Adopt\(oldSave/,'the old single save becomes a slot');assert.match(view,/SaveSlots\.AutosaveMinutes \* 60/);assert.match(view,/if \(sim\.CheckpointWanted\)/);
+ assert.match(view,/bool Confirmed\(string action\)/);assert.match(hud,/Quit\? Unsaved progress is lost/);
+ assert.match(page,/"Replace it\?"/);assert.match(title,/\("Continue endlessly", "endless", true\)/);assert.match(title,/\(View\.RetryLabel, "retry", true\)/);
+ assert.match(proj,/SaveSlots\.cs/);
+ for(const t of ['checkpoints roll: the newest three are kept','a save from a newer version is marked and refused','the old single save becomes a slot','Continue endlessly resumes with the victory kept','endless mode and the victory survive save and load','a checkpoint is asked for shortly before the swarm','retry offers only the colony\'s own checkpoint'])assert.ok(checks.includes(t),t);
+ assert.match(view,/slots\.LatestCheckpoint\(sim\.Colony\)/,'the retry stays in this colony');
 });
 test('Phase 0: harbour goals follow the first steps; the tutorial covers only the first steps',async()=>{
  const obj=await read('godot/scripts/Objectives.cs'),tut=await read('godot/scripts/Tutorial.cs'),goals=await read('godot/scripts/HudGoals.cs');

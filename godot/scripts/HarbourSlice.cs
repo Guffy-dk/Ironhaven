@@ -732,7 +732,7 @@ public partial class HarbourSlice : Node3D
 		if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape })
 		{
 			if (colony.TitleOpen) { if (colony.SettingsOpen) Act("settings"); else if (colony.TitleStep != "main") Act("titleBack"); }
-			else if (colony.HelpOpen) Act("help"); else if (colony.MenuOpen) Act("resume");
+			else if (colony.HelpOpen) Act("help"); else if (colony.SlotsOpen) Act("closeSlots"); else if (colony.MenuOpen) Act("resume");
 			else if (pasting != null || moving != null) { pasting = null; moving = null; } // Esc drops a blueprint or a move first
 			else if (colony.ActiveTool != null) Place(null); else if (colony.Group.Count > 0) Act("clearGroup"); else if (colony.SelectedId != null) Select(null); else Act("menu");
 			return;

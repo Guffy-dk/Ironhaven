@@ -191,6 +191,34 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-02 16:00 CET — Claude Code — beta plan B3 saves and B4 Continue endlessly
+
+- **Owner:** "Yes, Phase B" (2 Dec). Order chosen: B3/B4 first, as the parts a tester feels first.
+- **`SaveSlots`** (new, pure C#, tested headless) works over `user://saves`:
+  - Manual slots are named `save-yyyyMMdd-HHmmss`, with a suffix when two land in the same second.
+  - One `autosave`, written every 5 minutes of unpaused play.
+  - `checkpoint-NNN` before each swarm, the newest 3 kept (by time).
+  - Writes go to a temp file and are moved over the slot, so a crash never leaves half a save.
+  - The list reads difficulty, swarm, endless, victory, colony and version from each file.
+  - The old single `user://save.json` is adopted as a manual slot on first start.
+- **Save schema:** `ColonySim.SaveVersion = 2` (adds endless, victory and a colony id). Older saves load with defaults; a newer save is refused and shown as "Made by a newer version".
+- **Checkpoints:** taken when the countdown passes 30 s with the field clear (`CheckpointWanted`), or just before "Call swarm".
+  - Each colony gets an id (`Colony`). The defeat screen's "Retry from before swarm N" only offers that colony's own checkpoints. A hand test found the cross-colony case before it shipped.
+- **B4:** the 25th swarm sets `Victory` (kept in saves). The victory screen offers **Continue endlessly**: same colony, no final swarm, swarm sizes follow the same formulas. The panel reads "SWARM 26 · ENDLESS". An endless defeat summary says how far past the victory it got. The "Hold all 25 swarms" goal now reads `Victory`.
+- **UI:**
+  - Pause menu: Save game makes a new slot. Load game opens a **SAVE & LOAD** page listing every slot (title, difficulty, swarm, time).
+  - Manual slots can be loaded, overwritten or deleted. Overwrite and delete each ask with a second click ("Replace it?" / "Delete it?").
+  - The autosave and checkpoints can only be loaded. Esc closes the page.
+  - With more than 30 s unsaved, Restart, Main menu and Quit first turn into "…? Unsaved progress is lost".
+  - Title Continue loads the newest slot.
+- **By hand on the PC:**
+  - The page listed the checkpoint from Call swarm and the adopted old save. Load buttons were aligned after a fix.
+  - A crafted swarm-25 save showed the victory with Continue endlessly. It continued to "SWARM 26 · ENDLESS · NORTH" with a 2:00 countdown.
+  - The Main menu confirm appeared.
+  - A crafted defeat save showed the retry button, which loaded the checkpoint.
+  - The crafted saves were removed afterwards.
+- **Tests:** SimChecks 308/0 (slots, autosave, rolling checkpoints, newer version refused, adoption, colony-scoped retry, checkpoint signal, victory → endless → swarm 26 → never wins again → save/load). Node godot-* 46/0. The UI test now loads through the save list.
+- **Not done:** autosave is not configurable yet (B2 settings). The retry itself after a real loss in endless was not played by hand.
 ### 2026-12-02 13:50 CET — Claude Code — Phase A acceptance test (verified)
 
 - **SimCheck `PhaseAAcceptance`:** for each of Relaxed, Standard and Veteran (`Easy`, `Normal` and `Hard` in code), one colony goes through every tool, then is saved and reloaded:

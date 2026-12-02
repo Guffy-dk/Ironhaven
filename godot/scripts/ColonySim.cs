@@ -441,7 +441,19 @@ public class ColonySim
 		return null;
 	}
 
-	public void CallSwarm() { if (!Won && !Lost && Wave < FinalWave) Countdown = MathF.Min(Countdown, 0); }
+	public void CallSwarm() { if (!Won && !Lost && (Endless || Wave < FinalWave)) Countdown = MathF.Min(Countdown, 0); }
+
+	// Campaign end (beta plan B4): the 25th swarm beaten is a victory, kept in the save. Continue endlessly takes the same
+	// colony on with no final swarm; the swarms keep growing by the same formulas.
+	public bool Endless, Victory;
+	public void ContinueEndless() { if (!Won) return; Won = false; Endless = true; Countdown = Rule.Interval; }
+
+	// Checkpoints (beta plan B3): the view saves one when the next swarm is this close and the field is clear, so
+	// "Retry from before this swarm" leaves a little time to change the defence.
+	public const float CheckpointLead = 30;
+	public bool CheckpointWanted;
+	// Which colony this is, kept in its saves: a retry only ever offers this colony's own checkpoints.
+	public string Colony = "";
 
 	// ---------- the step ----------
 	public void Advance(int steps = 1) { for (int i = 0; i < steps; i++) StepOnce(); }
@@ -686,11 +698,13 @@ public class ColonySim
 		// Auto light: the beam turns toward the side of the current or next swarm and sweeps across it. Otherwise it holds
 		// where the player aimed it.
 		BeamHeading = BeamAuto ? SideBearing[SwarmSide] + .45f * MathF.Sin(Time * .5f) : BeamManual;
-		if (Wave < FinalWave)
+		if (Endless || Wave < FinalWave)
 		{
 			// The next swarm's clock runs once the last one is beaten (owner backlog: the old Standard counted 110 s from the
 			// end of a fight), so a long fight never eats the time to rebuild.
+			float before = Countdown;
 			if (Hostiles.Count == 0 || Wave == 0) Countdown -= Step;
+			if (before > CheckpointLead && Countdown <= CheckpointLead && Hostiles.Count == 0) CheckpointWanted = true;
 			if (Countdown <= 0) Spawn();
 		}
 		foreach (var h in Hostiles) MoveHostile(h);
@@ -705,14 +719,14 @@ public class ColonySim
 				if (Buildings[i].Kind.Role == Role.Hq) { Lost = true; return; }
 				Remove(Buildings[i]);
 			}
-		if (Wave >= FinalWave && Hostiles.Count == 0) Won = true;
+		if (!Endless && Wave >= FinalWave && Hostiles.Count == 0) { Won = true; Victory = true; }
 	}
 
 	public int WaveSide; // the side the current swarm came from
 	void Spawn()
 	{
 		Wave++;
-		Countdown = Wave < FinalWave ? Rule.Interval : 0;
+		Countdown = Endless || Wave < FinalWave ? Rule.Interval : 0;
 		WaveSide = SwarmSide;
 		float bearing = SideBearing[SwarmSide];
 		int count = (int)MathF.Round(SwarmSize(Wave) * Rule.Count);
@@ -840,7 +854,7 @@ public class ColonySim
 
 	public void StartNew(Difficulty level)
 	{
-		Level = level; var r = Rule;
+		Level = level; var r = Rule; Colony = Guid.NewGuid().ToString("N")[..12];
 		foreach (var s in Stored) Stock[s] = 0;
 		Stock["wood"] = r.Wood; Stock["plate"] = r.Plate; Stock["gear"] = r.Gear;
 		Countdown = r.Prep;
@@ -888,15 +902,18 @@ public class ColonySim
 	public class SavedHostile { public int Id, TargetId; public string Species; public float X, Z, Hp, MaxHp, Speed, Damage, Cooldown, Light; public bool CoreHunter; }
 	public class SaveData
 	{
-		public int Version = 1; public long Tick; public int Wave, SwarmSide, WaveSide; public Difficulty Level = Difficulty.Normal; public float Countdown, BeamManual; public bool Won, Lost, BeamAuto; public List<int> GoalsMet = new(); public Dictionary<string, int> Packed = new();
+		public int Version = SaveVersion; public bool Endless, Victory; public string Colony; public long Tick; public int Wave, SwarmSide, WaveSide; public Difficulty Level = Difficulty.Normal; public float Countdown, BeamManual; public bool Won, Lost, BeamAuto; public List<int> GoalsMet = new(); public Dictionary<string, int> Packed = new();
 		public Dictionary<string, int> Stock = new(), Consumed = new(); public Dictionary<string, float> Produced = new();
 		public List<SavedBuilding> Buildings = new(); public List<SavedHostile> Hostiles = new();
 	}
 	static readonly System.Text.Json.JsonSerializerOptions Json = new() { IncludeFields = true };
+	// Save schema version (beta plan B3). 1: the first Godot saves. 2: endless mode and the kept victory. Older saves load
+	// with the new fields at their defaults; a newer save is refused by Load (and shown as such in the slot list).
+	public const int SaveVersion = 2;
 
 	public string Save()
 	{
-		var d = new SaveData { GoalsMet = new(GoalsMet), Packed = new(Packed), Level = Level, Tick = Tick, Wave = Wave, SwarmSide = SwarmSide, WaveSide = WaveSide, Countdown = Countdown, BeamManual = BeamManual, Won = Won, Lost = Lost, BeamAuto = BeamAuto,
+		var d = new SaveData { Colony = Colony, Endless = Endless, Victory = Victory, GoalsMet = new(GoalsMet), Packed = new(Packed), Level = Level, Tick = Tick, Wave = Wave, SwarmSide = SwarmSide, WaveSide = WaveSide, Countdown = Countdown, BeamManual = BeamManual, Won = Won, Lost = Lost, BeamAuto = BeamAuto,
 			Stock = new(Stock), Consumed = new(Consumed), Produced = new(Produced) };
 		foreach (var b in Buildings)
 		{
@@ -914,6 +931,8 @@ public class ColonySim
 	public void Load(string json)
 	{
 		var d = System.Text.Json.JsonSerializer.Deserialize<SaveData>(json, Json);
+		if (d.Version > SaveVersion) throw new InvalidOperationException($"This save is from a newer version of Ironhaven (save format {d.Version})");
+		Endless = d.Endless; Victory = d.Victory || d.Won; Colony = d.Colony ?? "";
 		GoalsMet.Clear(); if (d.GoalsMet != null) GoalsMet.UnionWith(d.GoalsMet); Level = d.Level; Tick = d.Tick; Wave = d.Wave; SwarmSide = d.SwarmSide; WaveSide = d.WaveSide; Countdown = d.Countdown; BeamManual = d.BeamManual; Won = d.Won; Lost = d.Lost; BeamAuto = d.BeamAuto;
 		foreach (var (k, v) in d.Stock) Stock[k] = v;
 		foreach (var (k, v) in d.Consumed) Consumed[k] = v;

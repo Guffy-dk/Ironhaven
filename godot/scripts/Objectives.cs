@@ -67,7 +67,7 @@ public static class Objectives
 			s => s.Wave >= 11 || s.Wave == 10 && s.Hostiles.Count == 0,
 			Why: "Each swarm is bigger than the last. Mortars (X → 3) hit whole groups, barricades (X → 5) hold hostiles where your guns reach, and every gun upgrade adds 10 % damage.", Tab: "defense", Card: "mortar"),
 		new("Hold all 25 swarms", "Coal (south) feeds coal generators and steel lines; components buy pulse turrets. Keep growing the harbour until swarm 25 falls.",
-			s => s.Won),
+			s => s.Victory),
 	};
 
 	// The first steps (the tutorial covers these); the rest are the harbour goals.

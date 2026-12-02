@@ -96,6 +96,52 @@ static class SimChecks
 		check(poor.Error != null && poor.Error.EndsWith("for all 5") && BuildTools.Paste(s, poor, out _) != null && s.Buildings.Count == count + 5, $"too few materials: nothing is placed and the shortfall is named ({poor.Error})");
 	}
 
+	// Beta plan B3: save slots, autosave and rolling checkpoints; B4: continue endlessly.
+	static void SaveSlotChecks(Action<bool, string> check)
+	{
+		string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ironhaven-slots-" + Guid.NewGuid().ToString("N"));
+		var slots = new SaveSlots(dir);
+		var s = new ColonySim(); s.StartNew(ColonySim.Difficulty.Easy); s.Wave = 4;
+		var now = new DateTime(2026, 12, 2, 13, 40, 0);
+		string a = slots.NewManualName(now); slots.Write(a, s.Save()); string b = slots.NewManualName(now); slots.Write(b, s.Save());
+		check(a != b && slots.List().Count == 2, "two saves in the same second get two slots");
+		var line = slots.List()[0].Line;
+		check(line.StartsWith("Relaxed · swarm 4/25 · "), $"a slot shows difficulty and swarm ({line})");
+		slots.Write(SaveSlots.Auto, s.Save()); slots.Write(SaveSlots.Auto, s.Save());
+		check(slots.List().FindAll(x => x.Kind == SaveSlots.SlotKind.Autosave).Count == 1, "the autosave is one slot, overwritten");
+		for (int w = 1; w <= 5; w++) { s.Wave = w; slots.Checkpoint(w, s.Save()); }
+		var points = slots.List().FindAll(x => x.Kind == SaveSlots.SlotKind.Checkpoint);
+		check(points.Count == 3 && slots.LatestCheckpoint().Wave == 5 && !slots.Exists("checkpoint-002"), "checkpoints roll: the newest three are kept");
+		check(slots.LatestCheckpoint().Title == "Before swarm 6", "a checkpoint is named for the swarm it comes before");
+		var back = new ColonySim(); back.Load(slots.Read(slots.LatestCheckpoint().Name));
+		check(back.Wave == 5 && back.Level == ColonySim.Difficulty.Easy, "a checkpoint loads");
+		var other = new ColonySim(); other.StartNew(ColonySim.Difficulty.Hard); other.Wave = 1; System.Threading.Thread.Sleep(20); slots.Checkpoint(1, other.Save());
+		check(slots.LatestCheckpoint(s.Colony).Wave == 5 && slots.LatestCheckpoint(other.Colony).Wave == 1 && slots.Exists("checkpoint-001"), "retry offers only the colony's own checkpoint; a new colony's first one is kept");
+		slots.Write("save-future", s.Save().Replace("\"Version\":" + ColonySim.SaveVersion, "\"Version\":99"));
+		bool refused = false; try { new ColonySim().Load(slots.Read("save-future")); } catch (InvalidOperationException) { refused = true; }
+		check(refused && slots.List().Find(x => x.Name == "save-future").TooNew, "a save from a newer version is marked and refused");
+		var old = System.IO.Path.Combine(dir, "..", "ironhaven-old-" + Guid.NewGuid().ToString("N") + ".json"); System.IO.File.WriteAllText(old, s.Save());
+		int before = slots.List().Count; slots.Adopt(old, now.AddDays(-1));
+		check(!System.IO.File.Exists(old) && slots.List().Count == before + 1, "the old single save becomes a slot");
+		System.IO.Directory.Delete(dir, true);
+
+		// Checkpoint signal: once, as the countdown passes the lead with the field clear.
+		var c = new ColonySim(); c.StartNew(ColonySim.Difficulty.Normal); c.Countdown = ColonySim.CheckpointLead + .5f;
+		c.Advance(ColonySim.TicksPerSecond);
+		check(c.CheckpointWanted, "a checkpoint is asked for shortly before the swarm");
+
+		// Continue endlessly.
+		var e = new ColonySim(); e.StartNew(ColonySim.Difficulty.Normal); e.Wave = ColonySim.FinalWave; e.Advance(1);
+		check(e.Won && e.Victory, "the 25th swarm beaten is a victory");
+		e.ContinueEndless();
+		check(!e.Won && e.Endless && e.Victory && e.Countdown == e.Rule.Interval, "Continue endlessly resumes with the victory kept");
+		e.Countdown = .01f; e.Advance(2);
+		check(e.Wave == ColonySim.FinalWave + 1 && e.Hostiles.Count > 0, $"swarm 26 lands ({e.Hostiles.Count} hostiles)");
+		e.Hostiles.Clear(); e.Advance(1);
+		check(!e.Won, "an endless colony never wins again");
+		var er = new ColonySim(); er.Load(e.Save());
+		check(er.Endless && er.Victory && er.Wave == ColonySim.FinalWave + 1, "endless mode and the victory survive save and load");
+	}
 	// Phase A acceptance (BETA_PLAN): every tool in one colony per difficulty, then save and reload.
 	static void PhaseAAcceptance(Action<bool, string> check)
 	{
@@ -122,7 +168,7 @@ static class SimChecks
 			var back = new ColonySim(); back.Load(s.Save());
 			ok &= Step(10, back.Level == level && back.Buildings.Count == s.Buildings.Count && back.Packed.GetValueOrDefault("copperDrill") == 1);
 			ok &= Step(11, pasted.TrueForAll(id => s.Find(id) is { Level: 2 } b && back.At(b.X, b.Z) is { Level: 2 } r && r.Kind == b.Kind && r.Dir == b.Dir));
-			check(ok, $"Phase A acceptance on {level} (failed steps: {string.Join(",", failed)}): paste, blocked, too poor, move, pack, group upgrade and dismantle, then save and reload");
+			check(ok, $"Phase A acceptance on {level}{(failed.Count > 0 ? $" (failed steps: {string.Join(",", failed)})" : "")}: paste, blocked, too poor, move, pack, group upgrade and dismantle, then save and reload");
 		}
 	}
 	// Beta plan A4: moving a group, packing what cannot stand.
@@ -364,7 +410,7 @@ static class SimChecks
 		var gunAt = woods.GunSpot(); float gb = ColonySim.SideBearing[woods.SwarmSide];
 		check(gunAt is { } gs && woods.Blocker("gunTurret", gs.x, gs.z) == null && gs.x * MathF.Cos(gb) + gs.z * MathF.Sin(gb) > 3,
 			$"the tutorial's gun spot is free and lies toward where the swarm lands ({gunAt})");
-		BeltRouteChecks(check); GroupUpgradeChecks(check); UndoChecks(check); OverlayChecks(check); WallRowChecks(check); BlueprintChecks(check); MoveChecks(check); PhaseAAcceptance(check);
+		BeltRouteChecks(check); GroupUpgradeChecks(check); UndoChecks(check); OverlayChecks(check); WallRowChecks(check); BlueprintChecks(check); MoveChecks(check); PhaseAAcceptance(check); SaveSlotChecks(check);
 		woods.Stock["plate"] = 300; int gearsBefore = woods.Stock["gear"];
 		for (int s = 0; s < 30; s++) woods.Advance(ColonySim.TicksPerSecond);
 		check(woods.Stock["gear"] > gearsBefore, $"an assembler fed from the lighthouse with nothing at its outlet puts gears into storage ({gearsBefore} → {woods.Stock["gear"]})");

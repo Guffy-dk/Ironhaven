@@ -26,6 +26,32 @@ public partial class HarbourSlice
 	// New game from the title (or Try again): the difficulty to start with after the scene reloads.
 	static ColonySim.Difficulty? pendingNew;
 	const string SavePath = "user://save.json", SettingsPath = "user://settings.cfg";
+	SaveSlots slots; bool autoSaves; float autosaveClock; long savedAt = -1;
+	void RefreshSlots()
+	{
+		colony.Slots = slots.List(); colony.HasSave = colony.Slots.Exists(x => !x.TooNew);
+		colony.RetryLabel = sim != null && slots.LatestCheckpoint(sim.Colony) is { } cp ? $"Retry from before swarm {cp.Wave + 1}" : null;
+	}
+	void WriteSlot(string name, string said)
+	{
+		try { slots.Write(name, sim.Save()); savedAt = sim.Tick; RefreshSlots(); Say(said); }
+		catch (Exception e) { Say("Could not save the game: " + e.Message); }
+	}
+	void LoadSlot(string name)
+	{
+		var slot = colony.Slots.Find(x => x.Name == name);
+		if (slot == null || slot.TooNew) { Say(slot == null ? "That save is gone" : slot.Line); Sfx("refuse"); return; }
+		pendingLoad = slots.Read(name); colony.SlotsOpen = false; GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene);
+	}
+	// Unsaved progress (beta plan B3: confirm before quitting): more than half a minute played since the last save.
+	public bool Unsaved => sim != null && !sim.Won && !sim.Lost && sim.Tick - Math.Max(savedAt, loadedAt) > 30 * ColonySim.TicksPerSecond;
+	long loadedAt;
+	// From the pause menu with unsaved progress, the first click asks (the button says so) and the second acts.
+	bool Confirmed(string action)
+	{
+		if (!colony.MenuOpen || !Unsaved || colony.ConfirmSlot == action) { colony.ConfirmSlot = null; return true; }
+		colony.ConfirmSlot = action; return false;
+	}
 
 	void BuildSim()
 	{
@@ -37,7 +63,7 @@ public partial class HarbourSlice
 		bool hero = Array.Exists(args, a => a.StartsWith("--capture") || a.StartsWith("--benchmark") || a == "--showcase");
 		bool tooling = Array.Exists(args, a => a.StartsWith("--") && a != "--dusk");
 		var asked = Array.Find(args, a => a.StartsWith("--difficulty="));
-		if (pendingLoad != null) { sim.Load(pendingLoad); pendingLoad = null; Say("Game loaded"); }
+		if (pendingLoad != null) { sim.Load(pendingLoad); pendingLoad = null; loadedAt = sim.Tick; Say("Game loaded"); }
 		else if (pendingNew is { } level) { sim.StartNew(level); pendingNew = null; colony.Tutorial = pendingTutorial == true; pendingTutorial = null; }
 		else if (hero) sim.SeedFromLayout();
 		else if (tooling) sim.StartNew(asked != null ? Enum.Parse<ColonySim.Difficulty>(asked[13..], true) : ColonySim.Difficulty.Normal);
@@ -45,7 +71,13 @@ public partial class HarbourSlice
 		// First steps show in games a player starts or loads (not in captures, benchmarks or the scripted player).
 		colony.ShowGoals = !hero && !tooling;
 		colony.Difficulty = sim.Rule.Name; colony.CountdownSpan = sim.Wave == 0 ? sim.Rule.Prep : sim.Rule.Interval;
-		colony.HasSave = FileAccess.FileExists(SavePath); // the menu's Load is enabled whenever a save exists
+		// Save slots (beta plan B3) in user://saves; the old single save becomes a slot. Captures, benchmarks and the scripted
+		// player write no autosaves or checkpoints (the UI test still saves and loads by hand).
+		slots = new SaveSlots(ProjectSettings.GlobalizePath("user://saves"));
+		string oldSave = ProjectSettings.GlobalizePath(SavePath);
+		if (System.IO.File.Exists(oldSave)) slots.Adopt(oldSave, System.IO.File.GetLastWriteTime(oldSave));
+		autoSaves = !hero && !tooling;
+		RefreshSlots();
 		// The top bar shows the real preview version (it said "0.1 PREVIEW" on 0.2.1).
 		if (FileAccess.FileExists("res://preview-version.json") && Json.ParseString(FileAccess.GetFileAsString("res://preview-version.json")).AsGodotDictionary() is { } v && v.ContainsKey("version"))
 			colony.Version = $"{v["version"]} PREVIEW";
@@ -294,8 +326,12 @@ public partial class HarbourSlice
 		while (simClock >= ColonySim.Step)
 		{
 			sim.Advance(); simClock -= ColonySim.Step; TakeCombatEvents();
+			if (sim.CheckpointWanted) { sim.CheckpointWanted = false; if (autoSaves) { slots.Checkpoint(sim.Wave, sim.Save()); RefreshSlots(); } }
 			if (sim.Tick % ColonySim.TicksPerSecond == 0) autoplay?.Tick();
 		}
+		// Autosave every few minutes of play (beta plan B3), one slot overwritten each time.
+		if (autoSaves && !gamePaused && !colony.Blocking && !sim.Won && !sim.Lost && (autosaveClock += dt) >= SaveSlots.AutosaveMinutes * 60)
+		{ autosaveClock = 0; slots.Write(SaveSlots.Auto, sim.Save()); RefreshSlots(); }
 		float alpha = simClock / ColonySim.Step;
 		RenderingServer.GlobalShaderParameterSet("belt_time", simTime + alpha * ColonySim.Step);
 		DrawCargo(alpha); DrawHostiles(alpha); DrawFire(); DrawCombat(gamePaused || colony.Blocking ? 0 : dt); UpdatePorts();
@@ -334,7 +370,7 @@ public partial class HarbourSlice
 		(colony.LandingX, colony.LandingZ) = MapMath.Landing(ColonySim.SideBearing[colony.Attacking ? sim.WaveSide : sim.SwarmSide]);
 		colony.Day = 1 + (int)(simTime / 600); colony.Paused = gamePaused || colony.Blocking; colony.Speed = gameSpeed; colony.AutoLight = sim.BeamAuto;
 		colony.Banner = sim.Won ? "THE HARBOUR HOLDS · VICTORY" : sim.Lost ? "THE LIGHTHOUSE HAS FALLEN" : null;
-		colony.GameOver = sim.Won || sim.Lost; colony.GameWon = sim.Won;
+		colony.GameOver = sim.Won || sim.Lost; colony.GameWon = sim.Won; colony.Endless = sim.Endless;
 		UpdateGroup();
 		var (goal, met) = Objectives.Progress(sim);
 		if (goalsMet >= 0 && met > goalsMet) Sfx("goal"); // a goal met chimes (not on load)
@@ -351,6 +387,7 @@ public partial class HarbourSlice
 		UpdateTutorial(goal);
 		var played = TimeSpan.FromSeconds(sim.Time);
 		colony.Summary = sim.Won ? $"{sim.Rule.Name} · all {ColonySim.FinalWave} swarms held · {(int)played.TotalMinutes}:{played.Seconds:00}"
+			: sim.Endless ? $"{sim.Rule.Name} · endless · the lighthouse fell during swarm {sim.Wave}, {sim.Wave - ColonySim.FinalWave} past the victory · {(int)played.TotalMinutes}:{played.Seconds:00}"
 			: $"{sim.Rule.Name} · the lighthouse fell during swarm {sim.Wave} of {ColonySim.FinalWave} · {(int)played.TotalMinutes}:{played.Seconds:00}";
 		colony.CountdownSpan = sim.Wave == 0 ? sim.Rule.Prep : sim.Rule.Interval;
 		int? selected = colony.SelectedId;
@@ -487,7 +524,9 @@ public partial class HarbourSlice
 		if (action is not ("upgrade" or "repair" or "dismantle" or "sound" or "rotate" or "pause")) Sfx("click");
 		switch (action)
 		{
-			case "callSwarm": sim.CallSwarm(); return;
+			case "callSwarm":
+				if (autoSaves && sim.Hostiles.Count == 0 && sim.Countdown > ColonySim.CheckpointLead) slots.Checkpoint(sim.Wave, sim.Save()); // before the swarm, as the countdown would
+				sim.CallSwarm(); return;
 			case "copy":
 			{
 				var ids = colony.Group.Count > 0 ? new List<int>(colony.Group) : colony.SelectedId is int one ? new List<int> { one } : new List<int>();
@@ -538,33 +577,37 @@ public partial class HarbourSlice
 			case "pauseGame": gamePaused = !gamePaused; return;
 			case "speed": gameSpeed = gameSpeed >= 4 ? 1 : gameSpeed * 2; return;
 			case "menu": colony.MenuOpen = !colony.MenuOpen; colony.SettingsOpen = false; colony.HelpOpen = false; return;
-			case "resume": colony.MenuOpen = false; colony.SettingsOpen = false; return;
+			case "resume": colony.MenuOpen = false; colony.SettingsOpen = false; colony.SlotsOpen = false; colony.ConfirmSlot = null; return;
 			case "help": colony.HelpOpen = !colony.HelpOpen; return;
 			case "settings": colony.SettingsOpen = !colony.SettingsOpen; return;
-			case "save":
+			case "save": WriteSlot(slots.NewManualName(DateTime.Now), "Game saved"); return;
+			case "load": RefreshSlots(); colony.SlotsOpen = true; colony.ConfirmSlot = null; return; // the Save & load page
+			case "closeSlots": colony.SlotsOpen = false; colony.ConfirmSlot = null; return;
+			case var s when s.StartsWith("load:"): LoadSlot(s[5..]); return;
+			case var s when s.StartsWith("overwrite:") || s.StartsWith("delete:"):
 			{
-				using var file = FileAccess.Open(SavePath, FileAccess.ModeFlags.Write);
-				if (file == null) { Say("Could not save the game"); return; }
-				file.StoreString(sim.Save()); colony.HasSave = true; Say("Game saved"); return;
+				// Two clicks: the first turns the button into a confirmation (beta plan B3: confirm before overwriting).
+				if (colony.ConfirmSlot != s) { colony.ConfirmSlot = s; return; }
+				colony.ConfirmSlot = null; string name = s[(s.IndexOf(':') + 1)..];
+				if (s.StartsWith("delete:")) { slots.Delete(name); RefreshSlots(); Say("Save deleted"); } else WriteSlot(name, "Save overwritten");
+				return;
 			}
-			case "load":
-			{
-				if (!FileAccess.FileExists(SavePath)) { Say("No saved game yet"); return; }
-				using var file = FileAccess.Open(SavePath, FileAccess.ModeFlags.Read);
-				pendingLoad = file.GetAsText(); GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
-			}
+			case "retry": if (slots.LatestCheckpoint(sim.Colony) is { } cp) LoadSlot(cp.Name); return;
+			case "endless":
+				sim.ContinueEndless(); colony.CountdownSpan = sim.Rule.Interval;
+				Say($"Endless: swarm {sim.Wave + 1} comes in {(int)sim.Countdown / 60}:{(int)sim.Countdown % 60:00} and they keep growing"); return;
 			// Try again / Restart: a new game at the same difficulty. Main menu: back to the title.
-			case "restart": pendingLoad = null; pendingNew = sim.Level; pendingTutorial = colony.TutorialPick; GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
-			case "mainMenu": pendingLoad = null; pendingNew = null; GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
+			case "restart": if (!Confirmed(action)) return; pendingLoad = null; pendingNew = sim.Level; pendingTutorial = colony.TutorialPick; GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
+			case "mainMenu": if (!Confirmed(action)) return; pendingLoad = null; pendingNew = null; GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
 			case "newGame": colony.TitleStep = "difficulty"; colony.SettingsOpen = false; return;
 			case "hideGoals": colony.ShowGoals = false; return;
 			case "titleBack": colony.TitleStep = "main"; return;
-			case "continue": Act("load"); return;
+			case "continue": if (colony.Slots.Find(x => !x.TooNew) is { } newest) LoadSlot(newest.Name); return; // the newest save
 			case var s when s.StartsWith("start:"):
 				pendingLoad = null; pendingNew = Enum.Parse<ColonySim.Difficulty>(s[6..]); pendingTutorial = colony.TutorialPick;
 				colony.TitleStep = "loading"; // the harbour takes seconds to load: say so first (hand test 2 Dec 2026: a click seemed lost)
 				GetTree().CreateTimer(.15).Timeout += () => GetTree().ReloadCurrentScene(); return;
-			case "quit": GetTree().Quit(); return;
+			case "quit": if (!Confirmed(action)) return; GetTree().Quit(); return;
 			case "fullscreen": colony.Fullscreen = !colony.Fullscreen; ApplySettings(true); return;
 			case "vsync": colony.VSync = !colony.VSync; ApplySettings(true); return;
 			case "sound": colony.SoundVolume = colony.SoundVolume >= 100 ? 0 : colony.SoundVolume >= 66 ? 100 : colony.SoundVolume >= 33 ? 66 : 33; ApplySettings(true); Sfx("click"); return;
@@ -702,9 +745,10 @@ public partial class HarbourSlice
 			var stock = sim.Stock["plate"]; await Click("Call swarm"); await Frames(2); Check(sim.Wave == 1, "Call swarm brings the first swarm"); Check(voices.Exists(v => v.Playing && v.Stream == sounds["horn"]), "the lighthouse horn sounds when a swarm lands");
 			await Click("Z"); await Click("X"); Check(colony.ActiveTab == "defense", "build tabs switch"); await Click("Z");
 			await Frames(60);
-			Select(null); await Key(Godot.Key.Escape); Check(colony.MenuOpen, "Esc opens the menu again"); await Click("Save game"); Check(FileAccess.FileExists(SavePath), "Save game writes the save"); savedTick = sim.Tick;
+			Select(null); await Key(Godot.Key.Escape); Check(colony.MenuOpen, "Esc opens the menu again"); await Click("Save game"); Check(colony.Slots.Exists(x => x.Kind == SaveSlots.SlotKind.Manual), "Save game writes a save slot"); savedTick = sim.Tick;
 			uitestLog.Add($"     saved at tick {savedTick}, swarm {sim.Wave}, {sim.Buildings.Count} buildings, {sim.Hostiles.Count} hostiles");
-			await Click("Load game"); // reloads the scene; the test continues in stage 1
+			await Click("Load game"); Check(colony.SlotsOpen, "Load game opens the save list"); await Frames(2);
+			Act("load:" + colony.Slots[0].Name); // reloads the scene; the test continues in stage 1
 			return;
 		}
 		Check(sim.Tick >= savedTick && sim.Tick < savedTick + 180 && sim.Wave == 1, $"Load game restores the colony (tick {sim.Tick}, swarm {sim.Wave}, {sim.Buildings.Count} buildings, {sim.Hostiles.Count} hostiles)");

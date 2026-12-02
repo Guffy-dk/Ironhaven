@@ -26,7 +26,7 @@ public class ColonyView
 
 	public List<Resource> Resources = new();
 	public int PowerGenerated, PowerLoad, StorageUsed, StorageCapacity;
-	public int Wave, FinalWave = 25, Day = 1, HostilesRemaining;
+	public int Wave, FinalWave = 25, Day = 1, HostilesRemaining; public bool Endless; // Endless: after Continue endlessly (B4)
 	public float Countdown, CountdownSpan = 110;
 	public bool Attacking, Paused, AutoLight = true;
 	public string SwarmSide = "North", Connection = "SOLO", Version = "0.1 PREVIEW";
@@ -55,6 +55,9 @@ public class ColonyView
 	public int Speed = 1;
 	// The Esc menu, its settings, and the help screen (owner, 29 Nov 2026: every menu button must work).
 	public bool MenuOpen, SettingsOpen, HelpOpen, HasSave, Fullscreen, VSync = true;
+	// Save slots (beta plan B3): the list, the Save & load page, the button waiting for its second click, and the defeat
+	// screen's retry from the newest checkpoint (null without one).
+	public List<SaveSlots.Slot> Slots = new(); public bool SlotsOpen; public string ConfirmSlot, RetryLabel;
 	public string Quality = "High";
 	public int SoundVolume = 66; // effects volume in percent: 0 (off), 33, 66, 100
 	// The title screen (owner, 1 Dec 2026: "why is there no start menu before you play? no difficulty selector?"):
