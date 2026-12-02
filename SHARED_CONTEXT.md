@@ -191,6 +191,12 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-02 13:15 CET — Claude Code — beta plan A8: barricades in rows
+
+- `BuildTools.PlanWall` uses the belt route's L shape (R flips the corner). Existing barricades on the row are kept, so a row can run through a wall. Any other obstacle, or a price the stock cannot cover, rejects the whole row ("Need 7 more plate for 5 barricades"). It shares the all-or-nothing `BuildBelt` builder and the undo step with belt routes.
+- The barricade card now drags like the conveyor, with the same preview and tip: "13 barricades · 65 wood · 26 plate · R puts the other leg first".
+- **By hand on the PC:** a 13-tile L row was previewed, built and joined into one wall; wood 250 → 185 and plates 220 → 194, matching the tip.
+- **Tests:** SimChecks 272/0 (row shape and price, whole build, through an existing wall, turret refusal, plate shortage). Node godot-* 42/0.
 ### 2026-12-02 13:10 CET — Claude Code — beta plan A7: placement overlays
 
 - `BuildTools.ReachOf` gives each building's overlay:

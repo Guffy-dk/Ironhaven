@@ -71,6 +71,23 @@ static class SimChecks
 		check(log.Undo(s, out _) == "Upgraded since: dismantle it instead" && s.At(10, 15) == turret, "an upgraded building is not undone");
 	}
 
+	// Beta plan A8: barricades in rows.
+	static void WallRowChecks(Action<bool, string> check)
+	{
+		var s = new ColonySim(); s.StartNew(ColonySim.Difficulty.Normal);
+		s.Stock["wood"] = 400; s.Stock["plate"] = 400; int count = s.Buildings.Count;
+		var row = BuildTools.PlanWall(s, (8, 10), (14, 12), false);
+		check(row.Error == null && row.Tiles.Count == 9 && row.Summary.StartsWith("9 barricades · 45 wood · 18 plate"), $"a barricade row is an L with its price ({row.Summary})");
+		check(BuildTools.BuildBelt(s, row) == null && s.Buildings.Count == count + 9 && s.At(14, 12)?.Kind.Id == "wall", "the whole row is built");
+		var through = BuildTools.PlanWall(s, (11, 8), (11, 14), true);
+		check(through.Error == null && through.Tiles.Count == 6, "a new row runs through an existing wall, keeping it");
+		var turret = BuildTools.PlanWall(s, (-7, -4), (0, -4), false);
+		check(turret.Error == "Blocked by the sentry turret" && turret.Bad == (-3, -4), "a row through a turret is refused");
+		s.Stock["plate"] = 3;
+		var poor = BuildTools.PlanWall(s, (8, 20), (12, 20), false);
+		check(poor.Error == "Need 7 more plate for 5 barricades" && BuildTools.BuildBelt(s, poor) != null, $"a row the stock cannot cover builds nothing ({poor.Error})");
+	}
+
 	// Beta plan A7: placement overlays.
 	static void OverlayChecks(Action<bool, string> check)
 	{
@@ -263,7 +280,7 @@ static class SimChecks
 		var gunAt = woods.GunSpot(); float gb = ColonySim.SideBearing[woods.SwarmSide];
 		check(gunAt is { } gs && woods.Blocker("gunTurret", gs.x, gs.z) == null && gs.x * MathF.Cos(gb) + gs.z * MathF.Sin(gb) > 3,
 			$"the tutorial's gun spot is free and lies toward where the swarm lands ({gunAt})");
-		BeltRouteChecks(check); GroupUpgradeChecks(check); UndoChecks(check); OverlayChecks(check);
+		BeltRouteChecks(check); GroupUpgradeChecks(check); UndoChecks(check); OverlayChecks(check); WallRowChecks(check);
 		woods.Stock["plate"] = 300; int gearsBefore = woods.Stock["gear"];
 		for (int s = 0; s < 30; s++) woods.Advance(ColonySim.TicksPerSecond);
 		check(woods.Stock["gear"] > gearsBefore, $"an assembler fed from the lighthouse with nothing at its outlet puts gears into storage ({gearsBefore} → {woods.Stock["gear"]})");

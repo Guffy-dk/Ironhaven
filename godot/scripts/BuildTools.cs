@@ -28,7 +28,7 @@ public static class BuildTools
 		return route;
 	}
 
-	public record BeltPlan(List<Step> Tiles, string Error, (int x, int z)? Bad, int Wood);
+	public record BeltPlan(List<Step> Tiles, string Error, (int x, int z)? Bad, int Wood, string Kind = "belt", string Summary = null);
 
 	// What a drag would build. Tiles under a building or an existing belt at the start are skipped (a drag may begin on the
 	// machine or belt it leaves); the route ends where it first meets a building or a belt after that, its last tile
@@ -52,7 +52,29 @@ public static class BuildTools
 		if (tiles.Count == 0) return new BeltPlan(tiles, "Nothing to build here", null, 0);
 		int wood = 0; foreach (var (item, n) in ColonySim.Kinds["belt"].Cost) if (item == "wood") wood += n * tiles.Count;
 		if (s.Stock.GetValueOrDefault("wood") < wood) return new BeltPlan(tiles, $"Need {wood - s.Stock["wood"]} more wood for {tiles.Count} belts", null, wood);
-		return new BeltPlan(tiles, null, null, wood);
+		return new BeltPlan(tiles, null, null, wood, "belt", $"{tiles.Count} belts · {wood} wood · R puts the other leg first");
+	}
+
+	// A8, barricades in rows: the same L as a belt. Barricades already standing on it are kept (a row can be dragged
+	// along or through an existing wall); anything else in the way, or a price the stock cannot cover, rejects the row.
+	public static BeltPlan PlanWall(ColonySim s, (int x, int z) from, (int x, int z) to, bool zFirst)
+	{
+		var tiles = new List<Step>();
+		foreach (var t in Route(from, to, zFirst, 0))
+		{
+			if (s.At(t.X, t.Z) is { } there)
+			{
+				if (there.Kind.Role == ColonySim.Role.Wall) continue;
+				return new BeltPlan(tiles, $"Blocked by the {there.Kind.Name.ToLowerInvariant()}", (t.X, t.Z), 0, "wall");
+			}
+			if (s.Blocker("wall", t.X, t.Z) is string why) return new BeltPlan(tiles, why, (t.X, t.Z), 0, "wall");
+			tiles.Add(t);
+		}
+		if (tiles.Count == 0) return new BeltPlan(tiles, "Already walled", null, 0, "wall");
+		var cost = new List<(string Item, int Count)>(); var parts = new List<string>();
+		foreach (var (item, n) in ColonySim.Kinds["wall"].Cost) { cost.Add((item, n * tiles.Count)); parts.Add($"{n * tiles.Count} {item}"); }
+		if (s.Shortage(cost) is string missing) return new BeltPlan(tiles, $"{missing} for {tiles.Count} barricades", null, 0, "wall");
+		return new BeltPlan(tiles, null, null, 0, "wall", $"{tiles.Count} barricades · {string.Join(" · ", parts)} · R puts the other leg first");
 	}
 
 	// Whether a belt on (x, z) pointing at `b` hands it items: belts, splitters and storage from any side, a machine at its
@@ -157,8 +179,8 @@ public static class BuildTools
 	public static string BuildBelt(ColonySim s, BeltPlan plan)
 	{
 		if (plan.Error != null) return plan.Error;
-		foreach (var t in plan.Tiles) if (s.Blocker("belt", t.X, t.Z) is string why) return why;
-		foreach (var t in plan.Tiles) s.Build("belt", t.X, t.Z, t.Dir);
+		foreach (var t in plan.Tiles) if (s.Blocker(plan.Kind, t.X, t.Z) is string why) return why;
+		foreach (var t in plan.Tiles) s.Build(plan.Kind, t.X, t.Z, t.Dir);
 		return null;
 	}
 	public static List<int> Ids(ColonySim s, BeltPlan plan)

@@ -456,9 +456,9 @@ public partial class HarbourSlice
 	readonly BuildTools.UndoLog undo = new();
 	void BuildBeltRoute((int x, int z) from, (int x, int z) to)
 	{
-		var plan = BuildTools.PlanBelt(sim, from, to, beltZFirst, placeDir);
+		var plan = colony.ActiveTool == "wall" ? BuildTools.PlanWall(sim, from, to, beltZFirst) : BuildTools.PlanBelt(sim, from, to, beltZFirst, placeDir);
 		if (BuildTools.BuildBelt(sim, plan) is string why) { Say(why); Sfx("refuse"); }
-		else { Sfx("belt"); undo.Record(BuildTools.Ids(sim, plan)); }
+		else { Sfx(plan.Kind == "wall" ? "build" : "belt"); undo.Record(BuildTools.Ids(sim, plan)); }
 		beltZFirst = false;
 	}
 

@@ -207,8 +207,8 @@ test('tutorial for new players, skippable (owner, 2 Dec 2026)',async()=>{
 test('Phase A2: belt routes are previewed, L-shaped and built all or nothing',async()=>{
  const tools=await read('godot/scripts/BuildTools.cs'),ports=await read('godot/scripts/Ports.cs'),slice=await read('godot/scripts/HarbourSlice.cs'),view=await read('godot/scripts/SimView.cs');
  assert.match(tools,/public static List<Step> Route\(/,'an L-shaped route');assert.match(tools,/static bool Takes\(/,'a route ends where it joins what takes items');
- assert.match(tools,/foreach \(var t in plan\.Tiles\) if \(s\.Blocker\("belt", t\.X, t\.Z\) is string why\) return why;/,'checked whole before any tile is built');
- assert.match(ports,/BuildTools\.PlanBelt\(sim, from,/,'the drag shows the route it would build');assert.match(ports,/R puts the other leg first/);
+ assert.match(tools,/foreach \(var t in plan\.Tiles\) if \(s\.Blocker\(plan\.Kind, t\.X, t\.Z\) is string why\) return why;/,'checked whole before any tile is built');
+ assert.match(ports,/BuildTools\.PlanBelt\(sim, from,/,'the drag shows the route it would build');assert.match(tools,/R puts the other leg first/);
  assert.match(slice,/cmd\.Keycode == Key\.R && beltFrom != null\) beltZFirst = !beltZFirst/,'R mid-drag flips the corner');
  assert.match(view,/BuildTools\.BuildBelt\(sim, plan\)/,'release builds the planned route');
 });
@@ -225,6 +225,12 @@ test('Phase A7: placement overlays for turrets, sawmills, lamps and bridges',asy
  assert.match(tools,/public static Reach ReachOf\(/);assert.match(tools,/on lit hostiles/,'turrets show the lit range');assert.match(tools,/Pairs with the bridge/,'bridges show their partner');
  assert.match(over,/BuildTools\.ReachOf\(sim, tool, x, z, placeDir\)/,'rings follow the ghost');assert.match(over,/sel\.Level\)/,'and the selected building at its level');
  assert.match(ports,/UpdateOverlays\(\)/,'drawn every frame');
+});
+
+test('Phase A8: barricades are dragged in rows like belts',async()=>{
+ const tools=await read('godot/scripts/BuildTools.cs'),slice=await read('godot/scripts/HarbourSlice.cs'),ports=await read('godot/scripts/Ports.cs');
+ assert.match(tools,/public static BeltPlan PlanWall\(/);assert.match(tools,/for \{tiles\.Count\} barricades/,'the row names its shortfall');
+ assert.match(slice,/tool is "belt" or "wall"/,'the barricade card drags');assert.match(ports,/BuildTools\.PlanWall\(sim, from, to, beltZFirst\)/,'and previews the row');
 });
 
 test('Phase 0: harbour goals follow the first steps; the tutorial covers only the first steps',async()=>{

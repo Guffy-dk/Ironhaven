@@ -89,8 +89,9 @@ public partial class HarbourSlice
 		foreach (var a in routePool) a.Visible = false;
 		if (badTile != null) badTile.Visible = false;
 		colony.RouteNote = null;
-		if (sim == null || colony.ActiveTool != "belt" || beltFrom is not { } from) return;
-		var plan = BuildTools.PlanBelt(sim, from, (Deposits.Tile(colony.HoverX), Deposits.Tile(colony.HoverZ)), beltZFirst, placeDir);
+		if (sim == null || colony.ActiveTool is not ("belt" or "wall") || beltFrom is not { } from) return;
+		var to = (Deposits.Tile(colony.HoverX), Deposits.Tile(colony.HoverZ));
+		var plan = colony.ActiveTool == "wall" ? BuildTools.PlanWall(sim, from, to, beltZFirst) : BuildTools.PlanBelt(sim, from, to, beltZFirst, placeDir);
 		for (int i = 0; i < plan.Tiles.Count; i++)
 		{
 			if (routePool.Count <= i) routePool.Add(PortArrow(new Color("#7fd18b")));
@@ -104,7 +105,7 @@ public partial class HarbourSlice
 			badTile.Position = new Vector3(bad.x, Height(bad.x, bad.z) + .14f, bad.z); badTile.Visible = true;
 		}
 		colony.RouteOk = plan.Error == null;
-		colony.RouteNote = plan.Error != null ? plan.Error : $"{plan.Tiles.Count} belts · {plan.Wood} wood · R puts the other leg first";
+		colony.RouteNote = plan.Error ?? plan.Summary;
 	}
 
 	void UpdatePorts()

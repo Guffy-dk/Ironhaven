@@ -209,7 +209,7 @@ public partial class HarbourSlice : Node3D
 		// A locked card says what to make first instead of handing over a tool that can never be paid for.
 		if (kind != null && sim?.Locked(kind) is string locked) { Say(locked); Sfx("refuse"); return; }
 		colony.ActiveTool = kind;
-		if (kind != "belt") { beltFrom = null; beltZFirst = false; } // Esc mid-drag drops the route
+		if (kind is not ("belt" or "wall")) { beltFrom = null; beltZFirst = false; } // Esc mid-drag drops the route
 		if (kind != null) Select(null);
 		colony.Placement = null; colony.Hovered = kind == null ? colony.Hovered : null;
 		terrainMat.SetShaderParameter("placing", kind == null ? 0f : 1f);
@@ -762,7 +762,7 @@ public partial class HarbourSlice : Node3D
 		if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } click && colony.ActiveTool is string tool && camera.GroundAt(click.Position) is Vector3 at)
 		{
 			var tile = (Deposits.Tile(at.X), Deposits.Tile(at.Z));
-			if (tool == "belt")
+			if (tool is "belt" or "wall") // belts and barricades are dragged (beta plan A2, A8)
 			{
 				if (click.Pressed) beltFrom = tile;
 				else if (beltFrom is { } from) { BuildBeltRoute(from, tile); beltFrom = null; }
@@ -776,7 +776,7 @@ public partial class HarbourSlice : Node3D
 				if (sim.At(tile.Item1, tile.Item2) is { } target && sim.Repair(target.Id) is string why) Say(why);
 			}
 			else if (click.Pressed) TryBuild(tool, tile.Item1, tile.Item2);
-			if (!click.Pressed || tool != "belt") UpdatePlacement(at.X, at.Z);
+			if (!click.Pressed || tool is not ("belt" or "wall")) UpdatePlacement(at.X, at.Z);
 		}
 		if (e is InputEventKey { Pressed: true, Echo: false } cmd)
 		{
