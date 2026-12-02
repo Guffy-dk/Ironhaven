@@ -336,6 +336,7 @@ public partial class HarbourSlice
 		colony.GameOver = sim.Won || sim.Lost; colony.GameWon = sim.Won;
 		UpdateGroup();
 		var (goal, met) = Objectives.Progress(sim);
+		if (met > colony.GoalDone && colony.GoalCount > 0 && simTime > 1) Sfx("goal"); // a goal met chimes (not on load)
 		colony.GoalCount = Objectives.Goals.Count; colony.GoalDone = met; colony.GoalIndex = goal;
 		colony.GoalTitle = goal < 0 ? null : Objectives.Goals[goal].Title; colony.GoalHint = goal < 0 ? null : Objectives.Goals[goal].Hint;
 		UpdateTutorial(goal);
@@ -431,7 +432,8 @@ public partial class HarbourSlice
 	void TryBuild(string kind, int x, int z)
 	{
 		var error = sim.Build(kind, x, z, placeDir);
-		if (error != null) { Say(error); return; }
+		if (error != null) { Say(error); Sfx("refuse"); return; }
+		Sfx("build");
 		// A bridge says whether it paired, so the player knows where its other end goes.
 		if (kind == "bridge" && sim.At(x, z) is { } placed)
 		{
@@ -453,11 +455,13 @@ public partial class HarbourSlice
 			var error = sim.Build("belt", from.x + sx * i, from.z + sz * i, dir);
 			if (error == null) built++; else last = error;
 		}
-		if (built == 0 && last != null) Say(last);
+		if (built == 0 && last != null) { Say(last); Sfx("refuse"); }
+		else if (built > 0) Sfx("belt");
 	}
 
 	public void Act(string action)
 	{
+		if (action is not ("upgrade" or "repair" or "dismantle" or "sound" or "rotate" or "pause")) Sfx("click");
 		switch (action)
 		{
 			case "callSwarm": sim.CallSwarm(); return;
@@ -500,6 +504,7 @@ public partial class HarbourSlice
 			case "quit": GetTree().Quit(); return;
 			case "fullscreen": colony.Fullscreen = !colony.Fullscreen; ApplySettings(true); return;
 			case "vsync": colony.VSync = !colony.VSync; ApplySettings(true); return;
+			case "sound": colony.SoundVolume = colony.SoundVolume >= 100 ? 0 : colony.SoundVolume >= 66 ? 100 : colony.SoundVolume >= 33 ? 66 : 33; ApplySettings(true); Sfx("click"); return;
 			case "quality": colony.Quality = colony.Quality == "High" ? "Medium" : colony.Quality == "Medium" ? "Low" : "High"; ApplySettings(true); return;
 			case "autoLight": sim.SetAutoBeam(!sim.BeamAuto); return;
 			case "aimLight": sim.AimBeam(colony.HoverX, colony.HoverZ); Say("Beam aimed · Auto light turns it back to the swarm"); return;
@@ -516,13 +521,14 @@ public partial class HarbourSlice
 			case "repair": error = sim.Repair(id); break;
 			case "dismantle": if (!sim.Demolish(id)) error = "The lighthouse cannot be dismantled"; else Select(null); break;
 		}
-		if (error != null) Say(error);
+		if (error != null) { Say(error); Sfx("refuse"); }
+		else if (action == "upgrade") Sfx("upgrade");
 	}
 
 	// Release what C# holds (static caches included) when the game closes, so Godot reports no leaked resources at exit.
 	public override void _ExitTree()
 	{
-		FreeCombat(); FreeWalls();
+		FreeCombat(); FreeWalls(); FreeSound();
 		foreach (var r in new Resource[] { ghostOk, ghostBad, smokeProcess, smokeQuad, drillSteel, dustProcess, beltRubber, beltRail, beltRoller, beltArrow, rubberMat, railMat, arrowMat, tracerMat, terrainMat, ironOre, oreTiles })
 			r?.Dispose();
 		ghostOk = ghostBad = drillSteel = railMat = arrowMat = tracerMat = null; smokeProcess = dustProcess = null; smokeQuad = null;
@@ -544,6 +550,7 @@ public partial class HarbourSlice
 			colony.Fullscreen = (bool)cfg.GetValue("display", "fullscreen", false);
 			colony.VSync = (bool)cfg.GetValue("display", "vsync", true);
 			colony.Quality = (string)cfg.GetValue("graphics", "quality", "High");
+			colony.SoundVolume = (int)cfg.GetValue("audio", "effects", 66);
 		}
 		cfg.Dispose();
 		LoadTutorialPick();
@@ -560,9 +567,10 @@ public partial class HarbourSlice
 		env.SsaoEnabled = colony.Quality != "Low";
 		sun.ShadowBlur = colony.Quality == "Low" ? 0 : .6f;
 		GetViewport().Scaling3DScale = colony.Quality == "Low" ? .77f : 1f;
+		ApplyVolume();
 		if (!store) return;
 		var cfg = new ConfigFile();
-		cfg.SetValue("display", "fullscreen", colony.Fullscreen); cfg.SetValue("display", "vsync", colony.VSync); cfg.SetValue("graphics", "quality", colony.Quality);
+		cfg.SetValue("display", "fullscreen", colony.Fullscreen); cfg.SetValue("display", "vsync", colony.VSync); cfg.SetValue("graphics", "quality", colony.Quality); cfg.SetValue("audio", "effects", colony.SoundVolume);
 		cfg.SetValue("game", "tutorial", colony.TutorialPick);
 		cfg.Save(SettingsPath); cfg.Dispose();
 	}
@@ -617,6 +625,7 @@ public partial class HarbourSlice
 			bool vs = colony.VSync; await Click("VSync:"); Check(colony.VSync != vs, "VSync toggles"); await Click("VSync:");
 			await Click("Graphics:"); Check(colony.Quality == "Medium", "Graphics: High → Medium"); await Click("Graphics:"); Check(colony.Quality == "Low" && !world.Environment.SdfgiEnabled && !world.Environment.VolumetricFogEnabled, "Graphics: Medium → Low switches effects off");
 			await Click("Graphics:"); Check(colony.Quality == "High" && world.Environment.SdfgiEnabled, "Graphics: Low → High");
+			await Click("Sound:"); Check(colony.SoundVolume == 100 && !AudioServer.IsBusMute(AudioServer.GetBusIndex("Effects")), "Sound: 66 % → 100 %"); await Click("Sound:"); Check(colony.SoundVolume == 0 && AudioServer.IsBusMute(AudioServer.GetBusIndex("Effects")), "Sound: 100 % → Off mutes the effects"); await Click("Sound:"); await Click("Sound:"); Check(colony.SoundVolume == 66, "Sound cycles back to 66 %");
 			await Click("Help"); Check(colony.HelpOpen, "Help opens from the menu"); await Click("Close"); Check(!colony.HelpOpen, "Close shuts help");
 			await Click("Resume"); Check(!colony.MenuOpen, "Resume closes the menu");
 			await Click("?"); Check(colony.HelpOpen, "? opens help"); await Key(Godot.Key.Escape); Check(!colony.HelpOpen, "Esc closes help");
@@ -627,7 +636,7 @@ public partial class HarbourSlice
 			sim.SetAutoBeam(true); await Key(Godot.Key.L); Check(!sim.BeamAuto, "L aims the beam");
 			await Click("Ⅱ"); Check(gamePaused, "Ⅱ pauses"); await Click("Ⅱ"); Check(!gamePaused, "Ⅱ resumes");
 			await Click("1×"); Check(gameSpeed == 2, "1× → 2×"); await Click("2×"); await Click("4×"); Check(gameSpeed == 1, "speed cycles back to 1×");
-			var stock = sim.Stock["plate"]; await Click("Call swarm"); await Frames(2); Check(sim.Wave == 1, "Call swarm brings the first swarm");
+			var stock = sim.Stock["plate"]; await Click("Call swarm"); await Frames(2); Check(sim.Wave == 1, "Call swarm brings the first swarm"); Check(voices.Exists(v => v.Playing && v.Stream == sounds["horn"]), "the lighthouse horn sounds when a swarm lands");
 			await Click("Z"); await Click("X"); Check(colony.ActiveTab == "defense", "build tabs switch"); await Click("Z");
 			await Frames(60);
 			Select(null); await Key(Godot.Key.Escape); Check(colony.MenuOpen, "Esc opens the menu again"); await Click("Save game"); Check(FileAccess.FileExists(SavePath), "Save game writes the save"); savedTick = sim.Tick;

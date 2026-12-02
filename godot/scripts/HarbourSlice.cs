@@ -29,6 +29,7 @@ public partial class HarbourSlice : Node3D
 		BuildGroves();
 		BuildCamera();
 		BuildHud();
+		BuildSound();
 		// --benchmark[=N]: frame time over 10 s at the default play view with the factory and N rigged Shore Runners
 		// (default 200) walking in. Vsync off, so the number is what the GPU can do, not the monitor's refresh.
 		// --perf-off=a,b: switch features off to find where frame time goes (trees, sdfgi, fog, ssao, glow, shadows).

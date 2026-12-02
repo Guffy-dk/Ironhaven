@@ -95,3 +95,15 @@ test('Phase 0: the minimap is live and the swarm can be found and seen',async()=
  assert.match(view,/NoDepthTest = true[^\n]*\n[^\n]*AlbedoColor = Hud\.Danger/,'hostile markers show through trees and walls, in the danger colour');
  assert.match(view,/DrawHostileMarkers\(\);/);
 });
+
+test('Phase 0: the game makes sound, synthesised in C# with a volume setting',async()=>{
+ const read2=async p=>(await readFile(p,'utf8')).replace(/\r\n/g,'\n');
+ const synth=await read2('godot/scripts/SoundSynth.cs'),snd=await read2('godot/scripts/Sound.cs'),view=await read2('godot/scripts/SimView.cs'),combat=await read2('godot/scripts/CombatView.cs'),hud=await read2('godot/scripts/Hud.cs'),title=await read2('godot/scripts/HudTitle.cs');
+ assert.doesNotMatch(synth,/using Godot;/,'the synthesis is pure C#, tested headless');
+ assert.doesNotMatch(snd,/GD\.Load|res:\/\/.*\.(wav|ogg|mp3)/,'no downloaded or loaded sound files');
+ assert.match(snd,/new AudioStreamWav/);assert.match(snd,/Bus = "Effects"/);
+ assert.match(combat,/CombatSounds\(sim\.Events\);/,'combat events are heard before they are cleared');
+ for(const s of ['Sfx("build")','Sfx("refuse")','Sfx("belt")','Sfx("upgrade")','Sfx("goal")'])assert.ok(view.includes(s),`${s} is played`);
+ assert.match(view,/cfg\.SetValue\("audio", "effects", colony\.SoundVolume\)/,'the volume is remembered');
+ assert.match(hud,/MenuButton\("", "sound", settingsBox\)/);assert.match(title,/TitleButton\("", "sound", titleSettings\)/);
+});

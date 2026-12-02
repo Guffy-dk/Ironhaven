@@ -479,6 +479,7 @@ public partial class Hud : CanvasLayer
 	}
 
 	// Iron ore on the minimap and in its legend: rust, apart from the land's green and the swarm's red.
+	public static string SoundText(int volume) => volume <= 0 ? "Off" : volume + " %";
 	public static readonly Color OreMap = new("#c0703f"), CopperMap = new("#5fa98a"), CoalMap = new("#151515");
 
 	// Deposit readout (owner, 29 Nov 2026: ore and its kind must be plain to see): a small plate beside the cursor
@@ -505,7 +506,7 @@ public partial class Hud : CanvasLayer
 	Button speedButton, autoLightButton;
 
 	// ---------- Esc menu, settings and help ----------
-	PanelContainer menuPanel, helpPanel; VBoxContainer settingsBox; Button loadButton, displayButton, vsyncButton, qualityButton;
+	PanelContainer menuPanel, helpPanel; VBoxContainer settingsBox; Button loadButton, displayButton, vsyncButton, qualityButton, soundButton;
 	Button MenuButton(string label, string action, VBoxContainer into)
 	{
 		var b = Btn(label, 16); b.CustomMinimumSize = new Vector2(300, 40); b.Pressed += () => OnAction?.Invoke(action); into.AddChild(b); return b;
@@ -532,7 +533,7 @@ public partial class Hud : CanvasLayer
 		MenuButton("Main menu", "mainMenu", col);
 		MenuButton("Settings", "settings", col);
 		settingsBox = new VBoxContainer(); settingsBox.AddThemeConstantOverride("separation", 6); col.AddChild(settingsBox);
-		displayButton = MenuButton("", "fullscreen", settingsBox); vsyncButton = MenuButton("", "vsync", settingsBox); qualityButton = MenuButton("", "quality", settingsBox);
+		displayButton = MenuButton("", "fullscreen", settingsBox); vsyncButton = MenuButton("", "vsync", settingsBox); qualityButton = MenuButton("", "quality", settingsBox); soundButton = MenuButton("", "sound", settingsBox);
 		MenuButton("Help  (F1)", "help", col);
 		MenuButton("Quit to desktop", "quit", col);
 
@@ -563,6 +564,7 @@ public partial class Hud : CanvasLayer
 		displayButton.Text = "Display: " + (View.Fullscreen ? "Full screen" : "Window");
 		vsyncButton.Text = "VSync: " + (View.VSync ? "On" : "Off");
 		qualityButton.Text = "Graphics: " + View.Quality;
+		soundButton.Text = "Sound: " + SoundText(View.SoundVolume);
 		if (autoLightButton != null) autoLightButton.Text = "Auto light: " + (View.AutoLight ? "ON" : "OFF");
 	}
 	Label notice, banner;

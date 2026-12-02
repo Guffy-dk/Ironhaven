@@ -28,6 +28,7 @@ public partial class HarbourSlice
 	// After every simulation step: take the step's combat events.
 	void TakeCombatEvents()
 	{
+		CombatSounds(sim.Events);
 		foreach (var e in sim.Events)
 		{
 			switch (e.Kind)

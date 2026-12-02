@@ -51,6 +51,7 @@ public class ColonyView
 	// The Esc menu, its settings, and the help screen (owner, 29 Nov 2026: every menu button must work).
 	public bool MenuOpen, SettingsOpen, HelpOpen, HasSave, Fullscreen, VSync = true;
 	public string Quality = "High";
+	public int SoundVolume = 66; // effects volume in percent: 0 (off), 33, 66, 100
 	// The title screen (owner, 1 Dec 2026: "why is there no start menu before you play? no difficulty selector?"):
 	// main page or the difficulty page; and the end of a game, won or lost, with what the player reached.
 	public bool TitleOpen; public string TitleStep = "main";

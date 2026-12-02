@@ -213,3 +213,10 @@ in order; keep each step committed and logged below so a later session can resum
   - Verified in real frames (autoplay fight frames: every hostile behind the fence is marked; new-game frame: the map
     shows lighthouse, sentries, landing ring and view frame). SimChecks 218/0, node 46/46, `--uitest` 27/27.
   - Next: fix 3, procedural sound.
+- **2 Dec — Phase 0 fix 3 done (Claude): sound.** `SoundSynth.cs` (pure C#) synthesises 13 effects at start: build,
+  belt, upgrade, refuse, click, shot, heavy (mortar) shot, hit, death, building struck, building fell, lighthouse horn
+  (swarm lands), goal chime. No downloads, no licences. `Sound.cs` plays them on an Effects bus from 16 voices with a
+  per-effect gap and voice cap; world sounds fade with distance from the camera focus and are silent beyond 1.5 zooms.
+  Settings (menu and title): Sound 33 / 66 / 100 % / Off, remembered in settings.cfg. Checked: SimChecks 232/0 (each
+  sound audible, ≤0.9 peak, ends silent; falloff), `--uitest` 31/31 (volume cycle mutes the bus; the horn plays when a
+  swarm lands). **Not heard by a person yet** — the owner should judge the sounds. Music is still B1.

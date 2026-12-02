@@ -163,6 +163,16 @@ static class SimChecks
 		var (mx, mz) = MapMath.Landing(ColonySim.SideBearing[side]); var centre = MapMath.Centre(landing.Hostiles.ConvertAll(h => (h.X, h.Z)));
 		check(centre is { } c0 && MathF.Sqrt((c0.x - mx) * (c0.x - mx) + (c0.z - mz) * (c0.z - mz)) < 25, $"minimap: the landing marker is where the swarm comes ashore (marker {mx:0},{mz:0}, swarm {centre})");
 		check(MapMath.Centre(new List<(float, float)>()) == null, "the swarm jump has nothing to find when no hostiles are on the island");
+		// Sound (beta plan Phase 0): every effect renders, is audible, never clips, is short (the horn is the longest) and
+		// ends in silence; the PCM is 16-bit; world sounds fade with distance from the camera and stop beyond it.
+		foreach (var name in SoundSynth.Names)
+		{
+			var s = SoundSynth.Render(name); float peak = 0; bool finite = true;
+			foreach (var v in s) { peak = MathF.Max(peak, MathF.Abs(v)); if (!float.IsFinite(v)) finite = false; }
+			check(finite && s.Length > SoundSynth.Rate / 50 && s.Length <= SoundSynth.Rate * 2.5f && peak > .15f && peak <= .9001f && MathF.Abs(s[^1]) < 1e-3f && SoundSynth.Pcm16(s).Length == s.Length * 2,
+				$"sound '{name}': {s.Length / (float)SoundSynth.Rate:0.00} s, peak {peak:0.00}, ends silent");
+		}
+		check(SoundSynth.Falloff(0, 0, 20) == 1 && SoundSynth.Falloff(10, 0, 20) < 1 && SoundSynth.Falloff(60, 0, 20) == 0, "a fight far from the camera is silent; one in view is heard, louder nearer the focus");
 		// Owner backlog (1 Dec 2026): Veteran keeps at least Standard's preparation time; the next swarm's clock runs only
 		// once the last swarm is beaten; the first Abyss Walkers are milder.
 		check(ColonySim.Difficulties[ColonySim.Difficulty.Hard].Prep >= ColonySim.Difficulties[ColonySim.Difficulty.Normal].Prep, "Veteran has at least Standard's preparation time");
