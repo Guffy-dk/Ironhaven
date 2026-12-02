@@ -190,7 +190,7 @@ test('tutorial for new players, skippable (owner, 2 Dec 2026)',async()=>{
  assert.match(view,/colony\.Tutorial = pendingTutorial == true/,'a new game starts the tutorial when chosen');
  assert.match(tut,/case "coachSkip":[\s\S]*colony\.Tutorial = false/,'Skip tutorial ends it at any step');
  assert.match(tut,/These cards show only what works differently here/,'the welcome card is short and points at the panel for common steps');
- assert.match(tut,/sim\.SawmillSpot\(0, 0\)/,'the camera goes to a marked grove');assert.match(tut,/!step\.Coach\) colony\.CoachOpen = false/,'common steps get no card and no pause');
+ assert.match(tut,/sim\.SawmillSpot\(0, 0\)/,'the camera goes to a marked grove');assert.match(tut,/!step\.Coach\)\s*\{[\s\S]*?if \(colony\.CoachOpen\) gamePaused = false;\s*colony\.CoachOpen = false;/,'common steps get no card and no pause, and a self-closing card resumes the game');
  assert.match(hud,/coach \? Sea/,'the build card for the step is highlighted');assert.match(obj,/A sawmill \(Z → 6\) cuts the trees/);
  assert.match(view,/colony\.TitleStep = "loading"/,'starting a game says it is loading');
  // Hand test round 3 (2 Dec 2026): steps 4-6 are marked too, and storage-fed machines work end to end.
