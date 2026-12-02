@@ -70,6 +70,21 @@ public class Playthrough
 		plan.Add(new("gunTurret", 12, -2, 0)); plan.Add(new("mortar", 12, 2, 0)); plan.Add(new("lamp", 12, 6, 0));
 		for (int z = -3; z <= 3; z++) plan.Add(new("wall", 16, z, 0));
 		plan.Add(new("pulseTurret", 14, 0, 0));
+		// Content wave 1 (2 Dec 2026). The workshop row south of the lighthouse (z 24, free in the game's and the tests'
+		// ground): kiln → belt → warehouse → rivet press → belt → sorter → warehouse → shell works → belt → warehouse,
+		// each machine's back on the warehouse before it, then an accumulator.
+		plan.Add(new("warehouse", 2, 24, 0)); plan.Add(new("kiln", 6, 24, 0)); plan.AddRange(Belt(8, 24, 8, 24)); plan.Add(new("warehouse", 11, 24, 0));
+		plan.Add(new("rivetPress", 15, 24, 0)); plan.AddRange(Belt(17, 24, 17, 24)); plan.Add(new("sorter", 18, 24, 0)); plan.Add(new("warehouse", 21, 24, 0));
+		plan.Add(new("shellWorks", 25, 24, 0)); plan.AddRange(Belt(27, 24, 27, 24)); plan.Add(new("warehouse", 30, 24, 0));
+		plan.Add(new("accumulator", 35, 24, 0));
+		// A third iron line through an ore crusher (1.5× plates), with an overflow gate on the crushed ore; its plates join
+		// the opening's plate belt from the north.
+		plan.Add(new("drill", -24, -20, 0)); plan.AddRange(Belt(-22, -20, -20, -20)); plan.Add(new("crusher", -18, -20, 0));
+		plan.AddRange(Belt(-16, -20, -16, -20)); plan.Add(new("overflow", -15, -20, 0)); plan.AddRange(Belt(-14, -20, -14, -20));
+		plan.Add(new("smelter", -12, -20, 0)); plan.AddRange(Belt(-10, -20, -10, -6));
+		// The east defence gets a searchlight, a gate in its line and traps in front.
+		plan.Add(new("searchlight", 12, 9, 0)); plan.Add(new("gate", 16, 4, 1));
+		plan.Add(new("spikeTrap", 18, -2, 0)); plan.Add(new("tarTrap", 18, 0, 0)); plan.Add(new("spikeTrap", 18, 2, 0));
 		return plan;
 	}
 
@@ -184,6 +199,7 @@ public class Playthrough
 	{
 		"sawmill", "drill", "smelter", "assembler", "foundry", "copperDrill", "circuitLab", "componentFactory", "coalMine", "generator",
 		"coalGenerator", "warehouse", "lighthouse", "belt", "bridge", "splitter", "lamp", "researchOffice", "turret", "gunTurret", "mortar", "pulseTurret", "wall",
+		"kiln", "rivetPress", "crusher", "shellWorks", "accumulator", "sorter", "overflow", "gate", "searchlight", "spikeTrap", "tarTrap",
 	};
 	// Expansion (owner, 29 Nov 2026: "build more factories and production lines in the scripted gameplay if it takes
 	// 12 hours"): before the climb, extra lines laid out as simple rows, each part touching the next, no belts needed.
@@ -249,7 +265,8 @@ public class Playthrough
 				float cx = line.Deposit == "ore" ? IslandShape.OreX : IslandShape.CopperX, cz = line.Deposit == "ore" ? IslandShape.OreZ : IslandShape.CopperZ;
 				for (int r = 0; r < 18; r++) for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) if (Math.Max(Math.Abs(dx), Math.Abs(dz)) == r) yield return ((int)cx + dx, (int)cz + dz);
 			}
-			else for (int row = 0; row < 12; row++) for (int col = 0; col < 8; col++) yield return (-60 + col * 13, 24 + row * 6);
+			// From z = 30: the row at z = 24 is kept for the workshop (kiln, rivet press, shell works, accumulator).
+			else for (int row = 0; row < 12; row++) for (int col = 0; col < 8; col++) yield return (-60 + col * 13, 30 + row * 6);
 		}
 		foreach (var (x, z) in Anchors())
 		{
@@ -308,8 +325,11 @@ public class Playthrough
 			if (b.Kind.Role == ColonySim.Role.Machine && b.Kind.Id is not ("smelter" or "researchOffice"))
 			{
 				string output = b.Kind.Recipes[0].Output;
+				if (!Sim.Stock.ContainsKey(output)) continue; // belt-only products (crushed ore) are never stocked
 				// Once the Great Beacon is researched, each late good may pile up to what its next stage asks for.
 				int keep = beaconNeed != null && beaconNeed.TryGetValue(output, out int need) ? Math.Max(cap, need + 100) : cap;
+				// Shells cost steel, which the Beacon needs too: a small store of them is enough for the mortars.
+				if (output == "shell") keep = Math.Min(keep, 120);
 				bool full = Sim.Stock[output] > keep;
 				if (full != b.Paused) Sim.TogglePause(b.Id);
 			}
@@ -551,7 +571,7 @@ public class Playthrough
 	{
 		if (Sim.Time < nextStatus) return; nextStatus += 1800;
 		var bc = Sim.Buildings.Find(b => b.Kind.Id == "beacon");
-		Milestones.Add($"{Sim.Time / 60,5:0} min: status threat {Sim.Threat:0.0}, swarm {Sim.Wave}, {Sim.Hostiles.Count} ashore, plate {Sim.Stock["plate"]} steel {Sim.Stock["steel"]} circuit {Sim.Stock["circuit"]} module {Sim.Stock["module"]} of {Sim.Capacity}, offices {Sim.Buildings.FindAll(b => b.Kind.Id == "researchOffice").Count}, beacon {(bc == null ? "none" : $"stage {bc.Level} {bc.Hp:0} HP")} {beaconNote}");
+		Milestones.Add($"{Sim.Time / 60,5:0} min: status threat {Sim.Threat:0.0}, swarm {Sim.Wave}, {Sim.Hostiles.Count} ashore{(Sim.Hostiles.Count is > 0 and < 5 ? " (" + string.Join(", ", Sim.Hostiles.ConvertAll(h => $"{h.Species}{(h.Elite != null ? "/" + h.Elite : "")} at {h.X:0},{h.Z:0} {h.Hp:0} HP")) + ")" : "")}, plate {Sim.Stock["plate"]} steel {Sim.Stock["steel"]} circuit {Sim.Stock["circuit"]} module {Sim.Stock["module"]} of {Sim.Capacity}, offices {Sim.Buildings.FindAll(b => b.Kind.Id == "researchOffice").Count}, beacon {(bc == null ? "none" : $"stage {bc.Level} {bc.Hp:0} HP")} {beaconNote}");
 	}
 	void RaiseBeacon()
 	{

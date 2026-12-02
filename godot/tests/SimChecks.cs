@@ -99,6 +99,112 @@ static class SimChecks
 	// Beta plan B6: the inspector says why a building is not working.
 	// Research (owner-approved design, 2 Dec 2026: docs/plans/RESEARCH_AND_LONG_GAME.md).
 	const float CampaignHours = 12; // the bot's limit; the target for a person is 6–10 hours on Standard
+	// Content wave 1 (owner-approved order, 2 Dec 2026: docs/plans/CONTENT_IDEAS.md).
+	static ColonySim Rich() { var s = Peaceful(); foreach (var i in ColonySim.Stored) s.Stock[i] = 5000; return s; }
+	static ColonySim.Hostile Walker(ColonySim s, float x, float z, float hp = 100, string species = "runner") { var h = new ColonySim.Hostile { Id = 900 + s.Hostiles.Count, Species = species, X = x, Z = z, PrevX = x, PrevZ = z, Hp = hp, MaxHp = hp, Speed = 1.6f, Damage = 1, Light = 1 }; s.Hostiles.Add(h); return h; }
+	static void ContentChecks(Action<bool, string> check)
+	{
+		// Sorter: its item straight on, the rest to the sides; it learns the first item; the inspector button cycles it.
+		var s = Rich();
+		s.Build("sorter", 0, 0, 0); var so = s.At(0, 0); so.Filter = "gear";
+		s.Build("belt", 1, 0, 0); s.Build("belt", 0, -1, 3); s.Build("belt", 0, 1, 1);
+		so.Held["gear"] = 1; s.Advance(1);
+		so.Held["plate"] = 1; s.Advance(1);
+		bool ahead(ColonySim sim, int x, int z, string item) => sim.At(x, z).Cargo.Exists(c => c.Item == item);
+		check(ahead(s, 1, 0, "gear") && !ahead(s, 1, 0, "plate") && (ahead(s, 0, -1, "plate") || ahead(s, 0, 1, "plate")), "a sorter sends its item straight on and everything else to the sides");
+		s.CycleFilter(so.Id); check(so.Filter != "gear" && so.Filter != null, $"the Sort button picks the next item ({so.Filter})");
+		s.Build("sorter", 5, 0, 0); var learn = s.At(5, 0); learn.Held["copper"] = 1; s.Advance(1);
+		check(learn.Filter == "copper", "a new sorter learns the first item it sees");
+		// Overflow gate: straight on while it can, to a side only when the way ahead is blocked.
+		s.Build("overflow", 10, 0, 0); var ov = s.At(10, 0); s.Build("belt", 10, -1, 3);
+		ov.Held["plate"] = 1; s.Advance(1);
+		check(ahead(s, 10, -1, "plate"), "with nothing ahead, the overflow gate sends to the side");
+		s.Build("belt", 11, 0, 0); s.At(10, -1).Cargo.Clear(); ov.Held["plate"] = 1; s.Advance(1);
+		check(ahead(s, 11, 0, "plate") && !ahead(s, 10, -1, "plate"), "with room ahead, the overflow gate sends straight on");
+
+		// Traps: walked over, never attacked; spikes hurt once per hostile, tar slows; a spent trap is gone.
+		var t = Rich(); t.Build("smelter", 32, 0, 0); t.Build("spikeTrap", 24, 0, 0); t.Build("tarTrap", 27, 0, 0);
+		var spike = t.At(24, 0); var tar = t.At(27, 0); var runner = Walker(t, 20, 0);
+		t.Advance(60 * 5);
+		check(runner.Hp <= 41 && runner.Hp > 0 && spike.Shots == ColonySim.TrapCharges(spike) - 1 && spike.Hp == ColonySim.MaxHp(spike), $"a spike pit hurts a hostile that steps in, once, and is not attacked ({runner.Hp:0} HP left, {spike.Shots} charges)");
+		check(tar.Shots == ColonySim.TrapCharges(tar) - 1 && runner.Slow > 0, $"a tar trap slows the hostile ({runner.Slow:0.0} s)");
+		spike.Shots = 1; var second = Walker(t, 20, 0); t.Advance(60 * 3);
+		check(t.At(24, 0) == null, "a trap used up is gone (rebuilt in the calm)");
+		// Gate: items ride through it; hostiles must break it like a barricade.
+		var g = Rich(); g.Build("smelter", 32, 0, 0); g.Build("gate", 25, 0, 0); g.Build("belt", 25, 2, 0);
+		var gate = g.At(25, 0); var belt = g.At(25, 2); Walker(g, 20, 0); Walker(g, 20, 2); g.Advance(60 * 5);
+		check(gate.Hp < ColonySim.MaxHp(gate) && belt.Hp == ColonySim.MaxHp(belt), $"hostiles break a gate but walk over a belt (gate {gate.Hp:0}/{ColonySim.MaxHp(gate):0})");
+		var gi = Rich(); gi.Build("belt", 0, 0, 0); gi.Build("gate", 1, 0, 0); gi.Build("belt", 2, 0, 0); gi.Build("warehouse", 5, 0, 0);
+		gi.Stock["plate"] = 0; gi.At(0, 0).Cargo.Add(new ColonySim.Cargo { Item = "plate", Pos = .5f }); int plates0 = gi.Stock["plate"]; gi.Advance(60 * 3);
+		check(gi.Stock["plate"] == plates0 + 1, "a gate carries belt items through the wall line");
+
+		// Searchlight: a long cone where it points, turning to follow the nearest hostile; needs power.
+		var l = Rich(); l.Build("generator", 0, 10, 0); l.Build("searchlight", 0, 0, 0); var sl = l.At(0, 0); l.Advance(2);
+		check(l.Lit(15, 0) && !l.Lit(0, 15), "a searchlight lights a long cone ahead of it");
+		Walker(l, 0, 16); l.Advance(60 * 3);
+		check(l.Lit(0, 15), $"it turns to follow the nearest hostile (aim {sl.Aim * 180 / MathF.PI:0}°)");
+
+		// Charcoal: wood generators burn it first; one lasts as long as 3.75 wood.
+		var c = Rich(); c.Stock["charcoal"] = 10; c.Build("generator", 0, 0, 0); int wood0 = c.Stock["wood"]; c.Advance(60 * 30);
+		check(c.Stock["charcoal"] < 10 && c.Stock["wood"] == wood0, $"a wood generator burns charcoal first ({c.Stock["charcoal"]} charcoal left, wood untouched)");
+		// Crushed ore: 2 make 3 plates.
+		var o = Rich(); o.Build("generator", 0, 10, 0); o.Build("smelter", 0, 0, 0); var sm = o.At(0, 0); sm.Held["crushedOre"] = 2; o.Advance(60 * 2);
+		check(sm.Output == 3 && sm.OutputItem == "plate", $"a smelter makes 3 plates from 2 crushed ore ({sm.Output} {sm.OutputItem})");
+		// Accumulator: charges from spare power, then carries the load when the generator stops.
+		var a = Rich(); a.Build("generator", 0, 0, 0); a.Build("accumulator", 6, 0, 0); a.Build("assembler", 12, 0, 0);
+		var acc = a.At(6, 0); a.Advance(60 * 60);
+		float charged = acc.Fuel; a.TogglePause(a.At(0, 0).Id); a.Advance(60 * 5);
+		check(charged > 1000 && a.PowerFactor >= .999f && acc.Fuel < charged, $"an accumulator charges in the calm and carries the load ({charged:0} stored, factor {a.PowerFactor:0.00})");
+		// Shells: a mortar loads a shell (10 shots) before gears.
+		var m = Rich(); m.Stock["shell"] = 5; m.Build("generator", 0, 10, 0); m.Build("mortar", 0, 0, 0); m.Build("smelter", 20, 0, 0); Walker(m, 9, 0, 5000);
+		int gears0 = m.Stock["gear"]; m.Advance(60 * 3);
+		check(m.Stock["shell"] == 4 && m.Stock["gear"] == gears0, $"a mortar loads shells before gears ({m.Stock["shell"]} shells left)");
+		check(m.Consumed.GetValueOrDefault("shell") > 0, "shells were used");
+
+		// Swarm types and elites.
+		var w = new ColonySim(); w.StartNew(ColonySim.Difficulty.Normal);
+		w.NextType = "Flood"; w.Countdown = .01f; w.Advance(2);
+		int flood = w.Hostiles.Count;
+		check(w.SwarmType == "Flood" && flood > ColonySim.SwarmSize(1) * 1.4f, $"a Flood swarm is larger ({flood} hostiles)");
+		check(Array.IndexOf(ColonySim.SwarmTypes, w.NextType) >= 0, $"the next swarm's type is known ahead ({w.NextType})");
+		w.Hostiles.Clear(); w.NextType = "Boss"; w.Countdown = .01f; w.Advance(2);
+		check(w.Hostiles.Exists(h => h.Elite == "boss" && h.Species == "walker"), "a Boss swarm brings one huge Abyss Walker");
+		var e = new ColonySim(); e.StartNew(ColonySim.Difficulty.Normal); e.Researched.Add("era2"); e.Researched.Add("era3"); e.Tick = 60 * 60 * 60;
+		e.NextType = "Mixed"; e.Countdown = .01f; e.Advance(2);
+		check(e.SwarmLevel >= 6 && e.Hostiles.Exists(h => h.Elite is "armoured" or "swift" or "regenerating" or "splitting"), $"from threat 6 some hostiles are elites (threat {e.SwarmLevel})");
+		check(e.Hostiles.Exists(h => h.Species == "spitter"), "Fog Spitters join the swarms from threat 5");
+		var (mix, mixElites) = e.SwarmPreview(e.SwarmLevel, "Mixed"); int previewed = 0; foreach (var (sp0, n0) in mix) { previewed += n0; if (e.Hostiles.FindAll(h => h.Species == sp0).Count != n0) previewed = -999; }
+		check(previewed == e.Hostiles.Count && mixElites == e.Hostiles.FindAll(h => h.Elite != null).Count, $"the incoming-swarm panel shows what lands, by species ({previewed} of {e.Hostiles.Count}, {mixElites} elites)");
+		var sp = Rich(); sp.Build("turret", 0, 0, 0); var post = sp.At(0, 0); var spit = Walker(sp, 22, 0, 200, "spitter"); spit.Damage = 10;
+		for (int i = 0; i < 60 * 15 && post.Hp >= ColonySim.MaxHp(post); i++) sp.Advance();
+		check(post.Hp < ColonySim.MaxHp(post) && MathF.Sqrt(spit.X * spit.X + spit.Z * spit.Z) > ColonySim.MistSight, $"a Fog Spitter in its mist strikes a sentry first, from beyond its sight ({post.Hp:0} HP, spitter at {spit.X:0.0})");
+		sp.Advance(60 * 10);
+		check(spit.Hp < 200, $"spitting gives it away: the sentry answers ({spit.Hp:0} HP left)");
+		var split = Rich(); split.Build("smelter", 30, 0, 0); var sh = Walker(split, 0, 0); sh.Elite = "splitting"; sh.Hp = -1; split.Advance(1);
+		check(split.Hostiles.Count == 3 && split.Hostiles.TrueForAll(h => h.Species == "runner"), "a splitting elite bursts into three runners");
+		var regen = Rich(); regen.Build("smelter", 30, 0, 0); var rg = Walker(regen, 0, 0); rg.Elite = "regenerating"; rg.Hp = 50; regen.Advance(60);
+		check(rg.Hp > 51, $"a regenerating elite heals ({rg.Hp:0.0} HP)");
+
+		// Save and load keep the new state; the research tree locks the new cards in a new game.
+		var sv = Rich(); sv.Build("sorter", 0, 0, 0); sv.At(0, 0).Filter = "rivet"; sv.Build("generator", 0, 10, 0); sv.Build("searchlight", 4, 0, 1);
+		var el = Walker(sv, 30, 30); el.Elite = "armoured"; sv.NextType = "Night";
+		var back = new ColonySim(); back.Load(sv.Save());
+		check(back.At(0, 0).Filter == "rivet" && back.Hostiles.Exists(h => h.Elite == "armoured") && back.NextType == "Night", "save and load keep the sorter's item, elites and the next swarm's type");
+		var fresh = new ColonySim(); fresh.StartNew(ColonySim.Difficulty.Normal);
+		check(fresh.Locked("gate")?.StartsWith("Research Field works") == true && fresh.Locked("shellWorks")?.StartsWith("Research Shells") == true, $"the new buildings are researched first ({fresh.Locked("gate")})");
+	}
+
+	// Field training (beta plan B5): with the tutorial on Relaxed the first swarm waits for an iron drill and a smelter.
+	static void TrainingChecks(Action<bool, string> check)
+	{
+		var t = new ColonySim(); t.StartNew(ColonySim.Difficulty.Easy); t.TrainingWait = true; float c0 = t.Countdown; t.Advance(60 * 60);
+		check(t.Countdown == c0 && t.FirstSwarmWaits, "with the tutorial on Relaxed, the first swarm waits for a drill and a smelter");
+		var spot = t.DrillSpot(0, 0).Value; foreach (var i in ColonySim.Stored) t.Stock[i] = 400; var e1 = t.Build("drill", spot.x, spot.z, 0); var e2 = t.Build("smelter", spot.x + 5, spot.z + 5, 0) ?? null; if (e2 != null) e2 = t.Build("smelter", 8, 8, 0); t.Advance(60);
+		check(t.Countdown < c0 && !t.FirstSwarmWaits, $"and its clock runs once both stand ({e1 ?? "drill ok"}, {e2 ?? "smelter ok"})");
+		var n = new ColonySim(); n.StartNew(ColonySim.Difficulty.Normal); n.TrainingWait = true; float n0 = n.Countdown; n.Advance(60);
+		check(n.Countdown < n0, "on Standard the clock runs from the start");
+	}
+
 	static void ResearchChecks(Action<bool, string> check, ColonySim s)
 	{
 		var unlocked = new List<string>(); bool treeOk = true;
@@ -342,8 +448,45 @@ static class SimChecks
 		check(on.Partner == (10, 12) && on.Note == "Pairs with the bridge 3 tiles ahead", $"a bridge placed behind one shows it pairs ahead ({on.Note})");
 	}
 
+	// A placement probe for planning the bot's layout (IRONHAVEN_PROBE=1): builds the plan for free in the hero colony and in
+	// a new game with the test forest, then lists free strips. Not a check.
+	static void Probe()
+	{
+		var grove = new List<(float, float)>(); for (int i = 0; i < 16; i++) grove.Add((-46 + i % 4, 40 + i / 4));
+		var forest = new List<(float, float)>(grove); var rnd = new Random(5);
+		for (int gi = 0; gi < 25; gi++)
+		{
+			float ga = (float)(rnd.NextDouble() * Math.PI * 2), gr = 30 + (float)rnd.NextDouble() * 140, cx = MathF.Cos(ga) * gr, cz = MathF.Sin(ga) * gr;
+			if (IslandShape.Height(cx, cz) < .35f) continue;
+			for (int i = 0; i < 44; i++)
+			{
+				float tx = cx + (float)(rnd.NextDouble() * 12 - 6), tz = cz + (float)(rnd.NextDouble() * 12 - 6);
+				bool reserved = MathF.Sqrt(tx * tx + tz * tz) < 26 || (tx > 28 && tx < 82 && MathF.Abs(tz + 18) < 8) || (tx > -64 && tx < 50 && tz > 20 && tz < 100)
+					|| (MathF.Abs(tx - IslandShape.CoalX) < 14 && MathF.Abs(tz - IslandShape.CoalZ) < 14) || (MathF.Abs(tx - IslandShape.OreX) < 20 && MathF.Abs(tz - IslandShape.OreZ) < 20)
+					|| (MathF.Abs(tx - IslandShape.CopperX) < 20 && MathF.Abs(tz - IslandShape.CopperZ) < 20);
+				if (!reserved) forest.Add((tx, tz));
+			}
+		}
+		var hero = Peaceful(); hero.SeedFromLayout(); hero.SetTrees(grove);
+		var fresh = new ColonySim(); fresh.StartNew(ColonySim.Difficulty.Normal); fresh.SetTrees(forest);
+		foreach (var (name, s, steps) in new[] { ("hero", hero, Playthrough.Plan(-40, 41)), ("new", fresh, Playthrough.Plan(-40, 41, true)) })
+		{
+			foreach (var st in steps) { var e = s.Build(st.Kind, st.X, st.Z, st.Dir, free: true); if (e != null) Console.WriteLine($"probe {name}: {st.Kind} at {st.X},{st.Z}: {e}"); }
+			// Free strips 5 tall and 36 wide (game tree-free zones: copper street, coal yard, the ring within 18 of the lighthouse).
+			for (int z = -60; z <= 60; z++)
+				for (int x = -60; x <= 60; x += 2)
+				{
+					bool free = true;
+					for (int dx = 0; dx < 36 && free; dx++) for (int dz = 0; dz < 5 && free; dz++) if (s.Blocker("belt", x + dx, z + dz) != null) free = false;
+					if (free) Console.WriteLine($"probe {name}: strip free x {x}..{x + 35}, z {z}..{z + 4}");
+				}
+		}
+	}
+
 	public static void Run(Action<bool, string> check)
 	{
+		if (Environment.GetEnvironmentVariable("IRONHAVEN_PROBE") == "1") { Probe(); return; }
+		if (Environment.GetEnvironmentVariable("IRONHAVEN_ONLY") == "content") { ContentChecks(check); TrainingChecks(check); return; } // quick runs while working on content
 		check(ColonySim.TicksPerSecond == 60 && MathF.Abs(ColonySim.Step - 1f / 60) < 1e-7f, "the simulation runs at 60 ticks per second");
 
 		// The starting factory runs: ore is mined, smelted, carried and stored; gears come off the assemblers.
@@ -381,6 +524,7 @@ static class SimChecks
 				if (k.Recipes != null) foreach (var r in k.Recipes) { if (r.Output == item) made = true; foreach (var (i, _) in r.Inputs) if (i == item) used = true; }
 				foreach (var (i, _) in k.Cost) if (i == item) used = true;
 				if (k.Fuel == item) used = true;
+				if (item == "shell" && k.Role == ColonySim.Role.Turret) used = true; /* mortar ammunition */
 			}
 			check(made && used, $"{item} has a source and a use");
 		}
@@ -420,8 +564,8 @@ static class SimChecks
 		check(p.Stuck == null, $"every planned building could be placed ({p.Stuck ?? "all"})");
 		check(p.Next == p.Steps.Count, $"the scripted player built all {p.Steps.Count} steps ({p.Next})");
 		foreach (var kind in ColonySim.Kinds.Keys) if (kind != "beacon") check(p.Upgraded.Contains(kind), $"{kind} was upgraded at least once");
-		foreach (var item in ColonySim.AllItems) check(p.OnBelts.Contains(item), $"{item} rode a belt");
-		foreach (var res in ColonySim.Stored) check(play.Produced.GetValueOrDefault(res) > 0 && play.Consumed.GetValueOrDefault(res) > 0, $"{res} was obtained and used ({play.Produced.GetValueOrDefault(res):0} in, {play.Consumed.GetValueOrDefault(res)} out)");
+		foreach (var item in ColonySim.AllItems) if (item != "shell") check(p.OnBelts.Contains(item), $"{item} rode a belt"); /* shells come too late for this short run; the max run and the fight checks cover them */
+		foreach (var res in ColonySim.Stored) if (res != "shell") check( /* shells are spent only in a fight: the shells check */play.Produced.GetValueOrDefault(res) > 0 && play.Consumed.GetValueOrDefault(res) > 0, $"{res} was obtained and used ({play.Produced.GetValueOrDefault(res):0} in, {play.Consumed.GetValueOrDefault(res)} out)");
 		check(p.LowestStock >= 0, $"stock never went below zero (lowest {p.LowestStock})");
 
 		// The max goal: from the same start, one building of every type to its top level (21 for belts, 11 otherwise),
@@ -495,6 +639,8 @@ static class SimChecks
 		// once that material has been in storage; the lock never changes what Build allows.
 		var locks = new ColonySim(); locks.StartNew(ColonySim.Difficulty.Normal);
 		var studies = new ColonySim(); studies.StartNew(ColonySim.Difficulty.Normal); ResearchChecks(check, studies);
+		ContentChecks(check);
+		TrainingChecks(check);
 		locks.ResearchRules = false; // the material hint on its own (research is checked above)
 		check(locks.Locked("coalMine") == "Make steel first (Steel foundry, Z → 7)" && locks.Locked("pulseTurret") != null && locks.Locked("drill") == null && locks.Locked("gunTurret") == null,
 			$"a new game locks steel-priced cards and names the foundry ({locks.Locked("coalMine")}); starting materials are open");
@@ -560,7 +706,9 @@ static class SimChecks
 			wp.Play(CampaignHours * 3600); // the campaign: research the tree, build and raise the Great Beacon
 			var hq = win.Buildings.Find(b => b.Kind.Role == ColonySim.Role.Hq);
 			foreach (var m in wp.Milestones) Console.WriteLine($"       {level} {m}");
-			Console.WriteLine($"     {level} from a new game: {win.Time / 3600:0.0} h, swarm {win.Wave}, threat {win.Threat:0.0}, won {win.Won}, {wp.TurretsBuilt} turrets, {wp.WallsBuilt} barricades, {wp.LinesBuilt} lines, plan {wp.Next}/{wp.Steps.Count}, lighthouse {hq?.Hp ?? 0:0} HP, {win.Time:0} s");
+			Console.WriteLine($"     {level} from a new game: {win.Time / 3600:0.0} h, swarm {win.Wave}, threat {win.Threat:0.0}, won {win.Won}, {wp.TurretsBuilt} turrets, {wp.WallsBuilt} barricades, {wp.LinesBuilt} lines, plan {wp.Next}/{wp.Steps.Count}{(wp.Next < wp.Steps.Count ? $" (next {wp.Steps[wp.Next].Kind} at {wp.Steps[wp.Next].X},{wp.Steps[wp.Next].Z}: {win.Blocker(wp.Steps[wp.Next].Kind, wp.Steps[wp.Next].X, wp.Steps[wp.Next].Z) ?? "free"}; {win.Locked(wp.Steps[wp.Next].Kind) ?? "researched"})" : "")}, lighthouse {hq?.Hp ?? 0:0} HP, {win.Time:0} s");
+			foreach (var line in wp.Log) if (line.Contains("cannot build") || line.Contains("line part")) Console.WriteLine("       " + line);
+			foreach (var wk in new[] { "kiln", "rivetPress", "shellWorks", "crusher" }) if (win.Buildings.Find(b => b.Kind.Id == wk) is { } wb) Console.WriteLine($"       {wk} at {wb.X},{wb.Z}: paused {wb.Paused}, {win.Diagnose(wb) ?? "working"}, made {win.Produced.GetValueOrDefault(wb.Kind.Recipes[0].Output)}");
 			if (level == ColonySim.Difficulty.Normal)
 			{
 				// First steps: every goal is met by a won game (the player sees them complete in order).

@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 namespace Ironhaven;
@@ -108,6 +109,26 @@ public partial class HarbourSlice
 			}
 		}
 		colony.CoachCard = Objectives.IsFirstStep(want) ? Objectives.Goals[want].Card : null;
+		// Field training (beta plan B5): a ring on the ground where the step's building should go, also for the steps without a
+		// card. The iron drill goes on the richest ore near the lighthouse; the smelter a few tiles toward home from it.
+		if (want >= 0 && want < TutorialEnd && (markRing == null || !markRing.Visible))
+		{
+			var card = Objectives.Goals[want].Card;
+			if (card == "drill" && sim.DrillSpot(0, 0) is { } ore) { ShowMark(ore.x, ore.z, "Iron drill here"); FrameMark(want, ore.x, ore.z); }
+			else if (card == "smelter" && sim.Buildings.Find(b => b.Kind.Id == "drill") is { } drill)
+			{
+				float len = MathF.Max(1, MathF.Sqrt(drill.X * drill.X + drill.Z * drill.Z));
+				int sx = drill.X - (int)MathF.Round(drill.X / len * 6), sz = drill.Z - (int)MathF.Round(drill.Z / len * 6);
+				if (sim.Blocker("smelter", sx, sz) == null) { ShowMark(sx, sz, "Smelter here"); FrameMark(want, sx, sz); }
+			}
+		}
+	}
+	// The camera goes to a step's ring once, when the step begins (hand test: the drill ring lay off screen).
+	int framedStep = -3;
+	void FrameMark(int step, int x, int z)
+	{
+		if (framedStep == step) return;
+		framedStep = step; camera.Focus = new Vector3(x, camera.Focus.Y, z - 5);
 	}
 	// Coach card buttons: "coachOk" closes the card and lets the game run; "coachSkip" ends the tutorial.
 	bool TutorialAct(string action)

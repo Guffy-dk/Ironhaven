@@ -105,7 +105,7 @@ test('Phase 0: the game makes sound, synthesised in C# with a volume setting',as
  assert.match(combat,/CombatSounds\(sim\.Events\);/,'combat events are heard before they are cleared');
  for(const s of ['Sfx("build")','Sfx("refuse")','Sfx("belt")','Sfx("upgrade")','Sfx("goal")'])assert.ok(view.includes(s),`${s} is played`);
  assert.match(view,/cfg\.SetValue\("audio", "effects", colony\.SoundVolume\)/,'the volume is remembered');
- assert.match(hud,/MenuButton\("", "sound", settingsBox\)/);assert.match(title,/TitleButton\("", "sound", titleSettings\)/);
+ const settings=await read2('godot/scripts/HudSettings.cs');assert.match(settings,/SettingButton\("sound", a\)/,'the volume is on the Audio page');assert.match(title,/titleMain\.Visible = main && !View\.SettingsOpen/,'the title shows the same settings pages');
 });
 
 test('Phase 0: build cards for unseen materials are locked and say what to make',async()=>{

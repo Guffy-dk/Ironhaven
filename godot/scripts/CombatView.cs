@@ -12,7 +12,7 @@ namespace Ironhaven;
 public partial class HarbourSlice
 {
 	// Height of each species' model above its feet at its game scale (for bars and numbers).
-	static readonly Dictionary<string, float> SpeciesTop = new() { ["runner"] = .45f, ["guard"] = .7f, ["walker"] = 3.2f, ["drowned"] = 1.5f };
+	static readonly Dictionary<string, float> SpeciesTop = new() { ["runner"] = .45f, ["guard"] = .7f, ["walker"] = 3.2f, ["drowned"] = 1.5f, ["spitter"] = .65f };
 
 	readonly Dictionary<int, (float sum, Vector3 at, bool building, float since)> damageSums = new();
 	readonly List<(Label3D label, float age)> numbers = new();

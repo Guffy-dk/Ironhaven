@@ -22,11 +22,16 @@ public class ColonyView
 		public float Cycle { get; init; }
 		public string Benefit { get; init; }
 		public bool Rotates { get; init; } = true;
+		public string Filter { get; init; } // a sorter's item (its Sort button)
 		public float PerMinute => Seconds > 0 && Output != null ? Output.Count * 60f / Seconds * Speed : 0;
 	}
 
 	public List<Resource> Resources = new();
 	public int PowerGenerated, PowerLoad, StorageUsed, StorageCapacity;
+	public int PowerStored, PowerStoreCapacity; // accumulators (beta plan B7: power as generation / load / reserve)
+	public float BeamHeading, BeamReach; public bool BeamOn = true; // the lighthouse beam, drawn on the minimap (B7)
+	public string SwarmMix = "";
+	public bool SwarmWaits; // field training: the first swarm waits for a drill and a smelter (B5) // the incoming or attacking swarm by species, e.g. "12 Shore Runners · 3 Shell Guards"
 	public int Wave, FinalWave = 25, Day = 1, HostilesRemaining; public bool Endless; // Endless: after Continue endlessly (B4)
 	public float Countdown, CountdownSpan = 110;
 	public bool Attacking, Paused, AutoLight = true;
@@ -69,6 +74,9 @@ public class ColonyView
 	public List<TechRow> Techs = new(); public bool ResearchOpen; public string ResearchLine = "", ResearchRate = "";
 	public List<SaveSlots.Slot> Slots = new(); public bool SlotsOpen; public string ConfirmSlot, RetryLabel;
 	public string Quality = "High";
+	// Settings pages (beta plan B2).
+	public string SettingsPage = "Display", PanSpeed = "Normal", ZoomSpeed = "Normal";
+	public int UiScale = 100, AutosaveMinutes = 5; public bool ShowFps, EdgePan, PauseUnfocused = true;
 	public int SoundVolume = 66; // effects volume in percent: 0 (off), 33, 66, 100
 	public int MusicVolume = 33, AmbienceVolume = 66; // the same steps (beta plan B1)
 	// The title screen (owner, 1 Dec 2026: "why is there no start menu before you play? no difficulty selector?"):
@@ -78,6 +86,7 @@ public class ColonyView
 	// Group: what is selected, by type, and what upgrading each one level would cost. Box: the drag in screen pixels.
 	// First steps (onboarding): the current goal, its hint, and progress; hidden by the player or once all are met.
 	// Tutorial (Tutorial.cs): chosen on the difficulty screen; one coach card per first-steps goal.
+	public string SwarmType = "Mixed"; public int Elites; // the current or next swarm's type; elites ashore
 	public bool EndlessPick; public float Threat; // the New game page's mode; the threat the next swarm lands with
 	public bool Tutorial, TutorialPick = true, CoachOpen; public int TutorialShown = -2; public string CoachStep, CoachTitle, CoachBody, CoachOk, CoachCard;
 	public bool ShowGoals; public string GoalTitle, GoalHint, GoalChapter = "FIRST STEPS"; public int GoalDone, GoalCount, GoalIndex;
@@ -97,7 +106,7 @@ public static class BuildCatalog
 	public record Card(string Type, string Name, string Icon, Dictionary<string, int> Cost);
 	public static readonly (string Id, string Key, string Label)[] Tabs =
 	{
-		("industry", "N", "Industry"), ("fabrication", "J", "Fabrication"), ("production", "Z", "Production"),
+		("industry", "N", "Industry"), ("production", "Z", "Production"), ("fabrication", "J", "Fabrication"),
 		("defense", "X", "Defense"), ("power", "C", "Power"), ("logistics", "V", "Logistics"),
 	};
 	// Cards come from the simulation's content, so names, icons and prices always match what building costs.
@@ -111,12 +120,13 @@ public static class BuildCatalog
 		["production"] = new[] { K("drill"), K("copperDrill"), K("coalMine"), K("smelter"), K("assembler"), K("sawmill"), K("foundry"), K("circuitLab"), K("componentFactory"), K("researchOffice") },
 		["defense"] = new[]
 		{
-			K("turret"), K("gunTurret"), K("mortar"), K("pulseTurret"), K("wall"),
+			K("turret"), K("gunTurret"), K("mortar"), K("pulseTurret"), K("wall"), K("gate"), K("spikeTrap"), K("tarTrap"),
 			new("repair", "Repair", "repair", new() { ["wood"] = 4, ["plate"] = 2 }), new("demolish", "Dismantle", "demolish", new()),
 		},
-		["power"] = new[] { K("generator"), K("coalGenerator"), K("lamp"), K("beacon") },
-		["logistics"] = new[] { K("belt"), K("bridge"), K("warehouse"), K("splitter") },
+		["power"] = new[] { K("generator"), K("coalGenerator"), K("lamp"), K("searchlight"), K("accumulator"), K("beacon") },
+		["logistics"] = new[] { K("belt"), K("bridge"), K("warehouse"), K("splitter"), K("sorter"), K("overflow") },
 		["industry"] = System.Array.Empty<Card>(),
-		["fabrication"] = System.Array.Empty<Card>(),
+		// Content wave 1: processing machines (charcoal, crushed ore, rivets, shells).
+		["fabrication"] = new[] { K("kiln"), K("crusher"), K("rivetPress"), K("shellWorks") },
 	};
 }

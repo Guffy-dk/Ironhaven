@@ -27,7 +27,7 @@ public class ColonySim
 	public static readonly (int dx, int dz)[] Dirs = { (1, 0), (0, 1), (-1, 0), (0, -1) }; // east, south, west, north
 
 	// ---------- content (0.22 values; 3×3 costs ×3 and 5×5 ×6, as the prototype) ----------
-	public enum Role { Hq, Belt, Extractor, Machine, Storage, Generator, Splitter, Turret, Wall, Lamp, Project }
+	public enum Role { Hq, Belt, Extractor, Machine, Storage, Generator, Splitter, Turret, Wall, Lamp, Project, Trap }
 	public record Recipe((string Item, int Count)[] Inputs, string Output, int OutputCount, float Seconds);
 	public record Weapon(float Damage, float Range, float Interval, float Splash = 0, int ShotsPerGear = 0);
 	public record Kind(string Id, string Name, string Icon, Role Role, int Size, int Hp, (string Item, int Count)[] Cost,
@@ -49,7 +49,7 @@ public class ColonySim
 		// Sawmill: 3 wood per 3 s × sqrt(trees within 5 tiles / 6); with nothing at its outlet the wood goes to storage.
 		["sawmill"] = new("sawmill", "Sawmill", "sawmill", Role.Extractor, 3, 180, C(("plate", 36)), R(Mine("wood", 3f, 3))),
 		// One smelter does both ores, in arrival order (0.22).
-		["smelter"] = new("smelter", "Smelter", "smelter", Role.Machine, 3, 250, C(("wood", 36), ("plate", 36)), R(new Recipe(new[] { ("ore", 1) }, "plate", 1, 1.6f), new Recipe(new[] { ("copperOre", 1) }, "copper", 1, 2f)), .25f, Power: 3),
+		["smelter"] = new("smelter", "Smelter", "smelter", Role.Machine, 3, 250, C(("wood", 36), ("plate", 36)), R(new Recipe(new[] { ("ore", 1) }, "plate", 1, 1.6f), new Recipe(new[] { ("copperOre", 1) }, "copper", 1, 2f), new Recipe(new[] { ("crushedOre", 2) }, "plate", 3, 2.4f)), .25f, Power: 3),
 		["assembler"] = new("assembler", "Assembler", "assembler", Role.Machine, 3, 220, C(("wood", 45), ("plate", 75)), R(new Recipe(new[] { ("plate", 2) }, "gear", 1, 2.4f)), Power: 4),
 		["foundry"] = new("foundry", "Steel foundry", "steel", Role.Machine, 3, 300, C(("plate", 90), ("gear", 15)), R(new Recipe(new[] { ("plate", 3) }, "steel", 1, 3.5f)), Power: 4),
 		["circuitLab"] = new("circuitLab", "Circuit assembler", "circuit", Role.Machine, 3, 240, C(("plate", 75), ("gear", 15)), R(new Recipe(new[] { ("copper", 2), ("plate", 1) }, "circuit", 1, 4f)), .2f, Power: 4),
@@ -69,6 +69,29 @@ public class ColonySim
 		["mortar"] = new("mortar", "Mortar turret", "mortar", Role.Turret, 1, 315, C(("plate", 40), ("steel", 18), ("circuit", 6), ("gear", 8)), Power: 6, Weapon: new(45, 12, 1.14f, 2.25f, 4)),
 		["pulseTurret"] = new("pulseTurret", "Pulse turret", "pulseTurret", Role.Turret, 1, 360, C(("plate", 45), ("steel", 20), ("circuit", 15), ("module", 4)), Power: 9, Weapon: new(31, 7, .4f, 1.6f)),
 		["wall"] = new("wall", "Barricade", "wall", Role.Wall, 1, 700, C(("wood", 5), ("plate", 2))),
+		// Content wave 1 (owner-approved order, 2 Dec 2026: docs/plans/CONTENT_IDEAS.md 16, 17, 28, 29, 30, 1, 2, 10, 15, 22).
+		// Each is optional for winning; each has its research. Models are stand-ins until the art gate (known issue).
+		// Sorter: the chosen item goes straight on, everything else to the sides (it learns the first item it sees).
+		["sorter"] = new("sorter", "Sorter", "sorter", Role.Splitter, 1, 160, C(("wood", 2), ("plate", 8), ("gear", 3))),
+		// Overflow gate: straight on first; to the sides only when the way ahead is full.
+		["overflow"] = new("overflow", "Overflow gate", "overflow", Role.Splitter, 1, 160, C(("wood", 2), ("plate", 8), ("gear", 2))),
+		// Gate: a belt tile in a barricade line. Items ride through it; hostiles must break it like a barricade.
+		["gate"] = new("gate", "Gate", "gate", Role.Belt, 1, 900, C(("wood", 8), ("plate", 6), ("rivet", 6))),
+		// Searchlight: a powered cone 22 tiles long that turns to follow the nearest hostile; light slows and reveals.
+		["searchlight"] = new("searchlight", "Searchlight", "searchlight", Role.Lamp, 1, 160, C(("plate", 30), ("rivet", 10), ("circuit", 4)), Power: 5),
+		// Floor traps, walked over and used up: spikes hurt each hostile that steps in, tar slows it for a while.
+		["spikeTrap"] = new("spikeTrap", "Spike pit", "spikes", Role.Trap, 1, 60, C(("wood", 6), ("plate", 6), ("rivet", 4)), MaxLevel: 5),
+		["tarTrap"] = new("tarTrap", "Tar trap", "tar", Role.Trap, 1, 60, C(("wood", 10), ("charcoal", 4)), MaxLevel: 5),
+		// Charcoal kiln: wood → charcoal, which wood generators burn first (one charcoal lasts as long as 3.75 wood).
+		["kiln"] = new("kiln", "Charcoal kiln", "kiln", Role.Machine, 3, 240, C(("wood", 60), ("plate", 30)), R(new Recipe(new[] { ("wood", 3) }, "charcoal", 1, 6f))),
+		// Ore crusher: iron ore → crushed ore; a smelter makes 3 plates from 2 crushed ore (1.5×).
+		["crusher"] = new("crusher", "Ore crusher", "crusher", Role.Machine, 3, 260, C(("wood", 30), ("plate", 75), ("gear", 10)), R(new Recipe(new[] { ("ore", 1) }, "crushedOre", 1, 1.2f)), Power: 4),
+		// Rivet press: 1 plate → 3 rivets, fast; the new buildings are priced in rivets.
+		["rivetPress"] = new("rivetPress", "Rivet press", "rivet", Role.Machine, 3, 220, C(("wood", 30), ("plate", 60)), R(new Recipe(new[] { ("plate", 1) }, "rivet", 3, 1.6f)), Power: 3),
+		// Shell works: steel + charcoal → shells; a mortar loads 10 shots from a shell (4 from a gear) and prefers shells.
+		["shellWorks"] = new("shellWorks", "Shell works", "shell", Role.Machine, 3, 280, C(("plate", 90), ("steel", 24), ("rivet", 20)), R(new Recipe(new[] { ("steel", 1), ("charcoal", 2) }, "shell", 2, 4f)), Power: 4),
+		// Accumulator: charges from spare power in the calm and gives up to 60 power when the load is more than the supply.
+		["accumulator"] = new("accumulator", "Accumulator", "accumulator", Role.Generator, 3, 300, C(("plate", 90), ("copper", 60), ("rivet", 30), ("circuit", 12)), Supply: 60),
 		// The Great Beacon (owner-approved design §4.1, 2 Dec 2026): the campaign's goal. Built once research allows it, then
 		// raised stage by stage (its levels); the last stage wins the campaign. Swarms make for it before the lighthouse.
 		["beacon"] = new("beacon", "Great Beacon", "hq", Role.Project, 5, 9000, C(("plate", 400), ("steel", 200), ("circuit", 120), ("module", 60)), MaxLevel: BeaconStages),
@@ -79,8 +102,8 @@ public class ColonySim
 			R(new Recipe(new[] { ("plate", 2), ("gear", 1) }, Research1, 1, 32f), new Recipe(new[] { ("steel", 1), ("circuit", 1) }, Research2, 1, 48f), new Recipe(new[] { ("module", 1), ("steel", 2) }, Research3, 1, 72f)), .2f, Power: 4),
 	};
 	// Items that count in shared storage; ore and copper ore travel on belts only (0.22).
-	public static readonly string[] Stored = { "wood", "plate", "gear", "copper", "steel", "circuit", "module", "coal" };
-	public static readonly string[] AllItems = { "wood", "ore", "copperOre", "coal", "plate", "copper", "gear", "steel", "circuit", "module" };
+	public static readonly string[] Stored = { "wood", "plate", "gear", "copper", "steel", "circuit", "module", "coal", "charcoal", "rivet", "shell" };
+	public static readonly string[] AllItems = { "wood", "ore", "copperOre", "coal", "plate", "copper", "gear", "steel", "circuit", "module", "crushedOre", "charcoal", "rivet", "shell" };
 
 	// ---------- state ----------
 	public class Cargo { public string Item; public float Pos, PrevX, PrevZ, X, Z; }
@@ -103,12 +126,16 @@ public class ColonySim
 		public bool OffRamp;                        // bridge: the far end of a pair
 		public float LastHit = float.NegativeInfinity; // simulated time of the last blow it took (repair waits RepairCalm after it)
 		public int TargetId;                        // turret's current target (presentation)
+		public string Filter;                       // sorter: the item that goes straight on (null: the first item it sees)
+		public float Aim;                           // searchlight: where its cone points (radians, x = cos, z = sin)
 		public int Size => Kind.Size;
 	}
 	public class Hostile
 	{
 		public int Id; public string Species; public float X, Z, PrevX, PrevZ, Hp, MaxHp, Speed, Damage, Cooldown, Light = 1;
 		public int TargetId; public bool Attacking, CoreHunter, Hit, IsLit;
+		public string Elite;                        // null, or a mutator: armoured, swift, regenerating, splitting, boss
+		public int TrapId; public float Slow, Revealed; // the last trap it stepped in; seconds of tar left; seconds a spitter stays seen after spitting
 	}
 
 	public readonly Dictionary<string, int> Stock = new();
@@ -126,6 +153,9 @@ public class ColonySim
 	// Swarms (0.22 standard difficulty): 120 s to prepare, then a swarm every 110 s, each from another side.
 	public const float PrepSeconds = 120, IntervalSeconds = 110;
 	public int Wave; public float Countdown = PrepSeconds; public bool Won, Lost; public int SwarmSide = 1;
+	// Field training (beta plan B5): with the tutorial on Relaxed, the first swarm waits until an iron drill and a smelter stand.
+	public bool TrainingWait;
+	public bool FirstSwarmWaits => TrainingWait && Wave == 0 && Level == Difficulty.Easy && !(Buildings.Exists(b => b.Kind.Id == "drill") && Buildings.Exists(b => b.Kind.Id == "smelter"));
 	public readonly HashSet<int> GoalsMet = new(); // goals once met stay met (Objectives.Progress); saved
 	public static readonly string[] Sides = { "West", "North", "East", "South", "North-east", "South-east", "South-west", "North-west" };
 	public static readonly float[] SideBearing = { MathF.PI, -MathF.PI / 2, 0, MathF.PI / 2, -MathF.PI / 4, MathF.PI / 4, 3 * MathF.PI / 4, -3 * MathF.PI / 4 };
@@ -286,8 +316,9 @@ public class ColonySim
 	{
 		["gear"] = "Assembler, Z → 5", ["copper"] = "a smelter fed by a copper drill, Z → 2", ["steel"] = "Steel foundry, Z → 7",
 		["circuit"] = "Circuit assembler, Z → 8", ["module"] = "Component factory, Z → 9", ["coal"] = "Coal mine, Z → 3",
+		["charcoal"] = "Charcoal kiln, Z", ["rivet"] = "Rivet press, Z", ["shell"] = "Shell works, Z",
 	};
-	public static string ItemPlural(string item) => item switch { "module" => "components", "circuit" => "circuits", "gear" => "gears", "plate" => "plates", _ => item };
+	public static string ItemPlural(string item) => item switch { "module" => "components", "circuit" => "circuits", "gear" => "gears", "plate" => "plates", "rivet" => "rivets", "shell" => "shells", _ => item };
 	readonly HashSet<string> seen = new(); // once seen, a material stays seen (a card does not lock again when it is spent)
 	public bool Seen(string item) { if (seen.Contains(item)) return true; if (Stock.GetValueOrDefault(item) > 0 || Produced.GetValueOrDefault(item) > 0 || Consumed.GetValueOrDefault(item) > 0) { seen.Add(item); return true; } return false; }
 	public string Locked(string kind)
@@ -322,6 +353,8 @@ public class ColonySim
 		if (unpack && --Packed[kind] == 0) Packed.Remove(kind);
 		var b = new Building { Id = nextId++, Kind = k, X = x, Z = z, Dir = ((dir % 4) + 4) % 4, Level = level, Unpacked = unpack };
 		b.Hp = MaxHp(b);
+		if (k.Role == Role.Trap) b.Shots = TrapCharges(b);
+		if (k.Id == "searchlight") b.Aim = MathF.Atan2(Dirs[b.Dir].dz, Dirs[b.Dir].dx);
 		if (k.Role == Role.Machine) b.InDir = (b.Dir + 2) % 4; // input behind, output ahead
 		foreach (var t in Footprint(x, z, k.Size)) { cells[t] = b; if (k.Deposit != null && Deposits.ItemAt(t.x, t.z) == k.Deposit) b.DepositTiles++; }
 		b.Trees = TreesNear(x, z);
@@ -398,6 +431,13 @@ public class ColonySim
 		Changed?.Invoke(b);
 	}
 	public void TogglePause(int id) { var b = Find(id); if (b != null) { b.Paused = !b.Paused; Changed?.Invoke(b); } }
+	// The sorter's item: the next item in the list after the current one (the inspector's Sort button).
+	public void CycleFilter(int id)
+	{
+		var b = Find(id); if (b == null || b.Kind.Id != "sorter") return;
+		int i = b.Filter == null ? -1 : Array.IndexOf(AllItems, b.Filter);
+		b.Filter = AllItems[(i + 1) % AllItems.Length]; Changed?.Invoke(b);
+	}
 
 	// Repair (0.22): 4 wood + 2 plate restore 300 HP. Not under attack (owner, 29 Nov 2026: "buildings should not be
 	// repaired while being damaged; no damage taken within 3 seconds").
@@ -451,6 +491,7 @@ public class ColonySim
 		if (!Pay(cost)) return Shortage(cost);
 		float hpShare = b.Hp / MaxHp(b);
 		b.Level++; b.Hp = MaxHp(b) * hpShare;
+		if (b.Kind.Role == Role.Trap) b.Shots = TrapCharges(b); // an upgrade also re-arms a trap
 		if (b.Kind.Role == Role.Project && b.Level >= b.Kind.MaxLevel && !Endless) { Won = true; Victory = true; }
 		if (b.Kind.Id == "bridge") LinkBridges(); // a higher level reaches further
 		Changed?.Invoke(b);
@@ -484,10 +525,18 @@ public class ColonySim
 		new("steelmaking", "Steelmaking", 1, 20, None, new[] { "foundry" }, "Steel foundry"),
 		new("electrics", "Electrics", 1, 20, None, new[] { "circuitLab", "lamp" }, "Circuit assembler and harbor lamp"),
 		new("bridges", "Belt bridges", 1, 15, None, new[] { "bridge" }, "Belt bridge"),
+		new("sorting", "Sorting", 1, 15, None, new[] { "sorter", "overflow" }, "Sorter and overflow gate"),
+		new("fieldworks", "Field works", 1, 15, None, new[] { "spikeTrap", "tarTrap", "gate" }, "Spike pit, tar trap and gate"),
+		new("charcoal", "Charcoal burning", 1, 15, None, new[] { "kiln" }, "Charcoal kiln: charcoal fuels wood generators"),
+		new("rivets", "Rivets", 1, 20, None, new[] { "rivetPress" }, "Rivet press"),
+		new("crushing", "Ore crushing", 1, 20, new[] { "steelmaking" }, new[] { "crusher" }, "Ore crusher: 1.5× plates from crushed ore"),
+		new("searchlights", "Searchlights", 1, 25, new[] { "electrics", "rivets" }, new[] { "searchlight" }, "Searchlight"),
 		new("coalPower", "Coal power", 2, 40, new[] { "steelmaking", "electrics" }, new[] { "coalMine", "coalGenerator" }, "Coal mine and coal generator"),
 		new("storage", "Storage", 2, 30, new[] { "steelmaking", "electrics" }, None, "Storage holds 50 % more of every item"),
 		new("artillery", "Artillery", 2, 50, new[] { "coalPower" }, new[] { "mortar" }, "Mortar turret"),
 		new("components", "Components", 2, 60, new[] { "coalPower" }, new[] { "componentFactory" }, "Component factory"),
+		new("shells", "Shells", 2, 45, new[] { "artillery", "charcoal", "rivets" }, new[] { "shellWorks" }, "Shell works: mortar ammunition"),
+		new("accumulators", "Accumulators", 2, 45, new[] { "coalPower", "rivets" }, new[] { "accumulator" }, "Accumulator"),
 		new("era2", "Era II: Brick and riveted iron", 2, 200, new[] { "steelmaking", "electrics" }, None, "Upgrade levels 5–8 (belts 8–14)"),
 		new("pulse", "Pulse weapons", 3, 80, new[] { "components" }, new[] { "pulseTurret" }, "Pulse turret"),
 		new("era3", "Era III: Concrete and steel", 3, 400, new[] { "era2", "components" }, None, "Upgrade levels 9–11 (belts 15–21)"),
@@ -607,22 +656,39 @@ public class ColonySim
 
 	void UpdatePower()
 	{
-		PowerSupply = 0; PowerLoad = 0; lamps.Clear();
+		PowerSupply = 0; PowerLoad = 0; lamps.Clear(); accumulators.Clear();
 		foreach (var b in Buildings)
 		{
 			if (b.Kind.Role == Role.Lamp) lamps.Add(b);
+			if (b.Kind.Id == "accumulator") { accumulators.Add(b); continue; }
 			if (b.Kind.Role == Role.Hq) PowerSupply += b.Kind.Supply + 10 * (b.Level - 1);
 			else if (b.Kind.Role == Role.Generator)
 			{
-				// Burn fuel from shared storage; a generator without fuel (or paused) gives nothing.
+				// Burn fuel from shared storage; a generator without fuel (or paused) gives nothing. Wood generators burn
+				// charcoal first (one charcoal lasts as long as 3.75 wood).
+				if (!b.Paused && b.Fuel <= 0 && b.Kind.Fuel == "wood" && Stock["charcoal"] > 0) { Spend("charcoal", 1); b.Fuel += 3.75f * b.Kind.FuelSeconds / (1 + .12f * (b.Level - 1)); }
 				if (!b.Paused && b.Fuel <= 0 && Stock[b.Kind.Fuel] > 0) { Spend(b.Kind.Fuel, 1); b.Fuel += b.Kind.FuelSeconds / (1 + .12f * (b.Level - 1)); }
 				b.Working = !b.Paused && b.Fuel > 0;
 				if (b.Working) { b.Fuel -= Step; PowerSupply += b.Kind.Supply * (1 + .3f * (b.Level - 1)); }
 			}
 			else PowerLoad += PowerUse(b);
 		}
+		// Accumulators: spare power charges them; a shortfall draws them down, each up to its rate.
+		float spare = PowerSupply - PowerLoad;
+		foreach (var a in accumulators)
+		{
+			float rate = AccumulatorRate(a), room = AccumulatorCapacity(a) - a.Fuel;
+			if (a.Paused) { a.Working = false; continue; }
+			if (spare > 0 && room > 0) { float take = MathF.Min(MathF.Min(spare, rate), room / Step); a.Fuel += take * Step; spare -= take; a.Working = false; }
+			else if (spare < 0 && a.Fuel > 0) { float give = MathF.Min(MathF.Min(-spare, rate), a.Fuel / Step); a.Fuel -= give * Step; spare += give; PowerSupply += give; a.Working = give > 0; }
+			else a.Working = false;
+		}
 		PowerFactor = PowerLoad <= 0 ? 1 : MathF.Min(1, PowerSupply / PowerLoad);
 	}
+	readonly List<Building> accumulators = new(); // accumulators, gathered with the power each step
+	public static float AccumulatorRate(Building b) => b.Kind.Supply * (1 + .3f * (b.Level - 1));
+	public static float AccumulatorCapacity(Building b) => 9000 * (1 + .25f * (b.Level - 1)); // 60 power for 150 s at level 1
+	public static int TrapCharges(Building b) => b.Kind.Id == "tarTrap" ? 20 + 5 * (b.Level - 1) : 8 + 2 * (b.Level - 1);
 	float PowerOf(Building b) => b.Kind.Power > 0 ? PowerFactor : 1;
 
 	void Extract(Building b)
@@ -648,15 +714,18 @@ public class ColonySim
 	{
 		["ore"] = "iron ore", ["copperOre"] = "copper ore", ["coal"] = "coal", ["wood"] = "wood", ["plate"] = "iron plates", ["copper"] = "copper",
 		["gear"] = "gears", ["steel"] = "steel", ["circuit"] = "circuits", ["module"] = "components",
+		["crushedOre"] = "crushed ore", ["charcoal"] = "charcoal", ["rivet"] = "rivets", ["shell"] = "shells",
 	};
 	static string Words(string item) => ItemWords.GetValueOrDefault(item, item);
 	public string Diagnose(Building b)
 	{
 		var k = b.Kind;
 		if (b.Paused) return "Paused: P resumes it.";
-		if (k.Weapon is { ShotsPerGear: > 0 } && b.Shots <= 0 && Stock.GetValueOrDefault("gear") <= 0)
-			return "Out of ammunition: it loads gears from storage and storage has none. An assembler makes gears.";
-		if (k.Role == Role.Generator && !b.Working && Stock.GetValueOrDefault(k.Fuel) <= 0) return $"No {Words(k.Fuel)} in storage to burn.";
+		if (k.Weapon is { ShotsPerGear: > 0 } && b.Shots <= 0 && Stock.GetValueOrDefault("gear") <= 0 && !(k.Id == "mortar" && Stock.GetValueOrDefault("shell") > 0))
+			return k.Id == "mortar" ? "Out of ammunition: it loads shells or gears from storage and storage has none." : "Out of ammunition: it loads gears from storage and storage has none. An assembler makes gears.";
+		if (k.Id == "accumulator") return b.Fuel <= 0 ? "Empty: it charges when the colony makes more power than it uses." : null;
+		if (k.Role == Role.Trap) return null;
+		if (k.Role == Role.Generator && !b.Working && Stock.GetValueOrDefault(k.Fuel) <= 0 && !(k.Fuel == "wood" && Stock["charcoal"] > 0)) return $"No {Words(k.Fuel)} in storage to burn.";
 		if ((k.Power > 0 || k.Role == Role.Lamp) && PowerFactor < 1)
 			return $"Power short: {PowerSupply:0} made for {PowerLoad:0} used, so it runs at {PowerFactor:P0}. Build or upgrade a generator.";
 		if (k.Role == Role.Extractor && IsSawmill(k) && b.Trees == 0) return "No trees within 5 tiles: move it (M) next to a grove.";
@@ -845,6 +914,22 @@ public class ColonySim
 	{
 		string item = null; foreach (var (k, v) in b.Held) if (v > 0) { item = k; break; }
 		if (item == null) { b.Held.Clear(); return; }
+		if (b.Kind.Id is "sorter" or "overflow")
+		{
+			// Sorter: its item straight on, the rest left and right in turn. Overflow: straight on, else a side.
+			if (b.Kind.Id == "sorter" && b.Filter == null) b.Filter = item;
+			bool straight = b.Kind.Id == "overflow" || item == b.Filter;
+			var (fx, fz) = Dirs[b.Dir];
+			if (straight && Offer(b, b.X + fx, b.Z + fz, item)) { if (--b.Held[item] == 0) b.Held.Remove(item); return; }
+			if (b.Kind.Id == "sorter" && straight) return; // its item waits for the way ahead
+			for (int t = 0; t < 2; t++)
+			{
+				int dir = (b.Dir + (b.Turn % 2 == 0 ? 3 : 1)) % 4; b.Turn = (b.Turn + 1) % 2;
+				var (dx, dz) = Dirs[dir];
+				if (Offer(b, b.X + dx, b.Z + dz, item)) { if (--b.Held[item] == 0) b.Held.Remove(item); return; }
+			}
+			return;
+		}
 		for (int t = 0; t < 3; t++)
 		{
 			int dir = (b.Dir + (b.Turn == 0 ? 0 : b.Turn == 1 ? 3 : 1)) % 4; b.Turn = (b.Turn + 1) % 3;
@@ -859,7 +944,25 @@ public class ColonySim
 	public static readonly (string Species, float Health, float Speed, float Damage)[] Species =
 	{
 		("runner", 1f, 1.6f, 10), ("guard", 2.2f, 1.0f, 12), ("walker", 3.2f, .8f, 24), ("drowned", 1.4f, 1.2f, 28),
+		// Fog Spitter (beta plan B7): spits at turrets from 8 tiles, outside most guns' reach unless light finds it.
+		("spitter", 1.3f, 1.1f, 16),
 	};
+	public const float SpitRange = 8, MistSight = 5;
+	// Swarm types (content wave, CONTENT_IDEAS "swarm ideas"): each swarm has a purpose, announced while the next one
+	// is coming. Raid: fast runners at the industry. Siege: guards and walkers, tougher. Flood: many and weak. Night: the
+	// light reaches half as far. Boss: every fifth swarm from threat 4, one huge walker with a smaller escort.
+	public static readonly string[] SwarmTypes = { "Mixed", "Raid", "Siege", "Flood", "Night", "Boss" };
+	public string SwarmType = "Mixed", NextType = "Mixed";
+	public bool NightSwarm => SwarmType == "Night" && Hostiles.Count > 0;
+	string PickType(int wave, float threat)
+	{
+		if (threat < 3) return "Mixed";
+		if (wave % 5 == 0 && threat >= 4) return "Boss";
+		return SwarmTypes[rng.Next(5)];
+	}
+	// Elites (from threat 6): one in twelve carries a mutator. Armoured takes half damage unless lit; swift is half again
+	// as fast; regenerating heals; splitting bursts into three runners when it dies.
+	public static readonly string[] Mutators = { "armoured", "swift", "regenerating", "splitting" };
 
 	void Swarms()
 	{
@@ -871,14 +974,25 @@ public class ColonySim
 			// The next swarm's clock runs once the last one is beaten (owner backlog: the old Standard counted 110 s from the
 			// end of a fight), so a long fight never eats the time to rebuild.
 			float before = Countdown;
-			if (Hostiles.Count == 0 || Wave == 0) Countdown -= Step;
+			if ((Hostiles.Count == 0 || Wave == 0) && !FirstSwarmWaits) Countdown -= Step;
 			if (before > CheckpointLead && Countdown <= CheckpointLead && Hostiles.Count == 0) CheckpointWanted = true;
 			if (Countdown <= 0) Spawn();
 		}
+		AimSearchlights();
 		foreach (var h in Hostiles) MoveHostile(h);
 		foreach (var b in Buildings) if (b.Kind.Role == Role.Turret) Fire(b);
-		foreach (var h in Hostiles) if (h.Hp <= 0) Emit(Combat.HostileDied, h.Id, h.X, h.Z, 0, 0);
+		List<Hostile> burst = null;
+		foreach (var h in Hostiles)
+			if (h.Hp <= 0)
+			{
+				Emit(Combat.HostileDied, h.Id, h.X, h.Z, 0, 0);
+				if (h.Elite == "splitting") for (int i = 0; i < 3; i++)
+						(burst ??= new()).Add(new Hostile { Id = nextHostile++, Species = "runner", X = h.X + (i - 1) * .4f, Z = h.Z + .3f * i, PrevX = h.X, PrevZ = h.Z, Hp = h.MaxHp * .2f, MaxHp = h.MaxHp * .2f, Speed = Species[0].Speed * 1.1f, Damage = h.Damage * .4f, Cooldown = .3f * i });
+			}
 		Hostiles.RemoveAll(h => h.Hp <= 0);
+		if (burst != null) Hostiles.AddRange(burst);
+		// Spent traps are gone.
+		foreach (var b in Buildings) if (b.Kind.Role == Role.Trap && b.Shots <= 0) b.Hp = 0;
 		// Destroyed buildings fall; the lighthouse falling loses the colony.
 		for (int i = Buildings.Count - 1; i >= 0; i--)
 			if (Buildings[i].Hp <= 0)
@@ -907,8 +1021,12 @@ public class ColonySim
 		WaveSide = SwarmSide;
 		float bearing = SideBearing[SwarmSide];
 		int lv = SwarmLevel = Math.Max(1, (int)MathF.Floor(Threat));
-		int count = (int)MathF.Round(SwarmSize(lv) * Rule.Count);
-		float health = SwarmHealth(lv) * (1 + .03f * (lv - 1)) * Rule.Health, damage = (1 + .018f * (lv - 1)) * Rule.Damage;
+		SwarmType = NextType;
+		float countBy = SwarmType switch { "Raid" => .9f, "Siege" => .7f, "Flood" => 1.6f, "Boss" => .6f, _ => 1f };
+		float healthBy = SwarmType switch { "Siege" => 1.3f, "Flood" => .6f, _ => 1f };
+		int count = Math.Max(1, (int)MathF.Round(SwarmSize(lv) * Rule.Count * countBy));
+		float health = SwarmHealth(lv) * (1 + .03f * (lv - 1)) * Rule.Health * healthBy, damage = (1 + .018f * (lv - 1)) * Rule.Damage;
+		int start = Hostiles.Count;
 		for (int i = 0; i < count; i++)
 		{
 			// Landings around the attack bearing, on the shore (0.22: ±0.18 rad).
@@ -916,16 +1034,71 @@ public class ColonySim
 			while (r < IslandShape.Radius * 1.3f && IslandShape.Height(MathF.Cos(a) * r, MathF.Sin(a) * r) > 0) r += 2;
 			r -= 3;
 			// The mix grows with the waves: runners first, then guards, walkers and lighthouse-hunting drowned.
-			int s = lv < 3 ? 0 : (i % 7 == 6 && lv >= 6) ? 2 : (i % 5 == 4) ? 1 : (i % 11 == 10 && lv >= 4) ? 3 : 0;
-			var sp = Species[s];
+			var sp = Species[SpeciesIndex(i, lv, SwarmType)];
 			float x = MathF.Cos(a) * r, z = MathF.Sin(a) * r;
 			Hostiles.Add(new Hostile
 			{
 				Id = nextHostile++, Species = sp.Species, X = x, Z = z, PrevX = x, PrevZ = z, Hp = health * sp.Health * WalkerEase(sp.Species), MaxHp = health * sp.Health * WalkerEase(sp.Species),
-				Speed = sp.Speed * (1 + .03f * (i % 4) + .015f * lv), Damage = sp.Damage * damage, CoreHunter = sp.Species == "drowned", Cooldown = (i % 5) * .15f,
+				Speed = sp.Speed * (1 + .03f * (i % 4) + .015f * lv) * (SwarmType == "Raid" ? 1.15f : 1f), Damage = sp.Damage * damage, CoreHunter = sp.Species == "drowned", Cooldown = (i % 5) * .15f,
 			});
+			var made = Hostiles[^1];
+			if (lv >= 6 && i % 12 == 11)
+			{
+				made.Elite = Mutators[(i / 12 + Wave) % Mutators.Length];
+				made.Hp = made.MaxHp *= 1.8f;
+				if (made.Elite == "swift") made.Speed *= 1.5f;
+			}
+		}
+		if (SwarmType == "Boss")
+		{
+			// One huge Abyss Walker leads the escort.
+			var lead = Hostiles[start];
+			Hostiles.Add(new Hostile { Id = nextHostile++, Species = "walker", Elite = "boss", X = lead.X, Z = lead.Z, PrevX = lead.X, PrevZ = lead.Z, Hp = health * Species[2].Health * 15, MaxHp = health * Species[2].Health * 15, Speed = Species[2].Speed * .85f, Damage = Species[2].Damage * damage * 3, Cooldown = 1 });
 		}
 		SwarmSide = (SwarmSide + 3) % 8; // the next swarm comes from elsewhere
+		NextType = PickType(Wave + 1, Threat + Rule.Interval / 60f / ThreatMinutes);
+	}
+	// The mix grows with the waves: runners first, then guards, walkers, lighthouse-hunting drowned and spitters.
+	static int SpeciesIndex(int i, int lv, string type)
+	{
+		int s = lv < 3 ? 0 : (i % 7 == 6 && lv >= 6) ? 2 : (i % 5 == 4) ? 1 : (i % 11 == 10 && lv >= 4) ? 3 : (i % 9 == 8 && lv >= 5) ? 4 : 0;
+		if (type == "Raid") s = s == 4 ? 4 : 0;
+		else if (type == "Siege") s = i % 3 == 2 && lv >= 4 ? 2 : 1;
+		return s;
+	}
+	// What a swarm of this threat and type brings, by species (beta plan B7: the incoming-swarm panel), the way Spawn makes it.
+	public (List<(string Species, int Count)> Mix, int Elites) SwarmPreview(int lv, string type)
+	{
+		lv = Math.Max(1, lv);
+		float countBy = type switch { "Raid" => .9f, "Siege" => .7f, "Flood" => 1.6f, "Boss" => .6f, _ => 1f };
+		int count = Math.Max(1, (int)MathF.Round(SwarmSize(lv) * Rule.Count * countBy)), elites = 0;
+		var by = new int[Species.Length];
+		for (int i = 0; i < count; i++) { by[SpeciesIndex(i, lv, type)]++; if (lv >= 6 && i % 12 == 11) elites++; }
+		if (type == "Boss") { by[2]++; elites++; }
+		var mix = new List<(string, int)>();
+		for (int s = 0; s < by.Length; s++) if (by[s] > 0) mix.Add((Species[s].Species, by[s]));
+		return (mix, elites);
+	}
+	// Damage to a hostile: armoured elites take half unless they are lit.
+	void Hurt(Hostile h, float amount, int from)
+	{
+		if (h.Elite == "armoured" && !h.IsLit) amount *= .5f;
+		h.Hp -= amount; h.Hit = true; Emit(Combat.HostileHit, h.Id, h.X, h.Z, amount, from);
+	}
+	// Searchlights turn toward the nearest hostile in their reach (a little each step), and hold where they point otherwise.
+	public static float SearchReach(Building b) => 22 + b.Level - 1;
+	public const float SearchHalfAngle = 12 * MathF.PI / 180;
+	void AimSearchlights()
+	{
+		foreach (var b in lamps)
+		{
+			if (b.Kind.Id != "searchlight" || Hostiles.Count == 0) continue;
+			Hostile near = null; float best = SearchReach(b) * SearchReach(b);
+			foreach (var h in Hostiles) { float d = (h.X - b.X) * (h.X - b.X) + (h.Z - b.Z) * (h.Z - b.Z); if (d < best) { best = d; near = h; } }
+			if (near == null) continue;
+			float want = MathF.Atan2(near.Z - b.Z, near.X - b.X), diff = MathF.IEEERemainder(want - b.Aim, MathF.Tau);
+			b.Aim += Math.Clamp(diff, -1.5f * Step, 1.5f * Step);
+		}
 	}
 
 	// The first Abyss Walkers are milder (0.22: ×0.6 before swarm 10), so the first giant teaches rather than ends a game.
@@ -933,10 +1106,12 @@ public class ColonySim
 
 	public bool Lit(float x, float z)
 	{
-		if (LightRules.InBeam(x, z, 0, 0, MathF.Cos(BeamHeading), MathF.Sin(BeamHeading), BeamReach, BeamHalfAngle)) return true;
+		if (LightRules.InBeam(x, z, 0, 0, MathF.Cos(BeamHeading), MathF.Sin(BeamHeading), NightSwarm ? BeamReach / 2 : BeamReach, BeamHalfAngle)) return true;
 		// Lamps only (this ran over every building for every hostile and every turret's target search: at swarm 12+ the
 		// game fell to 1-4 fps at 4× speed).
-		if (PowerFactor > .5f) foreach (var b in lamps) if (LightRules.InLamp(x, z, b.X, b.Z, LampRadius(b))) return true;
+		if (PowerFactor > .5f)
+			foreach (var b in lamps)
+				if (b.Kind.Id == "searchlight" ? LightRules.InBeam(x, z, b.X, b.Z, MathF.Cos(b.Aim), MathF.Sin(b.Aim), SearchReach(b), SearchHalfAngle) : LightRules.InLamp(x, z, b.X, b.Z, LampRadius(b))) return true;
 		return false;
 	}
 	readonly List<Building> lamps = new(); // rebuilt every step with the power
@@ -944,12 +1119,12 @@ public class ColonySim
 	Building TargetFor(Hostile h)
 	{
 		// 0.22: the nearest industry within 14 tiles, else the lighthouse; core hunters only go for lamps or the lighthouse.
-		Building best = null, hq = null; float bestD = 14 * 14;
+		Building best = null, hq = null; float bestD = h.Species == "spitter" ? 30 * 30 : 14 * 14;
 		foreach (var b in Buildings)
 		{
 			if (b.Kind.Role == Role.Hq) { hq ??= b; continue; }
 			if (b.Kind.Role == Role.Project) { hq = b; continue; } // the Great Beacon draws the swarm before the lighthouse
-			bool wanted = h.CoreHunter ? b.Kind.Role == Role.Lamp : b.Kind.Role is Role.Extractor or Role.Machine or Role.Generator or Role.Lamp or Role.Turret;
+			bool wanted = h.CoreHunter ? b.Kind.Role == Role.Lamp : h.Species == "spitter" ? b.Kind.Role == Role.Turret : b.Kind.Role is Role.Extractor or Role.Machine or Role.Generator or Role.Lamp or Role.Turret;
 			if (!wanted) continue;
 			float d = (b.X - h.X) * (b.X - h.X) + (b.Z - h.Z) * (b.Z - h.Z);
 			if (d < bestD) { bestD = d; best = b; }
@@ -962,25 +1137,35 @@ public class ColonySim
 		h.PrevX = h.X; h.PrevZ = h.Z; h.Hit = false;
 		h.IsLit = Lit(h.X, h.Z); // once per step; the turrets read it
 		h.Light = LightRules.Ease(h.Light, h.IsLit, Step);
+		if (h.Elite == "regenerating" && h.Hp < h.MaxHp) h.Hp = MathF.Min(h.MaxHp, h.Hp + h.MaxHp * .02f * Step);
+		// Floor traps under it: each hostile is caught once per trap it steps in.
+		if (At(Deposits.Tile(h.X), Deposits.Tile(h.Z)) is { Kind.Role: Role.Trap } trap && trap.Shots > 0 && h.TrapId != trap.Id)
+		{
+			h.TrapId = trap.Id; trap.Shots--;
+			if (trap.Kind.Id == "spikeTrap") Hurt(h, 60 * (1 + .25f * (trap.Level - 1)), trap.Id);
+			else h.Slow = 3 + .5f * (trap.Level - 1);
+		}
+		if (h.Slow > 0) h.Slow -= Step;
+		if (h.Revealed > 0) h.Revealed -= Step;
 		var target = Find(h.TargetId);
 		if (target == null || Tick % 30 == h.Id % 30) { target = TargetFor(h); h.TargetId = target?.Id ?? 0; }
 		if (target == null) return;
 		float dx = target.X - h.X, dz = target.Z - h.Z, d = MathF.Sqrt(dx * dx + dz * dz);
-		float reach = target.Size / 2f + .6f;
-		// Whatever building stands in the way is attacked first (barricades work); belts are walked over.
+		float reach = target.Size / 2f + (h.Species == "spitter" ? SpitRange : .6f);
+		// Whatever building stands in the way is attacked first (barricades and gates work); belts and traps are walked over.
 		var inWay = d > .01f ? At(Deposits.Tile(h.X + dx / d * .6f), Deposits.Tile(h.Z + dz / d * .6f)) : null;
-		if (inWay != null && inWay.Kind.Role == Role.Belt) inWay = null;
+		if (inWay != null && (inWay.Kind.Role == Role.Trap || inWay.Kind.Role == Role.Belt && inWay.Kind.Id != "gate")) inWay = null;
 		var victim = d <= reach ? target : inWay;
 		h.Cooldown -= Step;
 		if (victim != null)
 		{
 			h.Attacking = true;
-			if (h.Cooldown <= 0) { victim.Hp -= h.Damage; victim.LastHit = Time; h.Cooldown = .8f; Emit(Combat.BuildingHit, victim.Id, victim.X, victim.Z, h.Damage, h.Id); }
+			if (h.Cooldown <= 0) { victim.Hp -= h.Damage; victim.LastHit = Time; h.Cooldown = .8f; if (h.Species == "spitter") h.Revealed = 2f; Emit(Combat.BuildingHit, victim.Id, victim.X, victim.Z, h.Damage, h.Id); }
 			return;
 		}
 		h.Attacking = false;
 		// Far from anything (more than 42 tiles), hostiles hurry inland (0.22 moves them ×1.85; the larger island ×3).
-		float speed = h.Speed * h.Light * (d > 42 ? 3f : 1f);
+		float speed = h.Speed * h.Light * (d > 42 ? 3f : 1f) * (h.Slow > 0 ? .4f : 1f);
 		h.X += dx / d * speed * Step; h.Z += dz / d * speed * Step;
 	}
 
@@ -996,22 +1181,26 @@ public class ColonySim
 			if (h.Hp <= 0) continue;
 			float d = (h.X - t.X) * (h.X - t.X) + (h.Z - t.Z) * (h.Z - t.Z);
 			if (d > w.Range * w.Range * 1.44f) continue;
-			float range = w.Range * (h.IsLit ? 1.2f : 1f); // lit enemies are seen further (0.22)
+			bool seen = h.IsLit || h.Revealed > 0; // a spitter gives itself away for a moment each time it spits
+			float range = w.Range * (seen ? 1.2f : 1f); // lit enemies are seen further (0.22)
+			if (h.Species == "spitter" && !seen) range = MathF.Min(range, MistSight); // a Fog Spitter in its mist is seen only close by
 			if (d <= range * range && d < bestD) { bestD = d; best = h; }
 		}
 		if (best == null) { t.TargetId = 0; return; }
 		// Ammunition: gun and mortar turrets turn a gear from storage into shots; sentries and pulse turrets need none.
 		if (w.ShotsPerGear > 0 && t.Shots <= 0)
 		{
-			if (Stock["gear"] <= 0) { t.TargetId = 0; return; }
-			Spend("gear", 1); t.Shots = w.ShotsPerGear;
+			// Mortars load shells first (10 shots each), then gears.
+			if (t.Kind.Id == "mortar" && Stock["shell"] > 0) { Spend("shell", 1); t.Shots = 10; }
+			else if (Stock["gear"] <= 0) { t.TargetId = 0; return; }
+			else { Spend("gear", 1); t.Shots = w.ShotsPerGear; }
 		}
 		if (w.ShotsPerGear > 0) t.Shots--;
 		t.Cooldown = w.Interval; t.Recoil = .08f; t.TargetId = best.Id;
-		best.Hp -= w.Damage; best.Hit = true; Emit(Combat.HostileHit, best.Id, best.X, best.Z, w.Damage, t.Id);
+		Hurt(best, w.Damage, t.Id);
 		if (w.Splash > 0)
 			foreach (var h in Hostiles)
-				if (h != best && (h.X - best.X) * (h.X - best.X) + (h.Z - best.Z) * (h.Z - best.Z) <= w.Splash * w.Splash) { h.Hp -= w.Damage * .65f; h.Hit = true; Emit(Combat.HostileHit, h.Id, h.X, h.Z, w.Damage * .65f, t.Id); }
+				if (h != best && (h.X - best.X) * (h.X - best.X) + (h.Z - best.Z) * (h.Z - best.Z) <= w.Splash * w.Splash) Hurt(h, w.Damage * .65f, t.Id);
 	}
 
 	// ---------- a new game (owner, 1 Dec 2026: "why do you start with a whole area built and upgraded? why is there no
@@ -1038,7 +1227,7 @@ public class ColonySim
 		ResearchRules = true; Researched.Clear(); ResearchQueue.Clear(); ResearchPoints = 0;
 		foreach (var s in Stored) Stock[s] = 0;
 		Stock["wood"] = r.Wood; Stock["plate"] = r.Plate; Stock["gear"] = r.Gear;
-		Countdown = r.Prep;
+		Countdown = r.Prep; SwarmType = NextType = "Mixed";
 		Build("lighthouse", 0, 0, 0, 1, free: true);
 		var posts = new[] { (-3, -4), (6, -6), (-4, 5), (6, 6) };
 		for (int i = 0; i < r.Sentries && i < posts.Length; i++) Build("turret", posts[i].Item1, posts[i].Item2, 0, free: true);
@@ -1077,16 +1266,17 @@ public class ColonySim
 	public class SavedCargo { public string Item; public float Pos; }
 	public class SavedBuilding
 	{
-		public string Kind, OutputItem, Current; public int X, Z, Dir, InDir, Level, Output, Turn, Shots; public float Hp, Progress, Fuel; public bool Working, Paused;
+		public string Kind, OutputItem, Current, Filter; public int X, Z, Dir, InDir, Level, Output, Turn, Shots; public float Hp, Progress, Fuel, Aim; public bool Working, Paused;
 		public Dictionary<string, int> Held = new(); public List<SavedCargo> Cargo = new();
 	}
-	public class SavedHostile { public int Id, TargetId; public string Species; public float X, Z, Hp, MaxHp, Speed, Damage, Cooldown, Light; public bool CoreHunter; }
+	public class SavedHostile { public int Id, TargetId, TrapId; public string Species, Elite; public float X, Z, Hp, MaxHp, Speed, Damage, Cooldown, Light, Slow; public bool CoreHunter; }
 	public class SaveData
 	{
 		public int Version = SaveVersion; public bool Endless, Victory; public string Colony; public long Tick; public int Wave, SwarmSide, WaveSide; public Difficulty Level = Difficulty.Normal; public float Countdown, BeamManual; public bool Won, Lost, BeamAuto; public List<int> GoalsMet = new(); public Dictionary<string, int> Packed = new();
 		public Dictionary<string, int> Stock = new(), Consumed = new(); public Dictionary<string, float> Produced = new();
 		public List<SavedBuilding> Buildings = new(); public List<SavedHostile> Hostiles = new();
 		public bool ResearchRules; public List<string> Researched = new(), ResearchQueue = new(); public float ResearchPoints, ResearchMade;
+		public string SwarmType = "Mixed", NextType = "Mixed";
 	}
 	static readonly System.Text.Json.JsonSerializerOptions Json = new() { IncludeFields = true };
 	// Save schema version (beta plan B3). 1: the first Godot saves. 2: endless mode and the kept victory. Older saves load
@@ -1100,16 +1290,16 @@ public class ColonySim
 	{
 		var d = new SaveData { Colony = Colony, Endless = Endless, Victory = Victory, GoalsMet = new(GoalsMet), Packed = new(Packed), Level = Level, Tick = Tick, Wave = Wave, SwarmSide = SwarmSide, WaveSide = WaveSide, Countdown = Countdown, BeamManual = BeamManual, Won = Won, Lost = Lost, BeamAuto = BeamAuto,
 			Stock = new(Stock), Consumed = new(Consumed), Produced = new(Produced),
-			ResearchRules = ResearchRules, Researched = new(Researched), ResearchQueue = new(ResearchQueue), ResearchPoints = ResearchPoints, ResearchMade = ResearchMade };
+			ResearchRules = ResearchRules, Researched = new(Researched), ResearchQueue = new(ResearchQueue), ResearchPoints = ResearchPoints, ResearchMade = ResearchMade, SwarmType = SwarmType, NextType = NextType };
 		foreach (var b in Buildings)
 		{
 			var s = new SavedBuilding { Kind = b.Kind.Id, X = b.X, Z = b.Z, Dir = b.Dir, InDir = b.InDir, Level = b.Level, Output = b.Output, OutputItem = b.OutputItem, Current = b.Current?.Output,
-				Turn = b.Turn, Shots = b.Shots, Hp = b.Hp, Progress = b.Progress, Fuel = b.Fuel, Working = b.Working, Paused = b.Paused, Held = new(b.Held) };
+				Turn = b.Turn, Shots = b.Shots, Hp = b.Hp, Progress = b.Progress, Fuel = b.Fuel, Working = b.Working, Paused = b.Paused, Held = new(b.Held), Filter = b.Filter, Aim = b.Aim };
 			foreach (var c in b.Cargo) s.Cargo.Add(new SavedCargo { Item = c.Item, Pos = c.Pos });
 			d.Buildings.Add(s);
 		}
 		foreach (var h in Hostiles)
-			d.Hostiles.Add(new SavedHostile { Id = h.Id, TargetId = h.TargetId, Species = h.Species, X = h.X, Z = h.Z, Hp = h.Hp, MaxHp = h.MaxHp, Speed = h.Speed, Damage = h.Damage, Cooldown = h.Cooldown, Light = h.Light, CoreHunter = h.CoreHunter });
+			d.Hostiles.Add(new SavedHostile { Id = h.Id, TargetId = h.TargetId, Species = h.Species, X = h.X, Z = h.Z, Hp = h.Hp, MaxHp = h.MaxHp, Speed = h.Speed, Damage = h.Damage, Cooldown = h.Cooldown, Light = h.Light, CoreHunter = h.CoreHunter, Elite = h.Elite, TrapId = h.TrapId, Slow = h.Slow });
 		return System.Text.Json.JsonSerializer.Serialize(d, Json);
 	}
 
@@ -1119,6 +1309,7 @@ public class ColonySim
 		var d = System.Text.Json.JsonSerializer.Deserialize<SaveData>(json, Json);
 		if (d.Version > SaveVersion) throw new InvalidOperationException($"This save is from a newer version of Ironhaven (save format {d.Version})");
 		Endless = d.Endless; Victory = d.Victory || d.Won; Colony = d.Colony ?? "";
+		SwarmType = d.SwarmType ?? "Mixed"; NextType = d.NextType ?? "Mixed";
 		GoalsMet.Clear(); if (d.GoalsMet != null) GoalsMet.UnionWith(d.GoalsMet); Level = d.Level; Tick = d.Tick; Wave = d.Wave; SwarmSide = d.SwarmSide; WaveSide = d.WaveSide; Countdown = d.Countdown; BeamManual = d.BeamManual; Won = d.Won; Lost = d.Lost; BeamAuto = d.BeamAuto;
 		foreach (var (k, v) in d.Stock) Stock[k] = v;
 		foreach (var (k, v) in d.Consumed) Consumed[k] = v;
@@ -1127,7 +1318,8 @@ public class ColonySim
 		{
 			if (!Kinds.ContainsKey(s.Kind) || Build(s.Kind, s.X, s.Z, s.Dir, s.Level, free: true) != null) continue;
 			var b = Buildings[^1];
-			b.InDir = s.InDir; b.Output = s.Output; b.OutputItem = s.OutputItem; b.Turn = s.Turn; b.Shots = s.Shots; b.Hp = s.Hp; b.Progress = s.Progress; b.Fuel = s.Fuel; b.Working = s.Working; b.Paused = s.Paused;
+			b.InDir = s.InDir; b.Output = s.Output; b.OutputItem = s.OutputItem; b.Turn = s.Turn; b.Shots = s.Shots; b.Hp = s.Hp; b.Progress = s.Progress; b.Fuel = s.Fuel; b.Working = s.Working; b.Paused = s.Paused; b.Filter = s.Filter;
+			if (b.Kind.Id == "searchlight") b.Aim = s.Aim;
 			if (b.Kind.Recipes != null) b.Current = Array.Find(b.Kind.Recipes, r => r.Output == s.Current);
 			foreach (var (k, v) in s.Held) b.Held[k] = v;
 			foreach (var c in s.Cargo) { var cargo = new Cargo { Item = c.Item, Pos = c.Pos }; (cargo.X, cargo.Z) = Along(b, MathF.Min(c.Pos, 1)); cargo.PrevX = cargo.X; cargo.PrevZ = cargo.Z; b.Cargo.Add(cargo); }
@@ -1149,7 +1341,7 @@ public class ColonySim
 		if (d.Version < 4 && (Victory || Won)) { Endless = true; Won = false; if (Countdown <= 0) Countdown = Rule.Interval; }
 		foreach (var h in d.Hostiles)
 		{
-			Hostiles.Add(new Hostile { Id = h.Id, TargetId = h.TargetId, Species = h.Species, X = h.X, Z = h.Z, PrevX = h.X, PrevZ = h.Z, Hp = h.Hp, MaxHp = h.MaxHp, Speed = h.Speed, Damage = h.Damage, Cooldown = h.Cooldown, Light = h.Light, CoreHunter = h.CoreHunter });
+			Hostiles.Add(new Hostile { Id = h.Id, TargetId = h.TargetId, Species = h.Species, X = h.X, Z = h.Z, PrevX = h.X, PrevZ = h.Z, Hp = h.Hp, MaxHp = h.MaxHp, Speed = h.Speed, Damage = h.Damage, Cooldown = h.Cooldown, Light = h.Light, CoreHunter = h.CoreHunter, Elite = h.Elite, TrapId = h.TrapId, Slow = h.Slow });
 			nextHostile = Math.Max(nextHostile, h.Id + 1);
 		}
 	}

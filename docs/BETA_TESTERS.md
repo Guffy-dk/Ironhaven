@@ -16,18 +16,18 @@ the New game page.
 
 | What | How |
 | --- | --- |
-| Build bar | Z production · X defence · C power · V logistics · 1–9 and 0 pick a card |
+| Build bar | Z production · J fabrication · X defence · C power · V logistics · 1–9 and 0 pick a card |
 | Research | T opens research: build a Research office (Z → 0) with its back on the lighthouse or a warehouse, then click a research to queue it |
 | Build | click; belts and barricades are dragged into a route (R during the drag swaps the corner) |
 | Rotate | R (while placing, or with a building selected) |
 | Cancel | Esc or right click |
 | Select | click a building; Shift-click or drag a box for a group (the box shows how many it takes) |
-| Act on the selection | U upgrade · P pause · Q dismantle · M move |
+| Act on the selection | U upgrade · P pause · Q dismantle · M move · F changes a sorter's item |
 | Copy and paste | Ctrl+C, then Ctrl+V; R turns the blueprint, a click places all of it at level 1 |
 | Undo | Ctrl+Z takes back the last build (full refund while it is still level 1) |
 | Move | M, then click; Shift+click packs what cannot stand there, and its build card places it again for free |
 | Light | Auto light follows the swarm; L aims the beam at the mouse |
-| Camera | WASD or arrows · mouse wheel zooms · middle mouse drags |
+| Camera | WASD or arrows · mouse wheel zooms · middle mouse drags · edge scrolling and speeds in Settings → Controls |
 | Time | Space pauses · 1× changes the speed · Call swarm brings the next swarm early |
 | Menu, help | Esc · F1 |
 
@@ -35,21 +35,43 @@ the New game page.
 
 - Esc → **Save game** makes a new save. **Load game** opens the save list. You can load, overwrite or delete a save;
   overwrite and delete ask for a second click.
-- The game also saves by itself: an **autosave** every 5 minutes of play, and a **checkpoint** shortly before each swarm
+- The game also saves by itself: an **autosave** every 5 minutes of play (3, 5, 10 or off in Settings → Gameplay), and a **checkpoint** shortly before each swarm
   (the newest three are kept). If the lighthouse falls, **Retry from before swarm N** loads that checkpoint.
 - Saves are kept in `%APPDATA%\Godot\app_userdata\Ironhaven\saves`.
+
+## What is new in this test build
+
+- **Fabrication (J):** charcoal kiln (wood → charcoal, which wood generators burn first and tar traps need), ore crusher
+  (ore → crushed ore; a smelter makes 3 plates from 2), rivet press (plate → rivets) and shell works (steel + charcoal
+  → mortar shells, 10 shots each).
+- **Logistics:** sorter (its item straight on, the rest to the sides; it learns the first item it sees, F or the Sort
+  button changes it) and overflow gate (straight on while it can, to a side when blocked).
+- **Defence:** gate (a barricade that belts run through), spike pit and tar trap (walked over, used up, rebuilt in
+  the calm). **Power:** searchlight (a long cone that follows the nearest hostile) and accumulator (stores spare power;
+  the top bar shows its charge after the power figures).
+- **Swarms** now have types (Raid, Siege, Flood, Night, Boss), announced ahead; from threat 6 some hostiles are elites
+  (armoured, swift, regenerating, splitting) with a coloured glow; the **Fog Spitter** spits at turrets from beyond
+  their sight until it gives itself away or light finds it. The swarm panel lists what is coming by species, and the
+  minimap shows where the lighthouse beam points.
+- **Settings** now have four pages: Display (window, VSync, graphics, UI scale, frame counter), Audio, Controls (camera
+  and zoom speed, edge scrolling, key list) and Gameplay (autosave, tutorial, pause in the background).
+- **Tutorial on Relaxed:** rings on the ground show where the first sawmill, drill and smelter go, and the first swarm
+  waits until a drill and a smelter stand.
 
 ## Known issues and unfinished parts
 
 - Music, shore ambience and effects are free CC0 recordings chosen for the beta; volumes for effects, music and ambience
   are in Settings.
-- Settings are a short list in the menu; key rebinding, resolution and UI scale come later (B2).
+- Keys cannot be rebound yet; the Controls page lists them.
 - The paste and move previews show coloured footprints, not see-through buildings.
 - Belt corners use straight belt pieces; there is no curved corner model yet.
 - A packed building comes back at level 1.
 - The Research office still borrows the circuit assembler's model; its own three-era model comes later.
 - The Great Beacon borrows the component factory's model; its own model comes later.
-- Swarm types, elites and the new content-wave buildings (with their research) are still to come.
+- The new fabrication and logistics buildings borrow models from older ones (kiln, crusher, rivet press, shell works,
+  accumulator, sorter, overflow gate); the Fog Spitter borrows the Shell Guard's body. Their own models come later.
+- Campaign length is not tuned for people yet: the scripted player lights the Beacon in about 1.6 h on Relaxed and
+  4 h on Standard and Veteran. Please note roughly how long your sessions take and where you got stuck.
 - Hostiles walk through trees (route-around is planned, B7).
 
 ## Reporting a problem

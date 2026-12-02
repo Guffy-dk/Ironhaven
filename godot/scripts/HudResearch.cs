@@ -7,7 +7,7 @@ namespace Ironhaven;
 // off. The header names what the offices work on, how fast and how long it has left. The world keeps running.
 public partial class Hud
 {
-	PanelContainer researchPanel; GridContainer researchGrid; Label researchHead, researchRate; string shownResearch = "";
+	PanelContainer researchPanel; ScrollContainer researchScroll; GridContainer researchGrid; Label researchHead, researchRate; string shownResearch = "";
 
 	void UpdateResearch()
 	{
@@ -23,10 +23,13 @@ public partial class Hud
 			researchHead = L("", text, 15, Ink); col.AddChild(researchHead);
 			researchRate = L("", mono, 10, Muted); col.AddChild(researchRate);
 			researchGrid = new GridContainer { Columns = 3 }; researchGrid.AddThemeConstantOverride("h_separation", 14); researchGrid.AddThemeConstantOverride("v_separation", 6);
-			col.AddChild(researchGrid);
+			// Scrolls when the tree is taller than the room above the build bar (content wave 1: nine tier-I researches).
+			researchScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled }; col.AddChild(researchScroll);
+			researchScroll.AddChild(researchGrid);
 		}
 		researchPanel.Visible = View.ResearchOpen && !View.Blocking;
 		if (!researchPanel.Visible) { shownResearch = ""; return; }
+		researchScroll.CustomMinimumSize = new Vector2(0, Mathf.Max(280, GetViewport().GetVisibleRect().Size.Y - 112 - 110 - 250));
 		researchHead.Text = View.ResearchLine;
 		researchRate.Text = View.ResearchRate;
 		string key = string.Join(",", View.Techs.ConvertAll(t => t.Id + t.State + (int)t.Points));

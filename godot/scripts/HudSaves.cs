@@ -16,7 +16,7 @@ public partial class Hud
 			slotsPanel = PlatePanel(18); root.AddChild(slotsPanel); slotsPanel.Visible = false; Centre(slotsPanel);
 			var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", 8); slotsPanel.AddChild(col);
 			col.AddChild(L("SAVE & LOAD", display, 30, Ink, HorizontalAlignment.Center));
-			col.AddChild(L($"Autosave every {SaveSlots.AutosaveMinutes:0} minutes · a checkpoint before each swarm (the newest {SaveSlots.KeepCheckpoints} kept)", mono, 11, Muted, HorizontalAlignment.Center));
+			col.AddChild(L($"Autosave as set in Settings › Gameplay · a checkpoint before each swarm (the newest {SaveSlots.KeepCheckpoints} kept)", mono, 11, Muted, HorizontalAlignment.Center));
 			var save = Btn("Save as a new game", 16, true); save.CustomMinimumSize = new Vector2(560, 40); save.Pressed += () => OnAction?.Invoke("save"); col.AddChild(save);
 			var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(560, 360), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
 			col.AddChild(scroll);

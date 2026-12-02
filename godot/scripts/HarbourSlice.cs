@@ -248,12 +248,12 @@ public partial class HarbourSlice : Node3D
 		terrainMat.SetShaderParameter("ghost", new Vector4(fit.X - r, fit.Z - r, fit.X + r, fit.Z + r));
 		terrainMat.SetShaderParameter("ghost_ok", fit.Ok ? 1f : 0f);
 		// A see-through model of the building at the snapped spot (level 1), green when it fits and red when it does not.
-		if (ghost == null && ResourceLoader.Exists($"res://assets/models/{kind}-1.glb"))
+		if (ghost == null && ResourceLoader.Exists($"res://assets/models/{StandIn(kind)}-1.glb"))
 		{
 			// Lit (not flat), so the ghost keeps the building's shape; slightly emissive so it stands out of the tint.
 			ghostOk ??= new StandardMaterial3D { AlbedoColor = new Color(.5f, 1f, .6f, .6f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, EmissionEnabled = true, Emission = new Color(.1f, .35f, .15f), Roughness = .6f };
 			ghostBad ??= new StandardMaterial3D { AlbedoColor = new Color(1f, .4f, .3f, .6f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, EmissionEnabled = true, Emission = new Color(.4f, .08f, .05f), Roughness = .6f };
-			ghost = Model($"{kind}-1", Vector3.Zero);
+			ghost = Model($"{StandIn(kind)}-1", Vector3.Zero);
 			foreach (var mi in ghost.FindChildren("*", "MeshInstance3D", true, false)) ((MeshInstance3D)mi).CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
 		}
 		if (ghost != null)
@@ -673,6 +673,7 @@ public partial class HarbourSlice : Node3D
 		camera = new GameCamera { Bounds = IslandRadius };
 		AddChild(camera);
 		camera.Snap(new Vector3(-16, Height(-16, 2), 2), CameraMath.DefaultZoom);
+		ApplyCameraSettings();
 	}
 
 	// ---------- colony state shown by the HUD (slice data, not the simulation) ----------
@@ -732,6 +733,7 @@ public partial class HarbourSlice : Node3D
 		if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape })
 		{
 			if (colony.TitleOpen) { if (colony.SettingsOpen) Act("settings"); else if (colony.TitleStep != "main") Act("titleBack"); }
+			else if (colony.SettingsOpen) Act("settings"); // back to the Esc menu
 			else if (colony.HelpOpen) Act("help"); else if (colony.SlotsOpen) Act("closeSlots"); else if (colony.MenuOpen) Act("resume");
 			else if (colony.ResearchOpen) Act("research");
 			else if (pasting != null || moving != null) { pasting = null; moving = null; } // Esc drops a blueprint or a move first
@@ -807,6 +809,7 @@ public partial class HarbourSlice : Node3D
 			if (cmd.Keycode == Key.T && !cmd.CtrlPressed) Act("research"); // research screen (owner-approved design, 2 Dec 2026)
 			if (cmd.Keycode == Key.B && !cmd.CtrlPressed) Act("markers");  // bottleneck markers
 			if (cmd.Keycode == Key.P) Act("pause");
+			if (cmd.Keycode == Key.F) Act("sort");   // a sorter's item
 			if (cmd.Keycode == Key.Q) Act("dismantle");
 			if (cmd.Keycode == Key.L) Act("aimLight");
 			// Z X C V open the build tabs, as their labels show (hand test 2 Dec 2026: the letters did nothing).
@@ -815,8 +818,8 @@ public partial class HarbourSlice : Node3D
 			else if (cmd.Keycode == Key.C && cmd.CtrlPressed) Act("copy");
 			else if (cmd.Keycode == Key.V && cmd.CtrlPressed) Act("paste");
 			else if (cmd.CtrlPressed) { }
-			else if (cmd.Keycode is Key.Z or Key.X or Key.C or Key.V)
-				colony.ActiveTab = cmd.Keycode switch { Key.Z => "production", Key.X => "defense", Key.C => "power", _ => "logistics" };
+			else if (cmd.Keycode is Key.Z or Key.X or Key.C or Key.V or Key.J)
+				colony.ActiveTab = cmd.Keycode switch { Key.Z => "production", Key.J => "fabrication", Key.X => "defense", Key.C => "power", _ => "logistics" };
 		}
 		if (e is InputEventMouseMotion motion && camera.PlayerControl && camera.GroundAt(motion.Position) is Vector3 g) Hover(g.X, g.Z);
 	}
@@ -851,6 +854,12 @@ public partial class HarbourSlice : Node3D
 	}
 
 	// ---------- animation ----------
+	// Settings › Gameplay: the game pauses when its window loses focus (players only: tooling runs keep going).
+	public override void _Notification(int what)
+	{
+		if (what == NotificationApplicationFocusOut && autoSaves && colony != null && colony.PauseUnfocused && !colony.TitleOpen && !gamePaused)
+		{ gamePaused = true; Say("Paused while the game was in the background (Settings › Gameplay)."); }
+	}
 	public override void _Process(double delta)
 	{
 		float dt = (float)delta, t = (float)Time.GetTicksMsec() / 1000f;
@@ -1069,6 +1078,10 @@ public partial class HarbourSlice : Node3D
 			("warehouses", new Vector3(-2, 0, 7), 8f),
 			("assemblers", new Vector3(-16, 0, 11), 8f),
 			("lighthouse", new Vector3(1.5f, 0, 0), 6f),
+			// Content wave 1: the workshop row (kiln, rivet press, sorter, shell works, accumulator) and the gate line with its traps.
+			("workshop", new Vector3(18, 0, 24), 14f),
+			("gate-traps", new Vector3(15, 0, 3), 9f),
+			("iron-line", new Vector3(-18, 0, -18), 10f),
 		};
 		// Review shots of the inspector: a running smelter, a drill, and the shortage state (stock lowered for this shot only).
 		var inspectorShots = new (string name, string kind, int level, bool shortage)[] { ("inspector-smelter", "smelter", 5, false), ("inspector-drill", "drill", 8, false), ("inspector-shortage", "smelter", 9, true) };
@@ -1160,6 +1173,27 @@ public partial class HarbourSlice : Node3D
 			for (int f = 0; f < 16; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 			GetViewport().GetTexture().GetImage().SavePng($"{dir}/play-sawmill.png");
 			GD.Print($"captured play-sawmill ({best.x},{best.z}, {most} trees in reach, wood {wood} → {sim.Stock["wood"]} after 30 s, notice {notice ?? "none"})");
+		}
+		// Content wave 1 for review: every new building on open ground near the lighthouse, with a Fog Spitter, an elite and the Boss walker.
+		{
+			foreach (var tech in ColonySim.Techs) sim.Researched.Add(tech.Id);
+			foreach (var item in ColonySim.Stored) sim.Stock[item] = Math.Max(sim.Stock[item], 2000);
+			int cx = 26, cz = -22; var placed = new List<string>();
+			void Put(string kind, int x, int z, int dir = 0)
+			{
+				for (int r = 0; r < 6; r++) for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++)
+					if (sim.Blocker(kind, x + dx, z + dz) == null && sim.Build(kind, x + dx, z + dz, dir) == null) { placed.Add(kind); return; }
+			}
+			Put("kiln", cx - 10, cz - 6); Put("crusher", cx - 5, cz - 6); Put("rivetPress", cx, cz - 6); Put("shellWorks", cx + 5, cz - 6); Put("accumulator", cx + 11, cz - 6);
+			Put("sorter", cx - 8, cz); Put("overflow", cx - 6, cz); Put("gate", cx - 2, cz, 1); Put("searchlight", cx + 2, cz); Put("spikeTrap", cx + 5, cz); Put("tarTrap", cx + 7, cz);
+			ColonySim.Hostile Foe(string species, float x, float z, string elite = null, float scale = 1) => new() { Id = 9000 + sim.Hostiles.Count, Species = species, Elite = elite, X = x, Z = z, PrevX = x, PrevZ = z, Hp = 100 * scale, MaxHp = 100 * scale, Speed = 0, Damage = 0, Light = 1 };
+			sim.Hostiles.Add(Foe("spitter", cx + 2, cz + 5)); sim.Hostiles.Add(Foe("runner", cx - 2, cz + 5, "armoured")); sim.Hostiles.Add(Foe("walker", cx + 8, cz + 7, "boss", 15));
+			for (int f = 0; f < 30; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			camera.Snap(new Vector3(cx, Height(cx, cz), cz), 12f);
+			for (int f = 0; f < 16; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			GetViewport().GetTexture().GetImage().SavePng($"{dir}/{(dusk ? "dusk-" : "")}content-wave1.png");
+			GD.Print($"captured content-wave1 (placed {placed.Count}/11: {string.Join(",", placed)})");
+			sim.Hostiles.Clear();
 		}
 		foreach (var s in inspectorShots)
 		{

@@ -9,7 +9,7 @@ public partial class GameCamera : Camera3D
 	public Vector3 Focus;
 	public float Zoom = CameraMath.DefaultZoom, TargetZoom = CameraMath.DefaultZoom;
 	public float Bounds = 90f, PanPreference = 1f, ZoomPreference = 1f;
-	public bool PlayerControl = true;
+	public bool PlayerControl = true, EdgePan, Hold; // Hold: a menu is open, so the mouse at the edge does not pan
 	float held;
 	bool dragging;
 
@@ -37,6 +37,16 @@ public partial class GameCamera : Camera3D
 			if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) dir.X -= 1;
 			if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) dir.Y += 1;
 			if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) dir.Y -= 1;
+			// Edge scrolling (Settings › Controls): the mouse within a few pixels of the window edge.
+			if (EdgePan && !Hold && GetWindow().HasFocus())
+			{
+				var m = GetViewport().GetMousePosition(); var size = GetViewport().GetVisibleRect().Size; const float edge = 6;
+				if (m.X >= 0 && m.Y >= 0 && m.X <= size.X && m.Y <= size.Y)
+				{
+					if (m.X < edge) dir.X -= 1; else if (m.X > size.X - edge) dir.X += 1;
+					if (m.Y < edge) dir.Y -= 1; else if (m.Y > size.Y - edge) dir.Y += 1;
+				}
+			}
 			held = dir == Vector2.Zero ? 0 : held + dt;
 			if (dir != Vector2.Zero)
 			{

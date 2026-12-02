@@ -26,7 +26,7 @@ public partial class Hud : CanvasLayer
 	readonly Dictionary<string, Texture2D> icons = new();
 	Control root, badges;
 	HBoxContainer resourceRow, cardRow, tabRow;
-	Label waveLabel, dayLabel, waveTitle, countdown, waveDetail, warningText, coords, autoLight;
+	Label waveLabel, dayLabel, waveTitle, countdown, waveDetail, waveMix, warningText, coords, autoLight;
 	ProgressBar waveFill;
 	PanelContainer warning, inspector;
 	string shownTab, shownSelection, resourceSignature;
@@ -81,7 +81,9 @@ public partial class Hud : CanvasLayer
 	public Texture2D MaterialIcon(string item)
 	{
 		if (ColonySim.IsResearch(item)) return Icon("research");
-		int cell = System.Array.IndexOf(MaterialCells, item); if (cell < 0) cell = 23;
+		int cell = System.Array.IndexOf(MaterialCells, item);
+		if (cell < 0 && ResourceLoader.Exists($"res://ui/icons/{item}.svg")) return Icon(item); // content-wave items: line icons
+		if (cell < 0) cell = 23;
 		var size = atlas.GetSize(); float w = size.X / 6f, h = size.Y / 4f;
 		return new AtlasTexture { Atlas = atlas, Region = new Rect2(cell % 6 * w, cell / 6 * h, w, h) };
 	}
@@ -204,7 +206,7 @@ public partial class Hud : CanvasLayer
 		var mark = new PanelContainer(); var ms = Box(Signal.Darkened(.15f), Brass.Darkened(.3f), 1, 3); ms.SetContentMarginAll(4); mark.AddThemeStyleboxOverride("panel", ms);
 		mark.AddChild(L("IH", display, 20, PlateLo, HorizontalAlignment.Center)); mark.CustomMinimumSize = new Vector2(38, 38);
 		row.AddChild(mark);
-		var brand = new VBoxContainer(); brand.AddThemeConstantOverride("separation", -4);
+		brand = new VBoxContainer(); brand.AddThemeConstantOverride("separation", -4);
 		brand.AddChild(L("IRONHAVEN", display, 26, Ink));
 		brand.AddChild(L(View.Version, mono, 11, Signal));
 		row.AddChild(brand);
@@ -218,9 +220,20 @@ public partial class Hud : CanvasLayer
 		row.AddChild(actions);
 	}
 
+	// Narrow windows (content wave 1 brought the top bar to 13 cells; at 1600 px storage fell off the right edge): below
+	// 1850 px the brand text goes and the cells shrink to their content; below 1700 px the small names under the numbers go
+	// too (each cell keeps its name as a tooltip).
+	VBoxContainer brand; readonly List<(Control Cell, Label Name)> resourceCells = new(); int topBarWidth = -1;
+	void FitTopBar()
+	{
+		int w = (int)GetViewport().GetVisibleRect().Size.X, bucket = w < 1700 ? 2 : w < 1850 ? 1 : 0;
+		if (bucket == topBarWidth) return;
+		topBarWidth = bucket; brand.Visible = bucket == 0;
+		foreach (var (cell, name) in resourceCells) { cell.CustomMinimumSize = new Vector2(bucket == 0 ? 112 : 0, 0); name.Visible = bucket < 2; }
+	}
 	Control ResourceCell(Texture2D icon, string amount, string rate, Color rateColor, string name, Color? tint = null)
 	{
-		var well = WellPanel(); well.CustomMinimumSize = new Vector2(112, 0); well.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+		var well = WellPanel(); well.CustomMinimumSize = new Vector2(112, 0); well.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; well.TooltipText = name;
 		var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 6);
 		row.AddChild(Pic(icon, 26, tint));
 		var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", -3);
@@ -229,7 +242,7 @@ public partial class Hud : CanvasLayer
 		var rateLabel = L(rate ?? "", mono, 11, rateColor); top.AddChild(rateLabel); rateLabel.Visible = rate != null; // always in the tree, so it is freed with it
 		resourceLabels.Add((amountLabel, rateLabel));
 		col.AddChild(top);
-		col.AddChild(L(name, mono, 9, Dim));
+		var nameLabel = L(name, mono, 9, Dim); col.AddChild(nameLabel); resourceCells.Add((well, nameLabel));
 		row.AddChild(col); well.AddChild(row);
 		return well;
 	}
@@ -270,6 +283,8 @@ public partial class Hud : CanvasLayer
 		waveFill.AddThemeStyleboxOverride("background", bg); waveFill.AddThemeStyleboxOverride("fill", fg); w.AddChild(waveFill);
 		var foot = new HBoxContainer(); waveDetail = L("", mono, 10, Muted);
 		foot.AddChild(waveDetail); foot.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); var call = Btn("Call swarm ↗", 11); call.Pressed += () => OnAction?.Invoke("callSwarm"); foot.AddChild(call); w.AddChild(foot);
+		// Who is coming (beta plan B7): the next swarm by species, or what is still ashore.
+		waveMix = L("", text, 12, Ink); waveMix.AutowrapMode = TextServer.AutowrapMode.WordSmart; waveMix.CustomMinimumSize = new Vector2(234, 0); w.AddChild(waveMix);
 	}
 
 	// ---------- building inspector (redesign, owner 28 Nov 2026: "really tedious to look at; buttons, costs, text") ----------
@@ -281,6 +296,7 @@ public partial class Hud : CanvasLayer
 	{
 		["wood"] = "Wood", ["plate"] = "Iron plates", ["gear"] = "Gears", ["copper"] = "Copper", ["steel"] = "Steel", ["circuit"] = "Circuits",
 		["module"] = "Components", ["coal"] = "Coal", ["ore"] = "Iron ore", ["copperOre"] = "Copper ore",
+		["crushedOre"] = "Crushed ore", ["charcoal"] = "Charcoal", ["rivet"] = "Rivets", ["shell"] = "Shells",
 	};
 	static readonly Color Ok = new("#8fc79a");
 
@@ -466,6 +482,7 @@ public partial class Hud : CanvasLayer
 		void Action(Button button, string id) { button.Pressed += () => OnAction?.Invoke(id); actions.AddChild(button); }
 		if (b.Rotates) Action(ActionButton("Rotate", "R"), "rotate");
 		if (b.Output != null) Action(ActionButton(b.Condition == ColonyView.State.Paused ? "Resume" : "Pause", "P"), "pause");
+		if (b.Filter != null) Action(ActionButton($"Sort: {b.Filter.ToLowerInvariant()}", "F"), "sort");
 		if (b.Type != "lighthouse") Action(ActionButton("Dismantle", "Q", true), "dismantle");
 		inspectorBody.AddChild(actions);
 	}
@@ -513,7 +530,7 @@ public partial class Hud : CanvasLayer
 	Button speedButton, autoLightButton;
 
 	// ---------- Esc menu, settings and help ----------
-	PanelContainer menuPanel, helpPanel; Label helpBuild; VBoxContainer settingsBox; Button loadButton, restartButton, mainMenuButton, quitButton, displayButton, vsyncButton, qualityButton, soundButton, musicButton, ambienceButton;
+	PanelContainer menuPanel, helpPanel; Label helpBuild; Button loadButton, restartButton, mainMenuButton, quitButton;
 	Button MenuButton(string label, string action, VBoxContainer into)
 	{
 		var b = Btn(label, 16); b.CustomMinimumSize = new Vector2(300, 40); b.Pressed += () => OnAction?.Invoke(action); into.AddChild(b); return b;
@@ -539,9 +556,6 @@ public partial class Hud : CanvasLayer
 		restartButton = MenuButton("Restart", "restart", col);
 		mainMenuButton = MenuButton("Main menu", "mainMenu", col);
 		MenuButton("Settings", "settings", col);
-		settingsBox = new VBoxContainer(); settingsBox.AddThemeConstantOverride("separation", 6); col.AddChild(settingsBox);
-		displayButton = MenuButton("", "fullscreen", settingsBox); vsyncButton = MenuButton("", "vsync", settingsBox); qualityButton = MenuButton("", "quality", settingsBox); soundButton = MenuButton("", "sound", settingsBox);
-		musicButton = MenuButton("", "music", settingsBox); ambienceButton = MenuButton("", "ambience", settingsBox);
 		MenuButton("Help  (F1)", "help", col);
 		quitButton = MenuButton("Quit to desktop", "quit", col);
 
@@ -552,7 +566,7 @@ public partial class Hud : CanvasLayer
 		h.AddChild(L("Build a factory on the island, research the tree (T) and light the Great Beacon while the swarms keep coming.", text, 15, Ink));
 		foreach (var line in new[]
 		{
-			"Build bar: Z production · X defence · C power · V logistics · keys 1–9 and 0 pick a card",
+			"Build bar: Z production · J fabrication · X defence · C power · V logistics · keys 1–9 and 0 pick a card",
 			"Click to build · drag belts and barricades into a route (R mid-drag swaps the corner) · R rotates · Esc or right click cancels",
 			"Click a building: U upgrade · R rotate · P pause · Q dismantle · M move",
 			"Shift-click or drag a box to select a group: U, P, Q and M act on all of it",
@@ -564,7 +578,7 @@ public partial class Hud : CanvasLayer
 			"Light slows hostiles: Auto light follows the swarm, L aims the beam at the mouse",
 			"I opens the production report (made, used and net per minute) · B marks every building that is not working",
 			"T opens research: Research offices turn goods into points; research opens buildings and each new era of upgrades",
-			"Camera: WASD or arrows · mouse wheel zooms · middle mouse drags",
+			"Camera: WASD or arrows · mouse wheel zooms · middle mouse drags · edge scrolling and speeds in Settings › Controls",
 			"Ⅱ pauses · 1× changes speed · Call swarm brings the next swarm early",
 		}) h.AddChild(L("•  " + line, text, 14, Muted));
 		// For bug reports (beta plan B9): the build and where its logs and crash files are.
@@ -574,19 +588,15 @@ public partial class Hud : CanvasLayer
 	void UpdateMenu()
 	{
 		if (menuPanel == null) BuildMenu();
-		menuPanel.Visible = View.MenuOpen && !View.HelpOpen && !View.SlotsOpen; helpPanel.Visible = View.HelpOpen;
+		menuPanel.Visible = View.MenuOpen && !View.HelpOpen && !View.SlotsOpen && !View.SettingsOpen; helpPanel.Visible = View.HelpOpen;
 		if (View.HelpOpen) helpBuild.Text = $"Build {View.Version} · logs and crash files: {ProjectSettings.GlobalizePath("user://logs")} (attach them to a bug report)";
 		UpdateSlots();
 		// Unsaved progress: the first click turns the button into its question (beta plan B3).
 		restartButton.Text = View.ConfirmSlot == "restart" ? "Restart? Unsaved progress is lost" : "Restart";
 		mainMenuButton.Text = View.ConfirmSlot == "mainMenu" ? "Main menu? Unsaved progress is lost" : "Main menu";
 		quitButton.Text = View.ConfirmSlot == "quit" ? "Quit? Unsaved progress is lost" : "Quit to desktop";
-		settingsBox.Visible = View.SettingsOpen; loadButton.Disabled = !View.HasSave;
-		displayButton.Text = "Display: " + (View.Fullscreen ? "Full screen" : "Window");
-		vsyncButton.Text = "VSync: " + (View.VSync ? "On" : "Off");
-		qualityButton.Text = "Graphics: " + View.Quality;
-		soundButton.Text = "Effects: " + SoundText(View.SoundVolume);
-		musicButton.Text = "Music: " + SoundText(View.MusicVolume); ambienceButton.Text = "Ambience: " + SoundText(View.AmbienceVolume);
+		loadButton.Disabled = !View.HasSave;
+		UpdateSettings();
 		if (autoLightButton != null) autoLightButton.Text = "Auto light: " + (View.AutoLight ? "ON" : "OFF");
 	}
 	Label notice, banner;
@@ -780,12 +790,13 @@ public partial class Hud : CanvasLayer
 		string signature = string.Join(",", View.Resources.ConvertAll(r => r.Id));
 		if (signature != resourceSignature)
 		{
-			resourceSignature = signature; resourceLabels.Clear();
+			resourceSignature = signature; resourceLabels.Clear(); resourceCells.Clear(); topBarWidth = -1;
 			foreach (var c in resourceRow.GetChildren()) c.QueueFree();
 			foreach (var r in View.Resources) resourceRow.AddChild(ResourceCell(MaterialIcon(r.Id), "", "", Dim, r.Name));
 			resourceRow.AddChild(ResourceCell(Icon("power"), "", null, Dim, "POWER · GEN / LOAD", Power));
 			resourceRow.AddChild(ResourceCell(Icon("storage"), "", null, Dim, "STORAGE · ALL ITEMS", Muted));
 		}
+		FitTopBar();
 		for (int i = 0; i < View.Resources.Count; i++)
 		{
 			var r = View.Resources[i]; var (amount, rate) = resourceLabels[i];
@@ -793,11 +804,11 @@ public partial class Hud : CanvasLayer
 			rate.Text = r.RatePerMinute > 0 ? "+" + r.RatePerMinute : r.RatePerMinute < 0 ? "−" + -r.RatePerMinute : "±0";
 			rate.AddThemeColorOverride("font_color", r.RatePerMinute > 0 ? Sea : r.RatePerMinute < 0 ? Danger : Dim);
 		}
-		resourceLabels[^2].amount.Text = $"{View.PowerGenerated}/{View.PowerLoad}";
+		resourceLabels[^2].amount.Text = $"{View.PowerGenerated}/{View.PowerLoad}" + (View.PowerStoreCapacity > 0 ? $" · {100 * View.PowerStored / View.PowerStoreCapacity}%" : "");
 		resourceLabels[^1].amount.Text = $"{View.StorageUsed}/{View.StorageCapacity}";
 
 		int seconds = Mathf.Max(0, Mathf.FloorToInt(View.Countdown));
-		waveLabel.Text = View.Paused ? "GAME PAUSED" : View.Attacking ? "PERIMETER CONTACT" : "PREPARE YOUR COLONY";
+		waveLabel.Text = View.Paused ? "GAME PAUSED" : View.Attacking ? "PERIMETER CONTACT" : View.SwarmWaits ? "WAITS FOR A DRILL AND A SMELTER" : "PREPARE YOUR COLONY";
 		dayLabel.Text = $"DAY {View.Day:00}";
 		waveTitle.Text = View.Paused ? "Paused" : View.Attacking ? "Swarm attacking" : "Next swarm";
 		countdown.Text = View.Attacking ? View.HostilesRemaining.ToString() : $"{seconds / 60:00}:{seconds % 60:00}";
@@ -806,7 +817,10 @@ public partial class Hud : CanvasLayer
 		// Where it lands, always (hand test 2 Dec 2026: the tutorial pointed at the panel for this, and it only said so in the
 		// last 40 seconds).
 		// The swarm's number and the threat it lands with (owner-approved design §4.3: strength follows time and research).
-		waveDetail.Text = $"SWARM {View.Wave + (View.Attacking ? 0 : 1)} · THREAT {View.Threat:0}{(View.Endless ? " · ENDLESS" : "")} · {View.SwarmSide.ToUpperInvariant()}";
+		// Swarm types are announced ahead (content wave 1); elites ashore are counted.
+		string kind = View.SwarmType == "Mixed" ? "" : $" · {View.SwarmType.ToUpperInvariant()}";
+		waveDetail.Text = $"SWARM {View.Wave + (View.Attacking ? 0 : 1)}{kind} · THREAT {View.Threat:0}{(View.Endless ? " · ENDLESS" : "")} · {View.SwarmSide.ToUpperInvariant()}{(View.Elites > 0 ? $" · {View.Elites} ELITE{(View.Elites > 1 ? "S" : "")}" : "")}";
+		waveMix.Text = (View.Attacking ? "Ashore: " : "Coming: ") + View.SwarmMix;
 		warningText.Text = (View.Attacking ? "SWARM ATTACKING FROM " : "NEXT SWARM FROM ") + View.SwarmSide.ToUpperInvariant();
 		warning.Visible = View.Attacking || seconds <= 40;
 

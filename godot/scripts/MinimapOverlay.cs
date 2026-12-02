@@ -38,6 +38,15 @@ public partial class MinimapOverlay : Control
 			var c = hq ? Hud.BrassHi : turret ? Hud.Power : b.Icon == "wall" ? Hud.Muted : new Color("#abd3ae");
 			DrawRect(new Rect2(at - new Vector2(r, r), new Vector2(2 * r, 2 * r)), c);
 		}
+		// The lighthouse beam (beta plan B7): a pale wedge from the lighthouse where the light points.
+		if (View.BeamOn && View.BeamReach > 0)
+		{
+			var origin = ToLocal(0, 0); const float half = 14 * Mathf.Pi / 180;
+			var a = ToLocal(Mathf.Cos(View.BeamHeading - half) * View.BeamReach, Mathf.Sin(View.BeamHeading - half) * View.BeamReach);
+			var b = ToLocal(Mathf.Cos(View.BeamHeading + half) * View.BeamReach, Mathf.Sin(View.BeamHeading + half) * View.BeamReach);
+			DrawColoredPolygon(new[] { origin, a, b }, new Color(1f, .9f, .6f, .22f));
+			DrawLine(origin, (a + b) / 2, new Color(1f, .9f, .6f, .6f), 1f);
+		}
 		// The swarm's landing: a ring on the coast and a line toward the lighthouse; it pulses when the swarm is near.
 		bool soon = View.Attacking || View.Countdown <= 40;
 		float pulse = soon ? .55f + .45f * Mathf.Sin((float)Time.GetTicksMsec() / 160f) : .6f;

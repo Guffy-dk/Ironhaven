@@ -8,9 +8,8 @@ namespace Ironhaven;
 // falls or the last swarm is beaten, a panel under the banner offers Try again, Main menu and Quit.
 public partial class Hud
 {
-	Control titleLayer; VBoxContainer titleMain, titleSettings; HBoxContainer titleDifficulty; Button continueButton;
-	Button tDisplay, tVsync, tQuality, tSound, tMusic, tAmbience;
-	PanelContainer endPanel; Label endSummary;
+	Control titleLayer; VBoxContainer titleMain; HBoxContainer titleDifficulty; Button continueButton;
+		PanelContainer endPanel; Label endSummary;
 
 	void BuildTitle()
 	{
@@ -37,9 +36,6 @@ public partial class Hud
 		continueButton = TitleButton("Continue", "continue", titleMain);
 		TitleButton("New game", "newGame", titleMain);
 		TitleButton("Settings", "settings", titleMain);
-		titleSettings = new VBoxContainer(); titleSettings.AddThemeConstantOverride("separation", 8); titleMain.AddChild(titleSettings);
-		tDisplay = TitleButton("", "fullscreen", titleSettings); tVsync = TitleButton("", "vsync", titleSettings); tQuality = TitleButton("", "quality", titleSettings); tSound = TitleButton("", "sound", titleSettings);
-		tMusic = TitleButton("", "music", titleSettings); tAmbience = TitleButton("", "ambience", titleSettings);
 		TitleButton("Quit to desktop", "quit", titleMain);
 
 		// New game: one card per difficulty, saying what it changes.
@@ -83,17 +79,11 @@ public partial class Hud
 		if (!View.TitleOpen) return;
 		bool main = View.TitleStep == "main";
 		bool loading = View.TitleStep == "loading";
-		titleMain.Visible = main; titleDifficulty.Visible = backButton.Visible = tutorialButton.Visible = modeButton.Visible = !main && !loading;
+		titleMain.Visible = main && !View.SettingsOpen; titleDifficulty.Visible = backButton.Visible = tutorialButton.Visible = modeButton.Visible = !main && !loading;
 		modeButton.Text = View.EndlessPick ? "   Mode:  Endless · no goal, the swarms never stop" : "   Mode:  Campaign · research the tree and light the Great Beacon";
 		loadingLabel.Visible = loading;
 		tutorialButton.Text = View.TutorialPick ? "   Tutorial for new players:  ON" : "   Tutorial for new players:  OFF";
 		continueButton.Visible = View.HasSave;
-		titleSettings.Visible = View.SettingsOpen;
-		tDisplay.Text = "   Display: " + (View.Fullscreen ? "Full screen" : "Window");
-		tVsync.Text = "   VSync: " + (View.VSync ? "On" : "Off");
-		tQuality.Text = "   Graphics: " + View.Quality;
-		tSound.Text = "   Effects: " + SoundText(View.SoundVolume);
-		tMusic.Text = "   Music: " + SoundText(View.MusicVolume); tAmbience.Text = "   Ambience: " + SoundText(View.AmbienceVolume);
 	}
 
 	// Won or lost: what was reached, and the way on.
