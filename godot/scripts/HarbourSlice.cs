@@ -210,7 +210,7 @@ public partial class HarbourSlice : Node3D
 		if (kind != null && sim?.Locked(kind) is string locked) { Say(locked); Sfx("refuse"); return; }
 		colony.ActiveTool = kind;
 		if (kind is not ("belt" or "wall")) { beltFrom = null; beltZFirst = false; } // Esc mid-drag drops the route
-		if (kind != null) pasting = null; // picking a build card puts a blueprint away
+		if (kind != null) { pasting = null; moving = null; } // picking a build card puts a blueprint or a move away
 		if (kind != null) Select(null);
 		colony.Placement = null; colony.Hovered = kind == null ? colony.Hovered : null;
 		terrainMat.SetShaderParameter("placing", kind == null ? 0f : 1f);
@@ -733,12 +733,18 @@ public partial class HarbourSlice : Node3D
 		{
 			if (colony.TitleOpen) { if (colony.SettingsOpen) Act("settings"); else if (colony.TitleStep != "main") Act("titleBack"); }
 			else if (colony.HelpOpen) Act("help"); else if (colony.MenuOpen) Act("resume");
-			else if (pasting != null) pasting = null; // Esc drops a blueprint in hand first
+			else if (pasting != null || moving != null) { pasting = null; moving = null; } // Esc drops a blueprint or a move first
 			else if (colony.ActiveTool != null) Place(null); else if (colony.Group.Count > 0) Act("clearGroup"); else if (colony.SelectedId != null) Select(null); else Act("menu");
 			return;
 		}
 		if (colony.Blocking) return; // the world waits while the title, the menu or help is open
-		// A blueprint in hand (beta plan A3): it follows the cursor; a click places all of it, R turns it, right-click drops it.
+		// A group being moved (beta plan A4): a click sets it down, Shift+click packs what cannot stand there, R turns it.
+		if (moving != null)
+		{
+			if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } put) { Act(put.ShiftPressed ? "placeMovePack" : "placeMove"); return; }
+			if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true }) { moving = null; return; }
+			if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.R, CtrlPressed: false }) { moving = BuildTools.Turn(moving); return; }
+		}		// A blueprint in hand (beta plan A3): it follows the cursor; a click places all of it, R turns it, right-click drops it.
 		if (pasting != null)
 		{
 			if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) { Act("placePaste"); return; }
@@ -793,6 +799,7 @@ public partial class HarbourSlice : Node3D
 			if (cmd.Keycode == Key.R && beltFrom != null) beltZFirst = !beltZFirst; // mid-drag: the other leg first
 			else if (cmd.Keycode == Key.R) { if (colony.ActiveTool != null) { placeDir = (placeDir + 1) % 4; UpdatePlacement(colony.HoverX, colony.HoverZ); } else Act("rotate"); }
 			if (cmd.Keycode == Key.U) Act("upgrade");
+			if (cmd.Keycode == Key.M) Act("move");
 			if (cmd.Keycode == Key.P) Act("pause");
 			if (cmd.Keycode == Key.Q) Act("dismantle");
 			if (cmd.Keycode == Key.L) Act("aimLight");

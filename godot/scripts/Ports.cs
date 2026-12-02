@@ -115,10 +115,33 @@ public partial class HarbourSlice
 	{
 		foreach (var m in pastePool) m.Visible = false;
 		colony.PasteNote = null;
-		if (sim == null || pasting == null) return;
+		if (sim == null) return;
 		int ax = Deposits.Tile(colony.HoverX), az = Deposits.Tile(colony.HoverZ);
+		if (moving != null) { UpdateMove(ax, az); return; }
+		if (pasting == null) return;
 		var plan = BuildTools.PlanPaste(sim, pasting, ax, az);
 		for (int i = 0; i < plan.Pieces.Count; i++)
+		{
+			var (p, x, z) = plan.Pieces[i];
+			DrawPiece(i, p.Kind, x, z, p.Dir, plan.Bad.Contains((x, z)));
+		}
+		colony.PasteOk = plan.Error == null; colony.PasteX = ax; colony.PasteZ = az; colony.PasteCount = pasting.Count; colony.PasteHead = "BLUEPRINT";
+		colony.PasteNote = (plan.Error ?? $"{plan.Summary} · level 1") + "   ·   Click places all · R turns · Esc cancels";
+	}
+
+	// Move preview (beta plan A4): the same footprints, from a dry run of the move itself, red where a piece cannot stand.
+	void UpdateMove(int ax, int az)
+	{
+		var moves = BuildTools.Moves(sim, moving, ax, az); var unfit = new System.Collections.Generic.List<ColonySim.Building>();
+		string why = sim.Move(moves, false, true, unfit);
+		for (int i = 0; i < moves.Count; i++) DrawPiece(i, moves[i].B.Kind.Id, moves[i].X, moves[i].Z, moves[i].Dir, unfit.Contains(moves[i].B));
+		colony.PasteOk = unfit.Count == 0 && why == null; colony.PasteX = ax; colony.PasteZ = az; colony.PasteCount = moves.Count;
+		colony.PasteHead = moves.Count == 1 ? $"MOVE  ·  {moves[0].B.Kind.Name.ToUpperInvariant()}" : "MOVE";
+		colony.PasteNote = (why ?? "Click moves") + (why != null && unfit.Count > 0 ? "" : " · Shift+click packs what cannot stand") + " · R turns · Esc cancels";
+	}
+
+	void DrawPiece(int i, string kind, int x, int z, int dir, bool bad)
+	{
 		{
 			if (pastePool.Count <= i)
 			{
@@ -126,20 +149,19 @@ public partial class HarbourSlice
 					MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, NoDepthTest = true, RenderPriority = 8 } };
 				AddChild(box); pastePool.Add(box);
 			}
-			var (p, x, z) = plan.Pieces[i]; var m = pastePool[i]; int size = ColonySim.Kinds[p.Kind].Size;
-			bool bad = plan.Bad.Contains((x, z));
+			var m = pastePool[i]; int size = ColonySim.Kinds[kind].Size;
+
 			((StandardMaterial3D)m.MaterialOverride).AlbedoColor = bad ? new Color(.88f, .33f, .25f, .55f) : new Color(.5f, .82f, .55f, .45f);
 			m.Position = new Vector3(x, Height(x, z) + .2f, z); m.Scale = new Vector3(size - .1f, 1, size - .1f); m.Visible = true;
 			// Its facing: an arrow on the tile it puts out to, or along the belt.
-			if (ColonySim.Kinds[p.Kind].Role is ColonySim.Role.Belt or ColonySim.Role.Extractor or ColonySim.Role.Machine)
+			if (ColonySim.Kinds[kind].Role is ColonySim.Role.Belt or ColonySim.Role.Extractor or ColonySim.Role.Machine)
 			{
-				var arrow = NextPort(true); var (ex, ez) = size == 1 ? (x, z) : ColonySim.Edge(x, z, size, p.Dir); var (dx, dz) = ColonySim.Dirs[p.Dir];
+				var arrow = NextPort(true); var (ex, ez) = size == 1 ? (x, z) : ColonySim.Edge(x, z, size, dir); var (dx, dz) = ColonySim.Dirs[dir];
 				arrow.Position = new Vector3(ex, Height(ex, ez) + .22f, ez); arrow.Rotation = new Vector3(0, Mathf.Atan2(-dz, dx), 0); arrow.Visible = true;
 			}
 		}
-		colony.PasteOk = plan.Error == null; colony.PasteX = ax; colony.PasteZ = az; colony.PasteCount = pasting.Count;
-		colony.PasteNote = (plan.Error ?? $"{plan.Summary} · level 1") + "   ·   Click places all · R turns · Esc cancels";
 	}
+
 
 	void UpdatePorts()
 	{

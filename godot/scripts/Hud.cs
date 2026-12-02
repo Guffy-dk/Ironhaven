@@ -609,7 +609,7 @@ public partial class Hud : CanvasLayer
 			var at = new Vector3(View.PasteX + .5f, 0, View.PasteZ + .5f);
 			placeTip.Visible = !Camera.IsPositionBehind(at);
 			if (!placeTip.Visible) return;
-			placeName.Text = $"BLUEPRINT  ·  {View.PasteCount}"; placeOre.Visible = false; placeState.Text = View.PasteNote;
+			placeName.Text = View.PasteHead.Contains('·') ? View.PasteHead : $"{View.PasteHead}  ·  {View.PasteCount}"; placeOre.Visible = false; placeState.Text = View.PasteNote;
 			placeState.AddThemeColorOverride("font_color", View.PasteOk ? Muted : Danger);
 			placeTip.Position = Camera.UnprojectPosition(at) + new Vector2(14, 6);
 			placeTip.CustomMinimumSize = new Vector2(placeState.GetThemeFont("font").GetStringSize(placeState.Text, HorizontalAlignment.Left, -1, placeState.GetThemeFontSize("font_size")).X + 28, 0);
@@ -647,7 +647,7 @@ public partial class Hud : CanvasLayer
 	void UpdateDepositTip()
 	{
 		var d = View.Hovered;
-		depositTip.Visible = d != null && Camera != null;
+		depositTip.Visible = d != null && Camera != null && View.PasteNote == null; // not under a blueprint or move tip (hand test, 2 Dec)
 		if (!depositTip.Visible) return;
 		if (tipName.Text != d.Name) tipIcon.Texture = MaterialIcon(d.Item);
 		tipName.Text = d.Name.ToUpperInvariant(); tipRock.Text = d.Rock;
@@ -731,6 +731,7 @@ public partial class Hud : CanvasLayer
 				col.AddChild(L("NEEDS " + missing.ToUpperInvariant(), mono, 9, Muted, HorizontalAlignment.Center));
 				p.Modulate = new Color(1, 1, 1, .5f); p.TooltipText = why;
 			}
+			else if (View.Packed.TryGetValue(card.Type, out int packed)) col.AddChild(L($"PACKED ×{packed} · FREE", mono, 9, Ok, HorizontalAlignment.Center));
 			else { var price = Price(card.Cost, stock); price.Alignment = BoxContainer.AlignmentMode.Center; col.AddChild(price); }
 			p.AddChild(col);
 			string type = card.Type;

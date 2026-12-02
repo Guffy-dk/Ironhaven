@@ -96,6 +96,36 @@ static class SimChecks
 		check(poor.Error != null && poor.Error.EndsWith("for all 5") && BuildTools.Paste(s, poor, out _) != null && s.Buildings.Count == count + 5, $"too few materials: nothing is placed and the shortfall is named ({poor.Error})");
 	}
 
+	// Beta plan A4: moving a group, packing what cannot stand.
+	static void MoveChecks(Action<bool, string> check)
+	{
+		var s = new ColonySim(); s.StartNew(ColonySim.Difficulty.Normal);
+		foreach (var item in ColonySim.Stored) s.Stock[item] = 450;
+		s.Build("assembler", 12, 12, 0); s.Build("turret", 16, 12, 0); var asm = s.At(12, 12); s.Upgrade(asm.Id);
+		int count = s.Buildings.Count; var stock = new Dictionary<string, int>(s.Stock);
+		var lifted = BuildTools.Lift(s, new List<int> { asm.Id, s.At(16, 12).Id });
+		var unfit = new List<ColonySim.Building>();
+		check(s.Move(BuildTools.Moves(s, lifted, 15, 12), false, false, unfit) == null && unfit.Count == 0 && s.At(13, 12)?.Id == asm.Id && asm.Level == 2 && s.Buildings.Count == count,
+			"a group moves one tile across its own old place, keeping id and level");
+		check(s.At(12 + 2, 12 - 2) == null || s.At(12 + 2, 12 - 2).Id != asm.Id, "the old tiles are let go");
+		check(s.Stock["plate"] == stock["plate"] && s.Stock["wood"] == stock["wood"], "a move costs nothing");
+		var turned = BuildTools.Turn(BuildTools.Lift(s, new List<int> { asm.Id }));
+		check(s.Move(BuildTools.Moves(s, turned, 13, 20), false, false, unfit) == null && asm.Dir == 1, "R turns what is moved");
+		check(BuildTools.Lift(s, new List<int> { s.Buildings.Find(b => b.Kind.Role == ColonySim.Role.Hq).Id }).Count == 0, "the lighthouse is never lifted");
+		int cx = (int)IslandShape.CopperX, cz = (int)IslandShape.CopperZ;
+		check(s.Build("copperDrill", cx, cz, 0) == null, "a copper drill on its deposit");
+		var drill = s.At(cx, cz); var dl = BuildTools.Lift(s, new List<int> { drill.Id });
+		var dry = s.Move(BuildTools.Moves(s, dl, 30, 30), false, true, unfit);
+		check(dry != null && unfit.Count == 1 && s.At(cx, cz)?.Id == drill.Id, $"a drill moved off its ore is refused, nothing changes ({dry})");
+		check(s.Move(BuildTools.Moves(s, dl, 30, 30), true, false, unfit) == null && s.Find(drill.Id) == null && s.Packed.GetValueOrDefault("copperDrill") == 1, "Shift packs it instead");
+		var saved = s.Save(); var back = new ColonySim(); back.Load(saved);
+		check(back.Packed.GetValueOrDefault("copperDrill") == 1, "the packed inventory survives save and load");
+		int copper = s.Stock["copper"] = 0; s.Stock["plate"] = 0; s.Stock["gear"] = 0;
+		check(s.Build("copperDrill", cx, cz, 0) == null && !s.Packed.ContainsKey("copperDrill"), "building that kind again takes the packed one, free");
+		check(s.Demolish(s.At(cx, cz).Id, undo: true) && s.Packed.GetValueOrDefault("copperDrill") == 1 && s.Stock["plate"] == 0 && s.Stock["copper"] == 0, "undoing an unpacked building packs it again, no refund");
+		var hit = s.At(16 + 0, 20) ?? s.Buildings.Find(b => b.Kind.Id == "turret"); hit.LastHit = s.Time;
+		check(s.Move(BuildTools.Moves(s, BuildTools.Lift(s, new List<int> { hit.Id }), 40, 10), false, false, unfit)?.Contains("under attack") == true, "a building under attack cannot be moved");
+	}
 	// Beta plan A8: barricades in rows.
 	static void WallRowChecks(Action<bool, string> check)
 	{
@@ -305,7 +335,7 @@ static class SimChecks
 		var gunAt = woods.GunSpot(); float gb = ColonySim.SideBearing[woods.SwarmSide];
 		check(gunAt is { } gs && woods.Blocker("gunTurret", gs.x, gs.z) == null && gs.x * MathF.Cos(gb) + gs.z * MathF.Sin(gb) > 3,
 			$"the tutorial's gun spot is free and lies toward where the swarm lands ({gunAt})");
-		BeltRouteChecks(check); GroupUpgradeChecks(check); UndoChecks(check); OverlayChecks(check); WallRowChecks(check); BlueprintChecks(check);
+		BeltRouteChecks(check); GroupUpgradeChecks(check); UndoChecks(check); OverlayChecks(check); WallRowChecks(check); BlueprintChecks(check); MoveChecks(check);
 		woods.Stock["plate"] = 300; int gearsBefore = woods.Stock["gear"];
 		for (int s = 0; s < 30; s++) woods.Advance(ColonySim.TicksPerSecond);
 		check(woods.Stock["gear"] > gearsBefore, $"an assembler fed from the lighthouse with nothing at its outlet puts gears into storage ({gearsBefore} → {woods.Stock["gear"]})");

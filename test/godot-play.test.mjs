@@ -240,6 +240,16 @@ test('Phase A3: copy and paste blueprints',async()=>{
  assert.match(view,/undo\.Record\(placed\)/,'a paste is one undo step');assert.match(ports,/BuildTools\.PlanPaste\(sim, pasting, ax, az\)/,'the blueprint previews where it would stand');
 });
 
+test('Phase A4: move a group, pack what cannot stand',async()=>{
+ const sim=await read('godot/scripts/ColonySim.cs'),tools=await read('godot/scripts/BuildTools.cs'),slice=await read('godot/scripts/HarbourSlice.cs'),view=await read('godot/scripts/SimView.cs'),ports=await read('godot/scripts/Ports.cs'),hud=await read('godot/scripts/Hud.cs'),checks=await read('godot/tests/SimChecks.cs');
+ assert.match(sim,/public string Move\(List<\(Building B, int X, int Z, int Dir\)> moves, bool pack, bool dryRun, List<Building> unfit\)/);
+ assert.match(sim,/"The lighthouse cannot be moved"/);assert.match(sim,/is under attack: wait a moment/);
+ assert.match(sim,/Packed = new\(Packed\)/,'the packed inventory is saved');assert.match(sim,/if \(undo && b\.Unpacked\) Packed\[b\.Kind\.Id\]/,'undo of an unpacked building is no free refund');
+ assert.match(tools,/public static List<\(int Id, Piece P\)> Lift\(/);assert.match(slice,/cmd\.Keycode == Key\.M\) Act\("move"\)/);
+ assert.match(slice,/put\.ShiftPressed \? "placeMovePack" : "placeMove"/,'Shift+click packs');assert.match(ports,/sim\.Move\(moves, false, true, unfit\)/,'the preview is a dry run of the move');
+ assert.match(hud,/PACKED ×\{packed\} · FREE/,'build cards show the packed inventory');
+ for(const t of ['a group moves one tile across its own old place, keeping id and level','Shift packs it instead','the packed inventory survives save and load','undoing an unpacked building packs it again, no refund','a building under attack cannot be moved'])assert.ok(checks.includes(t),t);
+});
 test('Phase 0: harbour goals follow the first steps; the tutorial covers only the first steps',async()=>{
  const obj=await read('godot/scripts/Objectives.cs'),tut=await read('godot/scripts/Tutorial.cs'),goals=await read('godot/scripts/HudGoals.cs');
  for(const t of ['Raise storage','Upgrade a machine','Mine copper','Make circuits','Make steel','Light the approach','Hold ten swarms','Hold all 25 swarms'])assert.ok(obj.includes(`new("${t}"`),`goal ${t}`);

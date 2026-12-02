@@ -346,7 +346,8 @@ public partial class HarbourSlice
 		colony.GoalTitle = goal < 0 ? null : Objectives.Goals[goal].Title; colony.GoalHint = goal < 0 ? null : Objectives.Goals[goal].Hint;
 		colony.Locked.Clear();
 		foreach (var cards in BuildCatalog.Cards.Values) foreach (var card in cards) if (sim.Locked(card.Type) is string why) colony.Locked[card.Type] = why;
-		colony.LockKey = string.Join(",", colony.Locked.Keys);
+		colony.Packed = new(sim.Packed);
+		colony.LockKey = string.Join(",", colony.Locked.Keys) + "|" + string.Join(",", sim.Packed); // a packed count change redraws the cards too
 		UpdateTutorial(goal);
 		var played = TimeSpan.FromSeconds(sim.Time);
 		colony.Summary = sim.Won ? $"{sim.Rule.Name} · all {ColonySim.FinalWave} swarms held · {(int)played.TotalMinutes}:{played.Seconds:00}"
@@ -455,6 +456,7 @@ public partial class HarbourSlice
 	bool beltZFirst;
 	readonly BuildTools.UndoLog undo = new();
 	List<BuildTools.Piece> blueprint, pasting; // the copied selection, and the copy in hand while pasting (beta plan A3)
+	List<(int Id, BuildTools.Piece P)> moving;   // the group being moved (beta plan A4)
 	void BuildBeltRoute((int x, int z) from, (int x, int z) to)
 	{
 		var plan = colony.ActiveTool == "wall" ? BuildTools.PlanWall(sim, from, to, beltZFirst) : BuildTools.PlanBelt(sim, from, to, beltZFirst, placeDir);
@@ -498,7 +500,25 @@ public partial class HarbourSlice
 				if (blueprint == null) { Say("Nothing copied yet: select buildings and press Ctrl+C"); Sfx("refuse"); return; }
 				Place(null); Select(null); colony.Group.Clear(); pasting = new List<BuildTools.Piece>(blueprint);
 				return;
-			case "placePaste":
+			case "move":
+			{
+				var ids = colony.Group.Count > 0 ? new List<int>(colony.Group) : colony.SelectedId is int one ? new List<int> { one } : new List<int>();
+				var lifted = BuildTools.Lift(sim, ids);
+				if (lifted.Count == 0) { Say(ids.Count > 0 ? "The lighthouse cannot be moved" : "Select buildings to move (click, Shift-click or drag a box)"); Sfx("refuse"); return; }
+				Place(null); pasting = null; moving = lifted;
+				return;
+			}
+			case "placeMove":
+			case "placeMovePack":
+			{
+				var moves = BuildTools.Moves(sim, moving, Deposits.Tile(colony.HoverX), Deposits.Tile(colony.HoverZ)); var unfit = new List<ColonySim.Building>();
+				if (sim.Move(moves, action == "placeMovePack", false, unfit) is string why) { Say(why); Sfx("refuse"); return; }
+				Sfx("build"); Say(unfit.Count == 0 ? (moves.Count == 1 ? $"Moved the {moves[0].B.Kind.Name.ToLowerInvariant()}" : $"Moved {moves.Count} buildings")
+					: moves.Count == 1 ? $"Packed the {moves[0].B.Kind.Name.ToLowerInvariant()}: its build card places it free"
+					: $"Moved {moves.Count - unfit.Count} · packed {unfit.Count}: their build cards place them free");
+				moving = null; colony.Group.Clear(); Select(null);
+				return;
+			}			case "placePaste":
 			{
 				var plan = BuildTools.PlanPaste(sim, pasting, Deposits.Tile(colony.HoverX), Deposits.Tile(colony.HoverZ));
 				if (BuildTools.Paste(sim, plan, out var placed) is string why) { Say(why); Sfx("refuse"); return; }

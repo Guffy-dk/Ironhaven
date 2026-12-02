@@ -77,6 +77,7 @@ public class ColonySim
 	public class Cargo { public string Item; public float Pos, PrevX, PrevZ, X, Z; }
 	public class Building
 	{
+		public bool Unpacked; // placed free from the packed inventory (A4): undo returns it there, not as materials
 		public int Id, X, Z, Level = 1, Dir;
 		public Kind Kind;
 		public int InDir = -1;              // the side a machine also pulls input from a passing belt (-1: only belts pointing in)
@@ -305,8 +306,10 @@ public class ColonySim
 		var blocked = Blocker(kind, x, z);
 		if (blocked != null && !(free && kind == "lighthouse" && blocked == "Not in this build yet")) return blocked;
 		var k = Kinds[kind];
-		if (!free && !Pay(k.Cost)) return Shortage(k.Cost);
-		var b = new Building { Id = nextId++, Kind = k, X = x, Z = z, Dir = ((dir % 4) + 4) % 4, Level = level };
+		bool unpack = !free && Packed.GetValueOrDefault(kind) > 0; // a packed building of this kind is placed first, free
+		if (!free && !unpack && !Pay(k.Cost)) return Shortage(k.Cost);
+		if (unpack && --Packed[kind] == 0) Packed.Remove(kind);
+		var b = new Building { Id = nextId++, Kind = k, X = x, Z = z, Dir = ((dir % 4) + 4) % 4, Level = level, Unpacked = unpack };
 		b.Hp = MaxHp(b);
 		if (k.Role == Role.Machine) b.InDir = (b.Dir + 2) % 4; // input behind, output ahead
 		foreach (var t in Footprint(x, z, k.Size)) { cells[t] = b; if (k.Deposit != null && Deposits.ItemAt(t.x, t.z) == k.Deposit) b.DepositTiles++; }
@@ -317,12 +320,54 @@ public class ColonySim
 		return null;
 	}
 
+	// Beta plan A4, moving buildings: the group's own old tiles count as free; buildings keep their id, level, health,
+	// pause and contents. What cannot stand at the new place (off its deposit, in the way) refuses the move, unless `pack`:
+	// then it goes into the packed inventory, and building that kind later takes one from there free of charge.
+	public readonly Dictionary<string, int> Packed = new();
+	public string Move(List<(Building B, int X, int Z, int Dir)> moves, bool pack, bool dryRun, List<Building> unfit)
+	{
+		unfit.Clear();
+		foreach (var m in moves)
+		{
+			if (m.B.Kind.Role == Role.Hq) return "The lighthouse cannot be moved";
+			if (UnderAttack(m.B)) return $"The {m.B.Kind.Name.ToLowerInvariant()} is under attack: wait a moment";
+		}
+		foreach (var m in moves) foreach (var t in Footprint(m.B.X, m.B.Z, m.B.Size)) cells.Remove(t);
+		var placed = new List<(Building B, int X, int Z, int Dir)>(); string first = null;
+		foreach (var m in moves)
+		{
+			if (Blocker(m.B.Kind.Id, m.X, m.Z) is string no) { unfit.Add(m.B); first ??= no; continue; }
+			foreach (var t in Footprint(m.X, m.Z, m.B.Size)) cells[t] = m.B; // later pieces see this one
+			placed.Add(m);
+		}
+		bool commit = !dryRun && (unfit.Count == 0 || pack);
+		foreach (var m in placed) foreach (var t in Footprint(m.X, m.Z, m.B.Size)) cells.Remove(t);
+		if (!commit)
+		{
+			foreach (var m in moves) foreach (var t in Footprint(m.B.X, m.B.Z, m.B.Size)) cells[t] = m.B;
+			return unfit.Count == 0 ? null : moves.Count == 1 ? $"{first} · Shift+click packs it" : $"{unfit.Count} of {moves.Count} cannot stand there · Shift+click packs them";
+		}
+		foreach (var m in placed)
+		{
+			var b = m.B; b.X = m.X; b.Z = m.Z; b.Dir = m.Dir; if (b.InDir >= 0) b.InDir = (b.Dir + 2) % 4;
+			b.DepositTiles = 0;
+			foreach (var t in Footprint(b.X, b.Z, b.Size)) { cells[t] = b; if (b.Kind.Deposit != null && Deposits.ItemAt(t.x, t.z) == b.Kind.Deposit) b.DepositTiles++; }
+			b.Trees = TreesNear(b.X, b.Z);
+		}
+		foreach (var b in unfit) { Packed[b.Kind.Id] = Packed.GetValueOrDefault(b.Kind.Id) + 1; Buildings.Remove(b); byId.Remove(b.Id); Removed?.Invoke(b); }
+		LinkBridges();
+		foreach (var m in placed) Changed?.Invoke(m.B);
+		return null;
+	}
+
 	public bool Demolish(int id, bool undo = false)
 	{
 		var b = Find(id);
 		if (b == null || b.Kind.Role == Role.Hq || undo && b.Level > 1) return false;
 		// Refund 80 % of construction (0.22), whole items; cargo on a belt is lost with it. Undo (beta plan A6) refunds all.
-		foreach (var (item, n) in b.Kind.Cost) Stock[item] += undo ? n : n * 4 / 5;
+		// Undo of a building taken from the packed inventory puts it back there: it was never paid for (A4).
+		if (undo && b.Unpacked) Packed[b.Kind.Id] = Packed.GetValueOrDefault(b.Kind.Id) + 1;
+		else foreach (var (item, n) in b.Kind.Cost) Stock[item] += undo ? n : n * 4 / 5;
 		Remove(b);
 		return true;
 	}
@@ -843,7 +888,7 @@ public class ColonySim
 	public class SavedHostile { public int Id, TargetId; public string Species; public float X, Z, Hp, MaxHp, Speed, Damage, Cooldown, Light; public bool CoreHunter; }
 	public class SaveData
 	{
-		public int Version = 1; public long Tick; public int Wave, SwarmSide, WaveSide; public Difficulty Level = Difficulty.Normal; public float Countdown, BeamManual; public bool Won, Lost, BeamAuto; public List<int> GoalsMet = new();
+		public int Version = 1; public long Tick; public int Wave, SwarmSide, WaveSide; public Difficulty Level = Difficulty.Normal; public float Countdown, BeamManual; public bool Won, Lost, BeamAuto; public List<int> GoalsMet = new(); public Dictionary<string, int> Packed = new();
 		public Dictionary<string, int> Stock = new(), Consumed = new(); public Dictionary<string, float> Produced = new();
 		public List<SavedBuilding> Buildings = new(); public List<SavedHostile> Hostiles = new();
 	}
@@ -851,7 +896,7 @@ public class ColonySim
 
 	public string Save()
 	{
-		var d = new SaveData { GoalsMet = new(GoalsMet), Level = Level, Tick = Tick, Wave = Wave, SwarmSide = SwarmSide, WaveSide = WaveSide, Countdown = Countdown, BeamManual = BeamManual, Won = Won, Lost = Lost, BeamAuto = BeamAuto,
+		var d = new SaveData { GoalsMet = new(GoalsMet), Packed = new(Packed), Level = Level, Tick = Tick, Wave = Wave, SwarmSide = SwarmSide, WaveSide = WaveSide, Countdown = Countdown, BeamManual = BeamManual, Won = Won, Lost = Lost, BeamAuto = BeamAuto,
 			Stock = new(Stock), Consumed = new(Consumed), Produced = new(Produced) };
 		foreach (var b in Buildings)
 		{
@@ -882,6 +927,7 @@ public class ColonySim
 			foreach (var (k, v) in s.Held) b.Held[k] = v;
 			foreach (var c in s.Cargo) { var cargo = new Cargo { Item = c.Item, Pos = c.Pos }; (cargo.X, cargo.Z) = Along(b, MathF.Min(c.Pos, 1)); cargo.PrevX = cargo.X; cargo.PrevZ = cargo.Z; b.Cargo.Add(cargo); }
 		}
+		Packed.Clear(); if (d.Packed != null) foreach (var (k, v) in d.Packed) if (Kinds.ContainsKey(k)) Packed[k] = v;
 		foreach (var h in d.Hostiles)
 		{
 			Hostiles.Add(new Hostile { Id = h.Id, TargetId = h.TargetId, Species = h.Species, X = h.X, Z = h.Z, PrevX = h.X, PrevZ = h.Z, Hp = h.Hp, MaxHp = h.MaxHp, Speed = h.Speed, Damage = h.Damage, Cooldown = h.Cooldown, Light = h.Light, CoreHunter = h.CoreHunter });

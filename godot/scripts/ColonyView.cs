@@ -46,6 +46,7 @@ public class ColonyView
 	// While a build card is active: the snapped footprint under the cursor and whether it fits.
 	public Deposits.Fit Placement; public string PlaceNote; // PlaceNote: e.g. a sawmill's trees in reach
 	public string RouteNote; public bool RouteOk;           // while a belt is dragged: its cost, or why it cannot be built
+	public string PasteHead; public Dictionary<string, int> Packed = new(); // the tip's title (BLUEPRINT or MOVE) and the packed inventory (A4)
 	public string PasteNote; public bool PasteOk; public int PasteX, PasteZ, PasteCount; // a blueprint in hand (A3)
 	// A short message after a command that could not be carried out ("Need 12 more wood").
 	public string Notice;

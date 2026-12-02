@@ -191,6 +191,22 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-02 13:30 CET — Claude Code — beta plan A4: move a group, pack what cannot stand
+
+- `ColonySim.Move(moves, pack, dryRun, unfit)` lifts the pieces, sets them down in order, and puts everything back unless it commits. A move costs nothing and keeps id, level, stock and pause state.
+  - Refusals: the lighthouse ("cannot be moved"), and a piece under attack ("under attack: wait a moment").
+  - A piece that cannot stand at the new spot (a drill off its ore, say) blocks the move. With Shift it goes to the new `Packed` inventory instead.
+  - `Packed` is saved and loaded. Building that kind takes a packed one first, for free. Undo (Ctrl+Z) of such a building packs it again with no refund; this closes the free-refund hole noted under A3/A6.
+- `BuildTools.Lift`, `Turn(lifted)` and `Moves` reuse the blueprint offsets (from the group's centre tile).
+- **In game:** M with a selection or group lifts it. Footprints show green or red from a dry run of the move, with a tip like "MOVE · IRON DRILL — No iron ore under it · Shift+click packs it · R turns · Esc cancels". A click moves; Shift+click packs what cannot stand; R turns; Esc, right-click or a build card cancels. A build card with packed pieces shows "PACKED ×N · FREE".
+- **By hand on the PC:**
+  - A drill moved off the ore was refused. Shift+click packed it, and the card showed PACKED ×1.
+  - It was placed again free (wood 205, plates 190 unchanged).
+  - A legal move within the ore worked.
+  - A two-drill group was turned with R and set down stacked north–south, at no cost.
+  - Fixed during the test: the tip repeated "Shift+click packs" and said "1 of 1"; the ore deposit tip showed beneath the move tip.
+- **Tests:** SimChecks 290/0 (moving across its own old place, free, R turn, lighthouse never lifted, a drill off its ore refused then packed, Packed through save/load, free unpack, undo re-packs, under-attack refusal). Node godot-* 44/0.
+- **Not done:** a packed building comes back at level 1. Footprints only, no see-through models.
 ### 2026-12-02 13:20 CET — Claude Code — beta plan A3: copy and paste blueprints
 
 - `BuildTools.Copy` turns the group (or the one selected building) into pieces: kind, offset from the centre tile, direction and pause state. The lighthouse is never included; stock, cargo, ammunition and levels are never copied.

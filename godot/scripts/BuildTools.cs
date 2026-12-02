@@ -208,6 +208,27 @@ public static class BuildTools
 		return null;
 	}
 
+	// A4, move: the selection lifted as pieces that remember their building, turned and set down like a blueprint.
+	public static List<(int Id, Piece P)> Lift(ColonySim s, IEnumerable<int> ids)
+	{
+		var list = new List<int>(); foreach (var id in ids) if (s.Find(id) is { } b && b.Kind.Role != ColonySim.Role.Hq) list.Add(id);
+		var bp = Copy(s, list); var lifted = new List<(int, Piece)>();
+		for (int i = 0; i < list.Count; i++) lifted.Add((list[i], bp[i]));
+		return lifted;
+	}
+	public static List<(int Id, Piece P)> Turn(List<(int Id, Piece P)> lifted)
+	{
+		var turned = Turn(lifted.ConvertAll(l => l.P)); var r = new List<(int, Piece)>();
+		for (int i = 0; i < lifted.Count; i++) r.Add((lifted[i].Id, turned[i]));
+		return r;
+	}
+	public static List<(ColonySim.Building B, int X, int Z, int Dir)> Moves(ColonySim s, List<(int Id, Piece P)> lifted, int x, int z)
+	{
+		var moves = new List<(ColonySim.Building, int, int, int)>();
+		foreach (var (id, p) in lifted) if (s.Find(id) is { } b) moves.Add((b, x + p.Dx, z + p.Dz, p.Dir));
+		return moves;
+	}
+
 	// A6, undo: each build action (one building, a belt route, later a paste) is remembered as the ids it placed; Ctrl+Z
 	// takes the last one back with a full refund, as long as its pieces are still at level 1.
 	public sealed class UndoLog
