@@ -145,7 +145,7 @@ test('the patcher offers only the Godot game and reads its releases as Godot rel
 });
 test('first steps lead a new player through the opening (Steam checklist 1)',async()=>{
  const o=await read('godot/scripts/Objectives.cs'),view=await read('godot/scripts/SimView.cs'),checks=await read('godot/tests/SimChecks.cs');
- for(const g of ['Cut wood','Mine iron ore','Belt the ore to a smelter','Bring plates home','Make gears','Arm the approach','Hold the first swarm','Grow the harbour'])assert.ok(o.includes(`new("${g}"`),g);
+ for(const g of ['Cut wood','Mine iron ore','Belt the ore to a smelter','Bring plates home','Make gears','Arm the approach','Hold the first swarm','Hold all 25 swarms'])assert.ok(o.includes(`new("${g}"`),g);
  assert.match(view,/colony\.ShowGoals = !hero && !tooling;/,'shown in games a player starts');
  assert.match(checks,/every first-steps goal is met in a won game/);
 });

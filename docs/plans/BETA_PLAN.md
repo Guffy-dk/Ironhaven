@@ -230,5 +230,5 @@ in order; keep each step committed and logged below so a later session can resum
   new Standard game this locks Coal mine and Component factory (production), Mortar and Pulse turret (defence) and Coal
   generator (power) — fewer than the "five of nine" first estimated, because the starting 30 gears open the foundry and
   circuit cards. Known gap: production totals are not saved, so after a reload a card can lock again until its material
-  reappears, and goals counted from production restart (pre-existing; for B3 saves). SimChecks 239/0, node 49/49,
+  reappears, and goals counted from production restart (pre-existing; for B3 saves). SimChecks 239/0, node 49/49 (the fix-4 commit had left one node check naming the old last goal; corrected here),
   `--uitest` 31/31; checked in a new-game frame.
