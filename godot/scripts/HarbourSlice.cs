@@ -238,6 +238,8 @@ public partial class HarbourSlice : Node3D
 			colony.PlaceNote = sim.At(ix, iz)?.Kind.Role is ColonySim.Role.Hq or ColonySim.Role.Storage
 				? "Back on storage: draws its input from storage" : "Back not on storage: feed it by belt";
 		}
+		// Overlays (beta plan A7): turret range, lamp light and bridge pairing in words beside their rings and lines.
+		if (fit != null && sim != null && kind != "sawmill" && BuildTools.ReachOf(sim, kind, fit.X, fit.Z, placeDir) is { Note: string reachNote }) colony.PlaceNote = reachNote;
 		terrainMat.SetShaderParameter("placing", fit == null ? 0f : 1f);
 		if (fit == null) return; // repair and dismantle: click a building, no footprint
 		float r = fit.Size / 2f;

@@ -71,6 +71,28 @@ static class SimChecks
 		check(log.Undo(s, out _) == "Upgraded since: dismantle it instead" && s.At(10, 15) == turret, "an upgraded building is not undone");
 	}
 
+	// Beta plan A7: placement overlays.
+	static void OverlayChecks(Action<bool, string> check)
+	{
+		var s = new ColonySim(); s.StartNew(ColonySim.Difficulty.Normal);
+		var gun = BuildTools.ReachOf(s, "gunTurret", 10, 10, 0);
+		var w = ColonySim.Kinds["gunTurret"].Weapon;
+		check(gun.Radius == w.Range && Math.Abs(gun.LitRadius - w.Range * 1.2f) < .01f && gun.Note.StartsWith("Range"), $"a turret shows its range and its longer range on lit hostiles ({gun.Note})");
+		check(BuildTools.ReachOf(s, "gunTurret", 10, 10, 0, 6).Radius > gun.Radius, "a higher level reaches further");
+		check(BuildTools.ReachOf(s, "sawmill", 10, 10, 0).Radius == 5, "a sawmill shows the 5 tiles it cuts");
+		check(BuildTools.ReachOf(s, "lamp", 10, 10, 0).Radius == LightRules.LampRadius, "a lamp shows its light");
+		check(BuildTools.ReachOf(s, "drill", 10, 10, 0) == null, "a drill has no overlay");
+		var lone = BuildTools.ReachOf(s, "bridge", 10, 12, 0);
+		check(lone.Partner == null && lone.Note.StartsWith("No partner within 4"), "a lone bridge says it has no partner yet");
+		s.Stock["wood"] += 100; s.Stock["plate"] += 100; s.Stock["gear"] += 100;
+		s.Build("bridge", 10, 12, 0);
+		var off = BuildTools.ReachOf(s, "bridge", 13, 12, 0);
+		check(off.Partner == (10, 12) && off.Note == "Ends the bridge 3 tiles back", $"a bridge placed ahead shows the on-ramp it ends ({off.Note})");
+		check(BuildTools.ReachOf(s, "bridge", 16, 12, 0).Partner == null, "beyond reach there is no partner");
+		var on = BuildTools.ReachOf(s, "bridge", 7, 12, 0);
+		check(on.Partner == (10, 12) && on.Note == "Pairs with the bridge 3 tiles ahead", $"a bridge placed behind one shows it pairs ahead ({on.Note})");
+	}
+
 	public static void Run(Action<bool, string> check)
 	{
 		check(ColonySim.TicksPerSecond == 60 && MathF.Abs(ColonySim.Step - 1f / 60) < 1e-7f, "the simulation runs at 60 ticks per second");
@@ -241,7 +263,7 @@ static class SimChecks
 		var gunAt = woods.GunSpot(); float gb = ColonySim.SideBearing[woods.SwarmSide];
 		check(gunAt is { } gs && woods.Blocker("gunTurret", gs.x, gs.z) == null && gs.x * MathF.Cos(gb) + gs.z * MathF.Sin(gb) > 3,
 			$"the tutorial's gun spot is free and lies toward where the swarm lands ({gunAt})");
-		BeltRouteChecks(check); GroupUpgradeChecks(check); UndoChecks(check);
+		BeltRouteChecks(check); GroupUpgradeChecks(check); UndoChecks(check); OverlayChecks(check);
 		woods.Stock["plate"] = 300; int gearsBefore = woods.Stock["gear"];
 		for (int s = 0; s < 30; s++) woods.Advance(ColonySim.TicksPerSecond);
 		check(woods.Stock["gear"] > gearsBefore, $"an assembler fed from the lighthouse with nothing at its outlet puts gears into storage ({gearsBefore} → {woods.Stock["gear"]})");

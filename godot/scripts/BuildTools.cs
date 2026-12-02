@@ -92,6 +92,42 @@ public static class BuildTools
 		return null;
 	}
 
+	// A7, placement overlays: what a building would reach from (x, z) at `level`. Turrets: their range and the longer range
+	// on lit hostiles. Sawmills: the 5 tiles they cut. Lamps: their light. Bridges: the partner they would join.
+	public record Reach(float Radius, float LitRadius, string Note, (int x, int z)? Partner);
+	public static Reach ReachOf(ColonySim s, string kind, int x, int z, int dir, int level = 1)
+	{
+		if (!ColonySim.Kinds.TryGetValue(kind, out var k)) return null;
+		var probe = new ColonySim.Building { Kind = k, X = x, Z = z, Dir = dir, Level = level };
+		if (k.Role == ColonySim.Role.Turret && k.Weapon != null)
+		{
+			var w = ColonySim.WeaponAt(probe);
+			return new Reach(w.Range, w.Range * 1.2f, $"Range {w.Range:0.#} tiles · {w.Range * 1.2f:0.#} on lit hostiles", null);
+		}
+		if (ColonySim.IsSawmill(k)) return new Reach(5, 0, null, null); // the tree count is already in the placement note
+		if (k.Role == ColonySim.Role.Lamp) { float r = ColonySim.LampRadius(probe); return new Reach(r, 0, $"Lights {r:0.#} tiles: hostiles in it slow down", null); }
+		if (k.Id == "bridge")
+		{
+			int reach = ColonySim.BridgeReach(probe); var (dx, dz) = ColonySim.Dirs[dir];
+			// Ahead: the first bridge in line decides, as the simulation pairs them.
+			for (int d = 2; d <= reach; d++)
+				if (s.At(x + dx * d, z + dz * d) is { Kind.Id: "bridge" } ahead && ahead.X == x + dx * d && ahead.Z == z + dz * d)
+				{
+					if (ahead.Dir == dir && ahead.Link == 0 && !ahead.OffRamp) return new Reach(0, 0, $"Pairs with the bridge {d} tiles ahead", (ahead.X, ahead.Z));
+					break;
+				}
+			// Behind: an unpaired on-ramp facing this way would end here.
+			for (int d = 2; d <= 9; d++)
+				if (s.At(x - dx * d, z - dz * d) is { Kind.Id: "bridge" } back && back.X == x - dx * d && back.Z == z - dz * d)
+				{
+					if (back.Dir == dir && back.Link == 0 && !back.OffRamp && d <= ColonySim.BridgeReach(back)) return new Reach(0, 0, $"Ends the bridge {d} tiles back", (back.X, back.Z));
+					break;
+				}
+			return new Reach(0, 0, $"No partner within {reach} tiles: build a second bridge facing the same way", null);
+		}
+		return null;
+	}
+
 	// A6, undo: each build action (one building, a belt route, later a paste) is remembered as the ids it placed; Ctrl+Z
 	// takes the last one back with a full refund, as long as its pieces are still at level 1.
 	public sealed class UndoLog

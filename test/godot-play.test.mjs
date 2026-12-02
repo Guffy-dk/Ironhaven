@@ -220,6 +220,13 @@ test('Phase A5/A6: group upgrade is one transaction; Ctrl+Z undoes the last buil
  assert.match(tools,/s\.Demolish\(id, undo: true\)/,'undo refunds in full');
 });
 
+test('Phase A7: placement overlays for turrets, sawmills, lamps and bridges',async()=>{
+ const tools=await read('godot/scripts/BuildTools.cs'),over=await read('godot/scripts/Overlays.cs'),ports=await read('godot/scripts/Ports.cs');
+ assert.match(tools,/public static Reach ReachOf\(/);assert.match(tools,/on lit hostiles/,'turrets show the lit range');assert.match(tools,/Pairs with the bridge/,'bridges show their partner');
+ assert.match(over,/BuildTools\.ReachOf\(sim, tool, x, z, placeDir\)/,'rings follow the ghost');assert.match(over,/sel\.Level\)/,'and the selected building at its level');
+ assert.match(ports,/UpdateOverlays\(\)/,'drawn every frame');
+});
+
 test('Phase 0: harbour goals follow the first steps; the tutorial covers only the first steps',async()=>{
  const obj=await read('godot/scripts/Objectives.cs'),tut=await read('godot/scripts/Tutorial.cs'),goals=await read('godot/scripts/HudGoals.cs');
  for(const t of ['Raise storage','Upgrade a machine','Mine copper','Make circuits','Make steel','Light the approach','Hold ten swarms','Hold all 25 swarms'])assert.ok(obj.includes(`new("${t}"`),`goal ${t}`);

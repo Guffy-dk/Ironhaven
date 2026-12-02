@@ -191,6 +191,17 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-02 13:10 CET — Claude Code — beta plan A7: placement overlays
+
+- `BuildTools.ReachOf` gives each building's overlay:
+  - turret: range, plus 1.2× on lit hostiles, with level bonus;
+  - sawmill: 5-tile cut;
+  - lamp: light radius;
+  - bridge: the partner it would join ahead or behind, or "No partner within N tiles".
+- `Overlays.cs` draws it on top of the terrain: an amber range ring, a fainter blue lit-range ring, and a green line to the bridge partner. It follows the placement ghost, or the selected building at its level.
+- The placement tip says it in words, e.g. "Range 10 tiles · 12 on lit hostiles" or "Lights 6 tiles: hostiles in it slow down".
+- **By hand on the PC:** gun turret and harbour lamp rings and tips seen while placing. Bridge pairing was not checked by hand; a SimCheck covers it.
+- **Tests:** SimChecks 267/0 (ranges, level, sawmill, lamp, no overlay for a drill, lone bridge, off-ramp behind, out of reach, on-ramp ahead). Node godot-* 41/0.
 ### 2026-12-02 13:05 CET — Claude Code — tutorial trimmed to what is unique to Ironhaven
 
 - **Owner (2 Dec):** "tutorial should not take forever and common stuff should be excluded. Just stuff that is totally unique to ironhaven should be shown."

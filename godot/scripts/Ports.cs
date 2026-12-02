@@ -109,7 +109,7 @@ public partial class HarbourSlice
 
 	void UpdatePorts()
 	{
-		UpdateRoute();
+		UpdateRoute(); UpdateOverlays();
 		foreach (var a in outPool) a.Visible = false;
 		foreach (var a in inPool) a.Visible = false;
 		outsUsed = insUsed = 0;
