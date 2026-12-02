@@ -191,6 +191,14 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-02 17:10 CET — Claude Code — PROPOSAL: research and the long game (not approved, not implemented)
+
+Owner, 2 Dec 2026, asked whether things should unlock by progress like Factorio's science, then: "Husk at vi gerne skulle have content til mange timers gameplay - så måske der skulle være længere mellem swarms eller helt fjerne målet med at survive 25 swarms men fokusere på endless gameplay?" Owner then said "Ja, skriv designet".
+
+- **Written:** [docs/plans/RESEARCH_AND_LONG_GAME.md](docs/plans/RESEARCH_AND_LONG_GAME.md). Research points made in a new Research office from existing goods (I plates+gears, II steel+circuits, III components, IV components+lenses), a four-tier tree with about 30 nodes, T screen, upgrade caps 3/6/9/11 by research, endless repeatable research. The campaign goal changes from swarm 25 to building the Great Beacon (target 6–10 h on Standard), with an Endless start option; swarms about 5 min apart, larger, threat growing with time and research tier. Old saves keep everything they built.
+- **Status:** proposal only. Six owner decisions are listed in the document (D1 goal, D2 points vs. science items, D3 which buildings lock, D4 upgrade caps, D5 threat from research, D6 length). If approved it moves the Research office to the front of the approved content-wave order.
+- **Unrelated, still uncommitted at this time:** beta plan B1 sound and music (recorded CC0 effects, music crossfade, ambience, volume settings); --uitest 38/0, SimChecks 316/0, node 52/0; hand test was interrupted. To be committed separately.
+
 ### 2026-12-02 16:25 CET — Claude Code — beta plan B6: diagnostics
 
 - **`ColonySim.Diagnose(b)`** (pure, tested) gives one plain sentence on why a building is not doing its job, or null:
