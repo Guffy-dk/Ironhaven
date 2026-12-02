@@ -256,6 +256,7 @@ test('Phase A9: selection polish (live box count, no stale box under a build car
  assert.match(slice,/colony\.BoxCount = colony\.BoxActive \? InBox\(start, drag\.Position\)\.Count : 0;/);
  assert.match(slice,/boxStart = null; colony\.BoxActive = false; \}/,'a build card drops a half-drawn box');
  assert.match(group,/\$"\{View\.BoxCount\} buildings"/);assert.match(group,/\{View\.Group\.Count\} BUILDINGS SELECTED/);
+ assert.ok((await read('godot/tests/SimChecks.cs')).includes('Phase A acceptance on {level}'),'the Phase A acceptance runs on every difficulty');
 });
 test('Phase 0: harbour goals follow the first steps; the tutorial covers only the first steps',async()=>{
  const obj=await read('godot/scripts/Objectives.cs'),tut=await read('godot/scripts/Tutorial.cs'),goals=await read('godot/scripts/HudGoals.cs');

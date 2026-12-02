@@ -96,6 +96,35 @@ static class SimChecks
 		check(poor.Error != null && poor.Error.EndsWith("for all 5") && BuildTools.Paste(s, poor, out _) != null && s.Buildings.Count == count + 5, $"too few materials: nothing is placed and the shortfall is named ({poor.Error})");
 	}
 
+	// Phase A acceptance (BETA_PLAN): every tool in one colony per difficulty, then save and reload.
+	static void PhaseAAcceptance(Action<bool, string> check)
+	{
+		foreach (var level in new[] { ColonySim.Difficulty.Easy, ColonySim.Difficulty.Normal, ColonySim.Difficulty.Hard })
+		{
+			var s = new ColonySim(); s.StartNew(level); foreach (var item in ColonySim.Stored) s.Stock[item] = 450;
+			var failed = new List<int>(); bool Step(int n, bool good) { if (!good) failed.Add(n); return good; }
+			bool ok = s.Build("assembler", 12, 12, 0) == null && s.Build("turret", 16, 12, 0) == null;
+			ok &= Step(1, BuildTools.BuildBelt(s, BuildTools.PlanBelt(s, (8, 12), (10, 12), false, 0)) == null);
+			var factory = new List<int>(); foreach (var b in s.Buildings) if (b.Kind.Role != ColonySim.Role.Hq && b.X >= 8 && b.Z >= 10) factory.Add(b.Id);
+			var bp = BuildTools.Copy(s, factory);
+			ok &= Step(2, BuildTools.Paste(s, BuildTools.PlanPaste(s, bp, 12, 20), out var pasted) == null);                       // legal paste
+			ok &= Step(3, BuildTools.Paste(s, BuildTools.PlanPaste(s, bp, 12, 20), out _) != null);                               // over a blocked spot
+			var unfit = new List<ColonySim.Building>();
+			ok &= Step(4, s.Move(BuildTools.Moves(s, BuildTools.Lift(s, pasted), 13, 20), false, false, unfit) == null);          // across its own old place
+			int cx = (int)IslandShape.CopperX, cz = (int)IslandShape.CopperZ; ok &= Step(5, s.Build("copperDrill", cx, cz, 0) == null);
+			var drill = BuildTools.Lift(s, new List<int> { s.At(cx, cz).Id });
+			ok &= Step(6, s.Move(BuildTools.Moves(s, drill, 30, 30), false, false, unfit) != null && s.Move(BuildTools.Moves(s, drill, 30, 30), true, false, unfit) == null); // refused, then packed
+			ok &= Step(7, BuildTools.UpgradeGroup(s, pasted.ConvertAll(id => s.Find(id)), out int up) == null && up == pasted.Count); // group upgrade
+			int before = s.Buildings.Count; foreach (var id in factory) s.Demolish(id); ok &= Step(8, s.Buildings.Count == before - factory.Count); // group dismantle
+			var poorStock = new Dictionary<string, int>(s.Stock); foreach (var item in ColonySim.Stored) s.Stock[item] = 0;
+			ok &= Step(9, BuildTools.Paste(s, BuildTools.PlanPaste(s, bp, 12, 30), out _) != null && s.Buildings.Count == before - factory.Count); // too poor
+			foreach (var (k, v) in poorStock) s.Stock[k] = v;
+			var back = new ColonySim(); back.Load(s.Save());
+			ok &= Step(10, back.Level == level && back.Buildings.Count == s.Buildings.Count && back.Packed.GetValueOrDefault("copperDrill") == 1);
+			ok &= Step(11, pasted.TrueForAll(id => s.Find(id) is { Level: 2 } b && back.At(b.X, b.Z) is { Level: 2 } r && r.Kind == b.Kind && r.Dir == b.Dir));
+			check(ok, $"Phase A acceptance on {level} (failed steps: {string.Join(",", failed)}): paste, blocked, too poor, move, pack, group upgrade and dismantle, then save and reload");
+		}
+	}
 	// Beta plan A4: moving a group, packing what cannot stand.
 	static void MoveChecks(Action<bool, string> check)
 	{
@@ -335,7 +364,7 @@ static class SimChecks
 		var gunAt = woods.GunSpot(); float gb = ColonySim.SideBearing[woods.SwarmSide];
 		check(gunAt is { } gs && woods.Blocker("gunTurret", gs.x, gs.z) == null && gs.x * MathF.Cos(gb) + gs.z * MathF.Sin(gb) > 3,
 			$"the tutorial's gun spot is free and lies toward where the swarm lands ({gunAt})");
-		BeltRouteChecks(check); GroupUpgradeChecks(check); UndoChecks(check); OverlayChecks(check); WallRowChecks(check); BlueprintChecks(check); MoveChecks(check);
+		BeltRouteChecks(check); GroupUpgradeChecks(check); UndoChecks(check); OverlayChecks(check); WallRowChecks(check); BlueprintChecks(check); MoveChecks(check); PhaseAAcceptance(check);
 		woods.Stock["plate"] = 300; int gearsBefore = woods.Stock["gear"];
 		for (int s = 0; s < 30; s++) woods.Advance(ColonySim.TicksPerSecond);
 		check(woods.Stock["gear"] > gearsBefore, $"an assembler fed from the lighthouse with nothing at its outlet puts gears into storage ({gearsBefore} → {woods.Stock["gear"]})");

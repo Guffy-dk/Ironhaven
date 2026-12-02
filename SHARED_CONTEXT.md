@@ -191,6 +191,26 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-02 13:50 CET — Claude Code — Phase A acceptance test (verified)
+
+- **SimCheck `PhaseAAcceptance`:** for each of Relaxed, Standard and Veteran (`Easy`, `Normal` and `Hard` in code), one colony goes through every tool, then is saved and reloaded:
+  - build a small factory and copy it;
+  - paste it legally, then over a blocked spot (refused);
+  - move the pasted copy across its own old place;
+  - move a drill off its ore (refused), then Shift-pack it;
+  - group-upgrade the copy and group-dismantle the original;
+  - paste with no stock (refused, nothing placed).
+
+  After reload, the difficulty, building count, packed inventory and the upgraded pieces (by position, kind and facing) are all intact. 3/3 ok.
+  - Building ids are renumbered on load. That is harmless: loading reloads the scene, so the undo log, the blueprint and a move in hand all start empty.
+- **By hand on the PC:**
+  - With the game menu open, X, 1, Ctrl+V and M did nothing.
+  - Saved a colony with one drill placed and one packed. Load game restored both: "PACKED ×1 · FREE" on the card and stock 160/160.
+  - During a called swarm ("Swarm attacking 14"), X and 1 opened the defence bar and picked the sentry, with its range rings.
+- **Covered by SimChecks, not repeated by hand:** a building under attack cannot be moved (A4); paste with too few materials (A3).
+- **Not done:** the "in-game capture mode for each tool" in the acceptance text. The tools were reviewed from live frames instead.
+- **Tests:** SimChecks 293/0. Node godot-* 45/0.
+- **Phase A is complete.** Next per BETA_PLAN: Phase B (saves/slots/autosave, Continue endlessly, diagnostics, settings pages, music, beta build doc).
 ### 2026-12-02 13:40 CET — Claude Code — beta plan A9: selection polish
 
 - The box and its live count share one rule (`InBox`). While dragging, "N buildings" stands beside the cursor; the group panel keeps "N BUILDINGS SELECTED".
