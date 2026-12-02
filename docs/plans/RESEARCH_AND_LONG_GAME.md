@@ -1,7 +1,9 @@
 # Research and the long game — design proposal (2 Dec 2026)
 
-**Status: PROPOSAL, not approved, nothing implemented.** Written at the owner's request ("Ja, skriv designet") after
-two owner questions on 2 Dec 2026:
+**Status: APPROVED by the owner on 2 Dec 2026 ("Godkend alle": decisions D1–D6 as proposed), with one addition: "Jeg
+tænker hver ny 'era' skal være låst bag en Research som skal have en højere pris" — each new era is its own, dearer
+research (section 3.6, which replaces the Workshop practice nodes). Not implemented yet.** Written at the owner's
+request ("Ja, skriv designet") after two owner questions on 2 Dec 2026:
 
 - "Skal vi sætte nogle af tingene til at blive unlocked baseret på progress … I factorio er progress jo locked bag
   science. Kan vi lave noget lignende her?"
@@ -78,7 +80,7 @@ Why points made inside the office instead of separate science items (Factorio's 
 Everything needed to stand up a first factory and hold the first swarms:
 
 > Lighthouse, Conveyor, Splitter, Iron drill, Copper drill, Sawmill, Smelter, Assembler, Warehouse, Generator,
-> Sentry turret, Gun turret, Barricade, **Research office**. Upgrade levels 1–3.
+> Sentry turret, Gun turret, Barricade, **Research office**. Upgrade levels 1–4 (era I; belts 1–7).
 
 The Phase 0 soft lock stays for materials never seen; research is a second, stated reason.
 
@@ -98,7 +100,6 @@ points; the time column assumes one level-1 office.
 | Field works | — | 25 | 3.3 min | Spike pit, tar trap, Gate (ideas 29, 30) |
 | Charcoal | — | 20 | 2.7 min | Charcoal kiln (idea 1) |
 | Ore crushing | Steelmaking | 35 | 4.7 min | Ore crusher (idea 2) |
-| Workshop practice I | Steelmaking | 40 | 5.3 min | Upgrade levels 4–6 |
 
 **Tier II: Engineering drawings** (needs Steelmaking and Electrics; target: hours 1–3)
 
@@ -111,7 +112,7 @@ points; the time column assumes one level-1 office.
 | Components | Coal power | 60 | Component factory |
 | Accumulators | Coal power | 50 | Accumulator (idea 22) |
 | Riveting | — | 40 | Rivets (idea 10) |
-| Workshop practice II | Workshop practice I | 80 | Upgrade levels 7–9 |
+| **Era II: Brick and riveted iron** | Steelmaking, Riveting | **200** | Upgrade levels 5–8 (section 3.6) |
 | Gunnery I | Artillery | 60 | Turret range +10 % |
 
 **Tier III: Harbour charts** (needs Components; target: hours 3–6)
@@ -124,7 +125,7 @@ points; the time column assumes one level-1 office.
 | Rail | Steam | 100 | Narrow-gauge rail (idea 19) |
 | Repair | — | 70 | Field hospital / repair crane (idea 33) |
 | Lighthouse lens I | — | 90 | Beam reach +15 %, beam slow stronger |
-| Workshop practice III | Workshop practice II | 140 | Upgrade levels 10–11 (belts 15–21) |
+| **Era III: Concrete and steel** | Era II, Steam | **400** | Upgrade levels 9–11 (section 3.6) |
 | Harbour works | Rail | 120 | Breakwater, Signal mast (idea 35) |
 
 **Tier IV: Admiralty charts** (needs Harbour works; target: hours 6–10)
@@ -140,7 +141,27 @@ points; the time column assumes one level-1 office.
 n" (+5 % turret damage), "Lens n" (+5 % beam), "Logistics n" (+5 % belt speed). They give a long tail for players who
 keep going, as Factorio's infinite research does.
 
-Belts follow the same caps doubled (3 → 7 → 14 → 21), since they have 21 levels.
+### 3.6 Eras are research (owner, 2 Dec 2026)
+
+Each building passes through three eras by level (ART_BIBLE: levels 1–4 c. 1905 timber and tar, 5–8 c. 1925 brick and
+riveted iron, 9–11 c. 1945 concrete and steel). The owner decided that **each new era is locked behind its own research,
+priced clearly above the other nodes of its tier**:
+
+| Era | Levels (buildings / belts) | Research | Tier | Cost | One office (level 1) |
+|---|---|---|---|---|---|
+| I, c. 1905 | 1–4 / 1–7 | free | — | — | — |
+| II, c. 1925 | 5–8 / 8–14 | Era II: Brick and riveted iron | II, Engineering drawings | 200 (about 3–5× a normal tier II node) | 40 min |
+| III, c. 1945 | 9–11 / 15–21 | Era III: Concrete and steel | III, Harbour charts | 400 (about 3–5× a normal tier III node) | 2 h |
+
+- The era is the moment the whole colony's look changes, so it should feel like a milestone: a full-screen notice
+  ("The colony enters the brick age"), the chime, and the build bar's upgrade prices showing the new levels.
+- Until the era is researched, U on a building at the era's last level says so: "Level 4 is the top of the timber era:
+  research Era II at a Research office (T)". Group upgrades skip those buildings and say how many were skipped.
+- The single-office times are deliberately long; a colony with three or four upgraded offices does Era II in about
+  10–15 minutes and Era III in about 30–40. The balance bot tunes these numbers (section 6).
+- Era III also needs concrete for its upgrades once idea 7/13 exists; until then the upgrade price stays as today.
+
+This replaces the earlier "Workshop practice" nodes (caps 3/6/9/11) from the first draft.
 
 ## 4. The long game
 
@@ -194,7 +215,7 @@ card's tooltip explains T. The Beacon gets one goal line in the objectives panel
 - **Pacing targets** are checked by the bot's clock: tier II around hour 1, tier III around hour 3, the Beacon in 6–10
   hours on Standard. A faster bot is fine as long as a hand test agrees with the feel.
 - **SimChecks:** locked cards refuse to build and name their research; a node finishes after its points and unlocks
-  its cards; several offices share a research; the queue advances; caps limit upgrades; save and load keep research;
+  its cards; several offices share a research; the queue advances; an unresearched era stops U at levels 4 and 8 (belts 7 and 14) with its reason; save and load keep research;
   an old save loads with what it had (section 7).
 - **Node tests:** the tree has no orphans or cycles, every unlock names a real kind, every Kind is free or unlocked by a
   node exactly once.
@@ -218,7 +239,7 @@ card's tooltip explains T. The Beacon gets one goal line in the objectives panel
 This changes the content-wave order the owner approved on 2 Dec ("Your suggested order"): the research office moves to
 the front, because every later building needs its node.
 
-## 9. Decisions for the owner
+## 9. Decisions for the owner — all approved 2 Dec 2026 ("Godkend alle"), D4 changed as noted
 
 - **D1. The goal.** Proposed: replace "survive 25 swarms" with the Great Beacon, and add an Endless start.
   Alternatives: keep 25 swarms with 5-minute gaps (about 2.5 hours), or Endless only with no goal.
@@ -226,7 +247,8 @@ the front, because every later building needs its node.
   like Factorio's flasks. Separate items give more logistics play but add four items, storage and report rows.
 - **D3. Which existing buildings to lock.** Proposed: steel, circuits, lamps, bridges, coal, mortar, components and pulse
   behind research; gun turret free. Is that too much for the first hour?
-- **D4. Upgrade caps by research** (proposed: levels 1–3 free, then 6, 9, 11).
+- **D4. Upgrade caps by research** (proposed: levels 1–3 free, then 6, 9, 11). **Changed by the owner:** the caps
+  follow the eras, each era its own dearer research (section 3.6).
 - **D5. Threat from research.** Proposed: yes, each tier makes swarms tougher. Some players dislike being punished for
   progress; the alternative is threat from time only.
 - **D6. Target length.** Proposed: 6–10 hours on Standard for the campaign.

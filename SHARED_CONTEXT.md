@@ -191,7 +191,13 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
-### 2026-12-02 17:10 CET — Claude Code — PROPOSAL: research and the long game (not approved, not implemented)
+### 2026-12-02 17:25 CET — Claude Code — OWNER DECISION: research and the long game approved, eras by research
+
+- **Owner decision (2 Dec 2026):** "Godkend alle" — D1–D6 of [docs/plans/RESEARCH_AND_LONG_GAME.md](docs/plans/RESEARCH_AND_LONG_GAME.md) approved as proposed: the Great Beacon replaces "survive 25 swarms" as the campaign goal, with an Endless start; research as points made in the Research office; steel, circuits, lamps, bridges, coal, mortar, components and pulse locked behind research (gun turret free); swarms about 5 minutes apart and tougher with time and research tier; 6–10 h target on Standard.
+- **Owner addition:** "Jeg tænker hver ny 'era' skal være låst bag en Research som skal have en højere pris". Recorded as design section 3.6: era I (levels 1–4, belts 1–7) free; Era II research (tier II, 200 points, levels 5–8) and Era III research (tier III, 400 points, levels 9–11), each about 3–5× a normal node of its tier, with a milestone notice. Replaces the draft's Workshop practice caps (D4 changed).
+- **Consequence:** the Research office moves to the front of the approved content-wave order; every later building lands with its node. Not implemented yet.
+
+### 2026-12-02 17:10 CET — Claude Code — PROPOSAL: research and the long game (approved 17:25, see above)
 
 Owner, 2 Dec 2026, asked whether things should unlock by progress like Factorio's science, then: "Husk at vi gerne skulle have content til mange timers gameplay - så måske der skulle være længere mellem swarms eller helt fjerne målet med at survive 25 swarms men fokusere på endless gameplay?" Owner then said "Ja, skriv designet".
 

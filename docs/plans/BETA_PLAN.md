@@ -57,7 +57,7 @@ Nothing in phases A–C matters until a person enjoys the first 30 minutes. Star
 "There is too little to do in the game. Swarms must come with longer between them, but also be harder." See
 **docs/plans/CONTENT_IDEAS.md**: 35 ideas (production, components, logistics, power, defences, support/harbour) and the
 new rhythm (about 4–5 min between swarms on Standard, larger, mixed, typed swarms with elites and a boss every fifth).
-(2 Dec 2026: a full proposal for research and a longer campaign is in **docs/plans/RESEARCH_AND_LONG_GAME.md**, awaiting owner decisions D1–D6.) Fold the rhythm into phase 0 balance; pick the first content wave (Sorter, Overflow gate, Searchlight, traps, Gate,
+(2 Dec 2026: a full proposal for research and a longer campaign is in **docs/plans/RESEARCH_AND_LONG_GAME.md**, **approved by the owner 2 Dec 2026** with eras as dearer research; the Research office now comes first in the content wave.) Fold the rhythm into phase 0 balance; pick the first content wave (Sorter, Overflow gate, Searchlight, traps, Gate,
 Research office with tiers, Charcoal kiln, Ore crusher, Rivets, Shells, Accumulator, swarm types, Fog Spitter) after
 the hand test. **Owner approved this order on 2 Dec 2026 ("Your suggested order")**: build the first wave in the
 order listed in CONTENT_IDEAS.md after phase 0's fixes, each with a model in three eras, a card, tests and a place in
@@ -255,3 +255,4 @@ in order; keep each step committed and logged below so a later session can resum
 - **2 Dec 16:10, B9 done (Claude):** build id (commit + time) from the build script into the title corner and the first log line, crash files in user://logs, Help shows build + logs folder and the Phase A tools, docs/BETA_TESTERS.md. No build or release started. Node 47/0.
 - **2 Dec 16:25, B6 done (Claude):** Diagnose sentence in the inspector (paused, no ammo, no fuel, power short with numbers, misplaced, output full, missing inputs/reserve), I production report (real span until a full minute), B bottleneck markers, ammo banner with Find turret. Hand-tested (not the ammo banner). SimChecks 316/0, node 48/0.
 - **2 Dec 17:10, research and long-game design written (Claude, PROPOSAL):** docs/plans/RESEARCH_AND_LONG_GAME.md — research office and four-tier tree, the Great Beacon instead of swarm 25, Endless start, 5-minute swarms growing with time and research; six owner decisions open (D1–D6). Nothing implemented.
+- **2 Dec 17:25, research and long game APPROVED (owner: "Godkend alle"):** D1–D6 as proposed, plus each era (levels 5–8, 9–11) as its own dearer research (design section 3.6). The Research office goes first in the content wave. Not implemented yet.
