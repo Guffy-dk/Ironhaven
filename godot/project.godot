@@ -2,6 +2,7 @@
 config_version=5
 
 [application]
+run/flush_stdout_on_print=true
 config/name="Ironhaven"
 config/description="Nordic summer harbour vertical slice"
 run/main_scene="res://main.tscn"

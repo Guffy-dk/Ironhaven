@@ -202,7 +202,9 @@ Performance invariants and known traps:
   - Names the build and the logs folder.
   - Now lists the Phase A tools: route dragging, group select, M move and pack, Ctrl+C/V, Ctrl+Z.
 - **`docs/BETA_TESTERS.md`:** controls, saves, known issues, and how to report a problem (build from F1, newest log, crash files, the save). It is internal; no public posts.
-- **By hand:** corner "0.2.2 PREVIEW · DEV"; Help shows the new lines and the logs path; the log's first line is present.
+- **By hand:** the corner reads "0.2.2 PREVIEW · DEV" and Help shows the new lines and the logs path.
+  - **Correction (16:15):** the first check of the log found only Godot's header. File logging is buffered, so a forced kill (or a crash) lost every later line.
+  - `application/run/flush_stdout_on_print=true` now flushes each print to the log. After a forced kill, the log kept the line `Ironhaven 0.2.2 PREVIEW · DEV · build dev · Godot 4.4.1-stable (official) · Windows · <GPU>`.
 - **Not exercised:** a real crash file (nothing crashed). The CI build id is only checked by a source test until the next preview build, and no build was started (release gate).
 - **Tests:** node godot-* 47/0. SimChecks unchanged at 308/0.
 ### 2026-12-02 16:00 CET — Claude Code — beta plan B3 saves and B4 Continue endlessly

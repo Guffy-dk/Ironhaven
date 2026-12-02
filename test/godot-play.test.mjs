@@ -273,7 +273,7 @@ test('Phase B3/B4: save slots, autosave, checkpoints, confirmations, Continue en
 test('Phase B9: build id in the corner and the log, crash files, tester notes',async()=>{
  const build=await read('scripts/build-godot-preview.sh'),presets=await read('godot/export_presets.cfg'),view=await read('godot/scripts/SimView.cs'),hud=await read('godot/scripts/Hud.cs'),doc=await read('docs/BETA_TESTERS.md');
  assert.match(build,/writeFileSync\('build-id\.json'/,'the build script writes the build id');assert.match(presets,/build-id\.json/,'and the export ships it');
- assert.match(view,/res:\/\/build-id\.json/);assert.match(view,/GD\.Print\(BuildInfo\)/);assert.match(view,/crash-\{DateTime\.Now:yyyyMMdd-HHmmss\}\.txt/);
+ assert.match(view,/res:\/\/build-id\.json/);assert.match(view,/GD\.Print\(BuildInfo\)/);assert.match(await read('godot/project.godot'),/run\/flush_stdout_on_print=true/,'every print reaches the log file, even before a crash');assert.match(view,/crash-\{DateTime\.Now:yyyyMMdd-HHmmss\}\.txt/);
  assert.match(hud,/logs and crash files:/);assert.match(hud,/Ctrl\+C copies the selection/,'help names the new tools');
  for(const s of ['## Controls','## Saves','## Known issues','## Reporting a problem'])assert.ok(doc.includes(s),s);
 });
