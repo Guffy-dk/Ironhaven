@@ -15,6 +15,8 @@ node scripts/texture-imports.mjs godot/assets/textures   # mipmapped, VRAM-compr
 "$BLENDER" -b --python scripts/blender/build_summer_harbour.py -- assets-cache godot/assets/models
 cd godot
 "$DOTNET" run --project tests/SliceTests.csproj
+# The build id shown in the title corner and written to the log (beta plan B9).
+node -e "require('fs').writeFileSync('build-id.json',JSON.stringify({commit:process.argv[1].slice(0,10),built:new Date().toISOString().slice(0,16)+'Z'})+'\n')" "${GITHUB_SHA:-$(git rev-parse HEAD)}"
 "$DOTNET" build Ironhaven.csproj -c Release
 timeout 1800 "$GODOT" --headless --path . --import || true
 rm -rf export

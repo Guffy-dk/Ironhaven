@@ -11,3 +11,6 @@ release/
 desktop/patcher/**/bin/
 desktop/patcher/**/obj/
 assets-cache/
+
+# Written by scripts/build-godot-preview.sh (beta plan B9)
+godot/build-id.json

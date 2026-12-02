@@ -38,7 +38,7 @@ test('building models share one material library instead of embedding textures (
  assert.match(blender,/json\.dump\(known, open\(path, 'w'\)/,'materials.json is written beside the models');
  assert.match(lib,/res:\/\/assets\/models\/materials\.json/);assert.match(lib,/res:\/\/shaders\/surface\.gdshader/);
  assert.match(slice,/SurfaceLibrary\.Apply\(node\)/);
- assert.match(await read('godot/export_presets.cfg'),/include_filter="assets\/models\/materials\.json, preview-version\.json"/,'the library ships with the export'); assert.match(await read('godot/export_presets.cfg'),/exclude_filter="tests\/\*, export\/\*, assets\/models\/nature-coast_land_rocks_02\*/,'unused scans stay out of the download');
+ assert.match(await read('godot/export_presets.cfg'),/include_filter="assets\/models\/materials\.json, preview-version\.json, build-id\.json"/,'the library ships with the export'); assert.match(await read('godot/export_presets.cfg'),/exclude_filter="tests\/\*, export\/\*, assets\/models\/nature-coast_land_rocks_02\*/,'unused scans stay out of the download');
 });
 
 test('belts move their surface at the speed the simulation moves cargo (owner: smooth belts)',async()=>{
@@ -269,6 +269,13 @@ test('Phase B3/B4: save slots, autosave, checkpoints, confirmations, Continue en
  assert.match(proj,/SaveSlots\.cs/);
  for(const t of ['checkpoints roll: the newest three are kept','a save from a newer version is marked and refused','the old single save becomes a slot','Continue endlessly resumes with the victory kept','endless mode and the victory survive save and load','a checkpoint is asked for shortly before the swarm','retry offers only the colony\'s own checkpoint'])assert.ok(checks.includes(t),t);
  assert.match(view,/slots\.LatestCheckpoint\(sim\.Colony\)/,'the retry stays in this colony');
+});
+test('Phase B9: build id in the corner and the log, crash files, tester notes',async()=>{
+ const build=await read('scripts/build-godot-preview.sh'),presets=await read('godot/export_presets.cfg'),view=await read('godot/scripts/SimView.cs'),hud=await read('godot/scripts/Hud.cs'),doc=await read('docs/BETA_TESTERS.md');
+ assert.match(build,/writeFileSync\('build-id\.json'/,'the build script writes the build id');assert.match(presets,/build-id\.json/,'and the export ships it');
+ assert.match(view,/res:\/\/build-id\.json/);assert.match(view,/GD\.Print\(BuildInfo\)/);assert.match(view,/crash-\{DateTime\.Now:yyyyMMdd-HHmmss\}\.txt/);
+ assert.match(hud,/logs and crash files:/);assert.match(hud,/Ctrl\+C copies the selection/,'help names the new tools');
+ for(const s of ['## Controls','## Saves','## Known issues','## Reporting a problem'])assert.ok(doc.includes(s),s);
 });
 test('Phase 0: harbour goals follow the first steps; the tutorial covers only the first steps',async()=>{
  const obj=await read('godot/scripts/Objectives.cs'),tut=await read('godot/scripts/Tutorial.cs'),goals=await read('godot/scripts/HudGoals.cs');

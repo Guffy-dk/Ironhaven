@@ -191,6 +191,20 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-02 16:10 CET — Claude Code — beta plan B9: build id, crash files, tester notes
+
+- **Build id:**
+  - `scripts/build-godot-preview.sh` writes `godot/build-id.json` (commit, UTC build time). It is git-ignored and in both export presets' `include_filter`.
+  - The title corner shows "0.2.2 PREVIEW · <7-char commit>", or "· DEV" from the editor.
+  - The first log line is `Ironhaven <version> · build <commit> <time> · Godot … · <OS> · <GPU>`.
+- **Crash files:** unhandled .NET exceptions write `user://logs/crash-yyyyMMdd-HHmmss.txt` (build line, time, exception) beside Godot's own logs.
+- **Help (F1):**
+  - Names the build and the logs folder.
+  - Now lists the Phase A tools: route dragging, group select, M move and pack, Ctrl+C/V, Ctrl+Z.
+- **`docs/BETA_TESTERS.md`:** controls, saves, known issues, and how to report a problem (build from F1, newest log, crash files, the save). It is internal; no public posts.
+- **By hand:** corner "0.2.2 PREVIEW · DEV"; Help shows the new lines and the logs path; the log's first line is present.
+- **Not exercised:** a real crash file (nothing crashed). The CI build id is only checked by a source test until the next preview build, and no build was started (release gate).
+- **Tests:** node godot-* 47/0. SimChecks unchanged at 308/0.
 ### 2026-12-02 16:00 CET — Claude Code — beta plan B3 saves and B4 Continue endlessly
 
 - **Owner:** "Yes, Phase B" (2 Dec). Order chosen: B3/B4 first, as the parts a tester feels first.

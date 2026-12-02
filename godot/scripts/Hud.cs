@@ -506,7 +506,7 @@ public partial class Hud : CanvasLayer
 	Button speedButton, autoLightButton;
 
 	// ---------- Esc menu, settings and help ----------
-	PanelContainer menuPanel, helpPanel; VBoxContainer settingsBox; Button loadButton, restartButton, mainMenuButton, quitButton, displayButton, vsyncButton, qualityButton, soundButton;
+	PanelContainer menuPanel, helpPanel; Label helpBuild; VBoxContainer settingsBox; Button loadButton, restartButton, mainMenuButton, quitButton, displayButton, vsyncButton, qualityButton, soundButton;
 	Button MenuButton(string label, string action, VBoxContainer into)
 	{
 		var b = Btn(label, 16); b.CustomMinimumSize = new Vector2(300, 40); b.Pressed += () => OnAction?.Invoke(action); into.AddChild(b); return b;
@@ -545,8 +545,11 @@ public partial class Hud : CanvasLayer
 		foreach (var line in new[]
 		{
 			"Build bar: Z production · X defence · C power · V logistics · keys 1–9 pick a card",
-			"Click to build · drag to lay a belt row · R rotates · Esc or right click cancels",
-			"Click a building: U upgrade · R rotate · P pause · Q dismantle",
+			"Click to build · drag belts and barricades into a route (R mid-drag swaps the corner) · R rotates · Esc or right click cancels",
+			"Click a building: U upgrade · R rotate · P pause · Q dismantle · M move",
+			"Shift-click or drag a box to select a group: U, P, Q and M act on all of it",
+			"Ctrl+C copies the selection, Ctrl+V pastes it (R turns, click places) · Ctrl+Z takes back the last build",
+			"Moving: Shift+click packs what cannot stand there; its build card then places it free",
 			"Machines take input from a belt at their back, or from a warehouse their back touches",
 			"Drills need their ore under them; sawmills need trees within 5 tiles",
 			"Generators burn wood or coal from storage; without power everything slows",
@@ -554,12 +557,15 @@ public partial class Hud : CanvasLayer
 			"Camera: WASD or arrows · mouse wheel zooms · middle mouse drags",
 			"Ⅱ pauses · 1× changes speed · Call swarm brings the next swarm early",
 		}) h.AddChild(L("•  " + line, text, 14, Muted));
+		// For bug reports (beta plan B9): the build and where its logs and crash files are.
+		helpBuild = L("", mono, 11, Muted); helpBuild.AutowrapMode = TextServer.AutowrapMode.WordSmart; helpBuild.CustomMinimumSize = new Vector2(560, 0); h.AddChild(helpBuild);
 		var close = Btn("Close", 14); close.Pressed += () => OnAction?.Invoke("help"); h.AddChild(close);
 	}
 	void UpdateMenu()
 	{
 		if (menuPanel == null) BuildMenu();
 		menuPanel.Visible = View.MenuOpen && !View.HelpOpen && !View.SlotsOpen; helpPanel.Visible = View.HelpOpen;
+		if (View.HelpOpen) helpBuild.Text = $"Build {View.Version} · logs and crash files: {ProjectSettings.GlobalizePath("user://logs")} (attach them to a bug report)";
 		UpdateSlots();
 		// Unsaved progress: the first click turns the button into its question (beta plan B3).
 		restartButton.Text = View.ConfirmSlot == "restart" ? "Restart? Unsaved progress is lost" : "Restart";

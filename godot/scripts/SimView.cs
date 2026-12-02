@@ -26,7 +26,17 @@ public partial class HarbourSlice
 	// New game from the title (or Try again): the difficulty to start with after the scene reloads.
 	static ColonySim.Difficulty? pendingNew;
 	const string SavePath = "user://save.json", SettingsPath = "user://settings.cfg";
-	SaveSlots slots; bool autoSaves; float autosaveClock; long savedAt = -1;
+	static bool logged; public static string BuildInfo = "";
+	// A crash file in user://logs beside Godot's own log, with the build line first (docs/BETA_TESTERS.md says where).
+	public static void WriteCrash(string what)
+	{
+		try
+		{
+			string dir = ProjectSettings.GlobalizePath("user://logs"); System.IO.Directory.CreateDirectory(dir);
+			System.IO.File.WriteAllText(System.IO.Path.Combine(dir, $"crash-{DateTime.Now:yyyyMMdd-HHmmss}.txt"), $"{BuildInfo}\n{DateTime.Now:O}\n\n{what}\n");
+		}
+		catch (Exception) { } // a crash report must never crash
+	}	SaveSlots slots; bool autoSaves; float autosaveClock; long savedAt = -1;
 	void RefreshSlots()
 	{
 		colony.Slots = slots.List(); colony.HasSave = colony.Slots.Exists(x => !x.TooNew);
@@ -81,6 +91,14 @@ public partial class HarbourSlice
 		// The top bar shows the real preview version (it said "0.1 PREVIEW" on 0.2.1).
 		if (FileAccess.FileExists("res://preview-version.json") && Json.ParseString(FileAccess.GetFileAsString("res://preview-version.json")).AsGodotDictionary() is { } v && v.ContainsKey("version"))
 			colony.Version = $"{v["version"]} PREVIEW";
+		// Beta plan B9: the build id (written by the build script; "dev" when run from the editor) beside the version, and
+		// one line in the log a tester can send, plus a crash file for anything thrown past the game.
+		string commit = "dev", built = "";
+		if (FileAccess.FileExists("res://build-id.json") && Json.ParseString(FileAccess.GetFileAsString("res://build-id.json")).AsGodotDictionary() is { } id && id.ContainsKey("commit"))
+		{ commit = (string)id["commit"]; built = id.ContainsKey("built") ? (string)id["built"] : ""; }
+		colony.Version += " · " + (commit.Length > 7 ? commit[..7] : commit).ToUpperInvariant();
+		BuildInfo = $"Ironhaven {colony.Version} · build {commit} {built} · Godot {Engine.GetVersionInfo()["string"]} · {OS.GetName()} · {RenderingServer.GetVideoAdapterName()}";
+		if (!logged) { logged = true; GD.Print(BuildInfo); AppDomain.CurrentDomain.UnhandledException += (_, e) => WriteCrash(e.ExceptionObject?.ToString()); }
 		BuildCargo();
 	}
 
