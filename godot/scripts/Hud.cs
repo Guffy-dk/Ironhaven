@@ -763,7 +763,9 @@ public partial class Hud : CanvasLayer
 		countdown.Text = View.Attacking ? View.HostilesRemaining.ToString() : $"{seconds / 60:00}:{seconds % 60:00}";
 		countdown.AddThemeColorOverride("font_color", View.Attacking || seconds <= 20 ? Danger : Signal);
 		waveFill.Value = View.Attacking ? 1 : Mathf.Clamp(1 - View.Countdown / View.CountdownSpan, 0, 1);
-		waveDetail.Text = $"SWARM {Mathf.Min(View.FinalWave, View.Wave + (View.Attacking ? 0 : 1))} OF {View.FinalWave}";
+		// Where it lands, always (hand test 2 Dec 2026: the tutorial pointed at the panel for this, and it only said so in the
+		// last 40 seconds).
+		waveDetail.Text = $"SWARM {Mathf.Min(View.FinalWave, View.Wave + (View.Attacking ? 0 : 1))}/{View.FinalWave} · {View.SwarmSide.ToUpperInvariant()}";
 		warningText.Text = (View.Attacking ? "SWARM ATTACKING FROM " : "NEXT SWARM FROM ") + View.SwarmSide.ToUpperInvariant();
 		warning.Visible = View.Attacking || seconds <= 40;
 

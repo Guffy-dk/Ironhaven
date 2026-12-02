@@ -191,6 +191,20 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-02 12:30 CET — Claude Code — hand-test rounds 2-3: the whole tutorial played by hand on the PC
+
+- **Owner (2 Dec):** "Fix all the stuff planned and test the game by hand on my pc." Played Standard with the tutorial by computer use (paused with Space while building), from a new game through the first swarm and into the harbour goals. Each finding was fixed, rebuilt and replayed.
+- **Round 2 (commit `062905d`):** the tutorial stepped back a goal when "ore in the smelter" flickered off between cycles. Met goals now latch (`ColonySim.GoalsMet`, saved). A plates belt began one tile off the smelter outlet: yard props hid the arrow. Port arrows now draw over props with a tile frame; with a conveyor or bridge in hand every machine's ports show. Step 4 rings the smelter outlet.
+- **Round 3 (this commit), found by playing:**
+  1. The plates belt ran past the lighthouse and stopped. The tower is 3×3 on a wider stone base. With a conveyor in hand, blue inlet arrows now ring every warehouse and the lighthouse; step 4's text says so.
+  2. Step 5 assembler: it took five tries to touch the 3×3 tower. `ColonySim.StorageSpot` gives a free spot with its back on the lighthouse; step 5 rings it and pre-turns the ghost. The placement tip says "Back on storage: draws its input from storage" or "feed it by belt".
+  3. **Gameplay rule:** a storage-fed assembler had nowhere to put its gears ("Output blocked", 0 gears). Now a machine with its back on storage and nothing at its outlet puts its product into storage, like the sawmill.
+  4. Step 6 said the swarm panel shows where the swarm lands; it did not until the last 40 s. The panel now always reads e.g. "SWARM 1/25 · NORTH". `ColonySim.GunSpot` rings a free gun spot toward the landing.
+  5. **Balance:** `FeedReserve` 100 → 200. At 100 the gears assembler pinned plates at 100, below the warehouse's 180, so the first harbour goal could not be paid for while it ran.
+  6. The step-4 label hid under the smelter's level badge, then over the outlet arrow; small marks now put their label low and south of the tile. The closing tutorial card no longer offers "Skip tutorial".
+- **Validation:** dotnet build OK. SimChecks 243/0; new checks cover the assembler spot touching the lighthouse, gears reaching storage (30 → 79 in 30 s), and the gun spot toward the landing. `node --test test/godot-play.test.mjs` 22/0. By hand in the rebuilt game: all 7 tutorial steps passed; the first swarm (14, north) was held with 2 sentries + 2 guns; "Finish tutorial" showed "Harbour goals 0/8 · Raise storage".
+- **Not verified by hand:** the FeedReserve 200 and skip-button changes (built and tested, not replayed). Sounds were not heard. Sessions beyond swarm 1 are not covered.
+- **Next:** play on into the harbour goals (warehouse, upgrade, copper). Then Phase A from A2, the L-shaped belt route preview: every belt into storage needed two drags today. Internal only, no release.
 ### 2026-12-02 06:40 CET — Claude Code — beta plan Phase 0: five fixes from frames and a novice probe (scheduled run)
 
 - **Scheduled task `ironhaven-beta-start`** (owner, 1 Dec 2026). **Hand play was blocked:** in a scheduled run computer-use access to "Ironhaven Dev" "can't be approved during a scheduled run". **Owner action needed:** add the app to the scheduled task's allowed apps or approve it once in a live message; Phase 0's 30-minute hand session is still owed.

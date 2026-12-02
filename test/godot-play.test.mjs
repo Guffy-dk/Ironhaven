@@ -193,6 +193,15 @@ test('tutorial for new players, skippable (owner, 2 Dec 2026)',async()=>{
  assert.match(tut,/sim\.SawmillSpot\(0, 0\)/);assert.match(tut,/sim\.DrillSpot\(0, 0\)/);assert.match(tut,/ShowMark\(sx, sz, "Smelter here"\)/,'the camera goes to a marked spot for the first three builds');
  assert.match(hud,/coach \? Sea/,'the build card for the step is highlighted');assert.match(obj,/build a sawmill \(Z → 6\)/);
  assert.match(view,/colony\.TitleStep = "loading"/,'starting a game says it is loading');
+ // Hand test round 3 (2 Dec 2026): steps 4-6 are marked too, and storage-fed machines work end to end.
+ const ports=await read('godot/scripts/Ports.cs'),sim=await read('godot/scripts/ColonySim.cs'),slice=await read('godot/scripts/HarbourSlice.cs');
+ assert.match(tut,/sim\.StorageSpot\("assembler"\)/,'the gears step marks a spot with the assembler\'s back on the lighthouse');
+ assert.match(tut,/sim\.GunSpot\(\)/,'the guns step marks a spot toward the landing');
+ assert.match(ports,/ShowStorageInlets\(b\)/,'with a conveyor in hand, storage shows where a belt can enter');
+ assert.match(sim,/puts its product back into storage/,'a storage-fed machine with a free outlet stores its product');
+ assert.match(slice,/Back on storage: draws its input from storage/,'the placement tip says when a machine reaches storage');
+ assert.match(hud,/\{View\.SwarmSide\.ToUpperInvariant\(\)\}/,'the swarm panel always names the landing side');
+ assert.match(tut,/coachSkip\.Visible = View\.CoachStep != "TUTORIAL COMPLETE"/,'the closing card has nothing to skip');
 });
 
 test('Phase 0: harbour goals follow the first steps; the tutorial covers only the first steps',async()=>{

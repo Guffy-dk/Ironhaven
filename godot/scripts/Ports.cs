@@ -62,6 +62,24 @@ public partial class HarbourSlice
 		PlacePort(NextPort(true), x, z, k.Size, dir, dir);
 		if (k.Role == ColonySim.Role.Machine) PlacePort(NextPort(false), x, z, k.Size, inDir, (inDir + 2) % 4);
 	}
+	// Storage takes a belt from any side: a blue arrow on every tile where a belt's last tile can point in (hand test
+	// 2 Dec 2026: the lighthouse tower is 3×3 on a wider stone base, and a plates belt ran past it and stopped).
+	void ShowStorageInlets(ColonySim.Building b)
+	{
+		int r = (b.Size - 1) / 2;
+		for (int side = 0; side < 4; side++)
+		{
+			var (dx, dz) = ColonySim.Dirs[side];
+			for (int t = -r; t <= r; t++)
+			{
+				int x = b.X + dx * (r + 1) + (dz != 0 ? t : 0), z = b.Z + dz * (r + 1) + (dx != 0 ? t : 0);
+				if (sim.At(x, z) is { } there && there.Kind.Role != ColonySim.Role.Belt) continue;
+				var arrow = NextPort(false); var (px, pz) = ColonySim.Dirs[(side + 2) % 4];
+				arrow.Position = new Vector3(x, Height(x, z) + .12f, z); arrow.Rotation = new Vector3(0, Mathf.Atan2(-pz, px), 0); arrow.Visible = true;
+			}
+		}
+	}
+
 	void UpdatePorts()
 	{
 		foreach (var a in outPool) a.Visible = false;
@@ -71,7 +89,11 @@ public partial class HarbourSlice
 		if (colony.ActiveTool is "belt" or "bridge")
 		{
 			foreach (var b in sim.Buildings)
-				if (Mathf.Abs(b.X - colony.HoverX) < 30 && Mathf.Abs(b.Z - colony.HoverZ) < 30) ShowPorts(b.Kind, b.X, b.Z, b.Dir, b.InDir);
+				if (Mathf.Abs(b.X - colony.HoverX) < 30 && Mathf.Abs(b.Z - colony.HoverZ) < 30)
+				{
+					ShowPorts(b.Kind, b.X, b.Z, b.Dir, b.InDir);
+					if (b.Kind.Role is ColonySim.Role.Hq or ColonySim.Role.Storage) ShowStorageInlets(b);
+				}
 		}
 		else if (colony.ActiveTool is string tool && colony.Placement is { } fit && ColonySim.Kinds.TryGetValue(tool, out var tk))
 			ShowPorts(tk, fit.X, fit.Z, placeDir, (placeDir + 2) % 4);

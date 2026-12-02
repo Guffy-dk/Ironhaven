@@ -170,7 +170,18 @@ static class SimChecks
 		check(woods.SawmillSpot(60, -60, 10) == null, "no spot is offered where no trees grow");
 		var drillAt = woods.DrillSpot(0, 0);
 		check(drillAt is { } da && woods.Build("drill", da.x, da.z, 0) == null && woods.Buildings.Find(b => b.Kind.Id == "drill").DepositTiles == 9, $"the tutorial's drill spot takes a drill with ore under all nine tiles ({drillAt})");
-		guide.SetTrees(grove); var gp = new Playthrough(guide, -40, 41) { Survive = true }; gp.Play(480);
+		var asmAt = woods.StorageSpot("assembler");
+		if (asmAt is { } aa) woods.Build("assembler", aa.x, aa.z, aa.dir);
+		var asm = woods.Buildings.Find(b => b.Kind.Id == "assembler");
+		check(asm != null && woods.At(ColonySim.Edge(asm.X, asm.Z, asm.Size, asm.InDir).x, ColonySim.Edge(asm.X, asm.Z, asm.Size, asm.InDir).z)?.Kind.Role == ColonySim.Role.Hq,
+			$"the tutorial's assembler spot puts its back on the lighthouse ({asmAt})");
+		var gunAt = woods.GunSpot(); float gb = ColonySim.SideBearing[woods.SwarmSide];
+		check(gunAt is { } gs && woods.Blocker("gunTurret", gs.x, gs.z) == null && gs.x * MathF.Cos(gb) + gs.z * MathF.Sin(gb) > 3,
+			$"the tutorial's gun spot is free and lies toward where the swarm lands ({gunAt})");
+		woods.Stock["plate"] = 300; int gearsBefore = woods.Stock["gear"];
+		for (int s = 0; s < 30; s++) woods.Advance(ColonySim.TicksPerSecond);
+		check(woods.Stock["gear"] > gearsBefore, $"an assembler fed from the lighthouse with nothing at its outlet puts gears into storage ({gearsBefore} → {woods.Stock["gear"]})");
+		guide.SetTrees(grove); var gp =new Playthrough(guide, -40, 41) { Survive = true }; gp.Play(480);
 		check(Objectives.Progress(guide).done >= 5, $"the opening meets the first goals in order: wood, ore, smelter, plates, gears ({Objectives.Progress(guide).done} met, next: {(Objectives.Progress(guide).index < 0 ? "none" : Objectives.Goals[Objectives.Progress(guide).index].Title)})");
 		// Live minimap (beta plan Phase 0, 2 Dec 2026): the whole island fits, conversions round-trip, the landing marker
 		// sits on the coast where ColonySim lands the swarm, and the camera jump finds the swarm's middle.

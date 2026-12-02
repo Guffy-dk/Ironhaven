@@ -229,6 +229,14 @@ public partial class HarbourSlice : Node3D
 			float perMinute = 60f / 3f * 3 * ColonySim.Speed(ColonySim.Kinds["sawmill"], 1) * Mathf.Sqrt(n / 6f);
 			colony.PlaceNote = n == 0 ? "No trees within 5 tiles" : $"Trees in reach: {n}  ·  about {perMinute:0} wood / min";
 		}
+		// A machine says whether its back reaches storage (hand test 2 Dec 2026: the lighthouse's stone base is wider than its
+		// 3×3 tower, and nothing said when the assembler's blue arrow really touched it).
+		if (fit != null && sim != null && ColonySim.Kinds.TryGetValue(kind, out var mk) && mk.Role == ColonySim.Role.Machine && mk.Recipes != null && System.Array.Exists(mk.Recipes, r => System.Array.Exists(r.Inputs, i => System.Array.IndexOf(ColonySim.Stored, i.Item) >= 0)))
+		{
+			var (ix, iz) = ColonySim.Edge(fit.X, fit.Z, mk.Size, (placeDir + 2) % 4);
+			colony.PlaceNote = sim.At(ix, iz)?.Kind.Role is ColonySim.Role.Hq or ColonySim.Role.Storage
+				? "Back on storage: draws its input from storage" : "Back not on storage: feed it by belt";
+		}
 		terrainMat.SetShaderParameter("placing", fit == null ? 0f : 1f);
 		if (fit == null) return; // repair and dismantle: click a building, no footprint
 		float r = fit.Size / 2f;

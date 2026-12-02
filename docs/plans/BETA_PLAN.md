@@ -240,3 +240,5 @@ in order; keep each step committed and logged below so a later session can resum
   (1) hand play 30-45 min on Standard + 15 min Relaxed once "Ironhaven Dev" is granted, listening to the sounds and
   following the harbour goals; (2) log and fix what that shows (likely next: belt route preview A2 pulled forward,
   storage overflow feedback, sparse trees near the start); (3) only then Phase A.
+
+- **2 Dec 12:30, hand-test rounds 2-3 (Claude, by hand on the PC):** the whole tutorial played through the first swarm (held, 14 hostiles, north) into the harbour goals. Fixed: goals latch (no step back); ports drawn over props with a tile frame; storage inlet arrows with a conveyor in hand; step 4/5/6 marks (outlet, assembler against the lighthouse, gun spot toward the landing); storage-fed machines with a free outlet store their product (gears were stuck); swarm panel always names the landing side; FeedReserve 100 → 200 so a warehouse (180 plates) is affordable with the gears assembler running. SimChecks 243/0, node play 22/0. Next: play the harbour goals, then A2 belt route preview (every belt into storage took two drags).

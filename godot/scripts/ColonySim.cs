@@ -22,7 +22,7 @@ public class ColonySim
 {
 	public const int TicksPerSecond = 60;
 	public const float Step = 1f / TicksPerSecond;
-	public const int OutputCapacity = 5, BeltCapacity = 4, FinalWave = 25, FeedReserve = 100;
+	public const int OutputCapacity = 5, BeltCapacity = 4, FinalWave = 25, FeedReserve = 200; // 200 (hand test 2 Dec 2026): at 100 the gears assembler held plates below a warehouse's 180
 	public static readonly (int dx, int dz)[] Dirs = { (1, 0), (0, 1), (-1, 0), (0, -1) }; // east, south, west, north
 
 	// ---------- content (0.22 values; 3×3 costs ×3 and 5×5 ×6, as the prototype) ----------
@@ -187,8 +187,6 @@ public class ColonySim
 	}
 	public static bool IsSawmill(Kind k) => k.Id == "sawmill";
 
-	// The nearest free sawmill spot with a fair stand of trees (the tutorial points the camera there: the start view
-	// shows no trees in a sawmill's reach, hand test 2 Dec 2026). Prefers 4+ trees, then the most trees, then the nearest.
 	// The nearest free iron drill spot with ore under all of it (the tutorial's second step).
 	public (int x, int z)? DrillSpot(int cx, int cz, int radius = 45)
 	{
@@ -205,6 +203,38 @@ public class ColonySim
 		return best;
 	}
 
+	// A free spot where `kind` stands with its back (input) on the lighthouse, so it draws from storage, and which way it
+	// faces there (the tutorial's gears step: the lighthouse is 3×3 on a wider stone base, and by hand the assembler took
+	// five tries to touch it, hand test 2 Dec 2026). Facing east (no turning) is preferred.
+	public (int x, int z, int dir)? StorageSpot(string kind)
+	{
+		var hq = Buildings.Find(b => b.Kind.Role == Role.Hq); if (hq == null || !Kinds.TryGetValue(kind, out var k)) return null;
+		int reach = (hq.Size - 1) / 2 + (k.Size - 1) / 2 + 1;
+		for (int dir = 0; dir < 4; dir++)
+		{
+			var (dx, dz) = Dirs[dir];
+			int x = hq.X + dx * reach, z = hq.Z + dz * reach;
+			if (Blocker(kind, x, z) == null) return (x, z, dir);
+		}
+		return null;
+	}
+
+	// A free gun spot between the lighthouse and where the next swarm lands, `reach` tiles out (the tutorial's guns step).
+	public (int x, int z)? GunSpot(string kind = "gunTurret", int reach = 9)
+	{
+		float a = SideBearing[SwarmSide]; float ux = MathF.Cos(a), uz = MathF.Sin(a);
+		for (int d = reach; d >= 4; d--)
+			for (int side = 0; side <= 6; side++)
+			{
+				int off = side % 2 == 0 ? side / 2 : -(side + 1) / 2; // 0, -1, 1, -2, 2, ...
+				int x = (int)MathF.Round(ux * d - uz * off), z = (int)MathF.Round(uz * d + ux * off);
+				if (Blocker(kind, x, z) == null) return (x, z);
+			}
+		return null;
+	}
+
+	// The nearest free sawmill spot with a fair stand of trees (the tutorial points the camera there: the start view
+	// shows no trees in a sawmill's reach, hand test 2 Dec 2026). Prefers 4+ trees, then the most trees, then the nearest.
 	public (int x, int z)? SawmillSpot(int cx, int cz, int radius = 45)
 	{
 		(int x, int z)? best = null; float bestScore = float.MinValue;
@@ -570,6 +600,17 @@ public class ColonySim
 		{
 			if (Stock["wood"] < Capacity) { Stock["wood"]++; Produced["wood"] = Produced.GetValueOrDefault("wood") + 1; b.Output--; }
 			return;
+		}
+		// A machine with its back on storage and nothing at its outlet puts its product back into storage (hand test 2 Dec
+		// 2026: the tutorial's gears assembler drew plates from the lighthouse, then stood "output blocked" with no gears).
+		if (At(ex, ez) == null && b.Kind.Role == Role.Machine && Array.IndexOf(Stored, b.OutputItem) >= 0)
+		{
+			var (ix, iz) = Edge(b.X, b.Z, b.Size, b.InDir);
+			if (At(ix, iz) is { Kind.Role: Role.Storage or Role.Hq })
+			{
+				if (Stock[b.OutputItem] < Capacity) { Stock[b.OutputItem]++; Produced[b.OutputItem] = Produced.GetValueOrDefault(b.OutputItem) + 1; b.Output--; }
+				return;
+			}
 		}
 		if (Offer(b, ex, ez, b.OutputItem)) b.Output--;
 	}

@@ -41,7 +41,8 @@ public partial class HarbourSlice
 			AddChild(markRing); AddChild(markLabel);
 		}
 		markRing.Position = new Vector3(x, Height(x, z) + .1f, z); markRing.Scale = new Vector3(size, .3f, size);
-		markLabel.Position = new Vector3(x, Height(x, z) + 3f, z); markLabel.Text = text;
+		// A small mark (an outlet tile) sits beside a building, whose level badge hid a label at roof height (hand test).
+		markLabel.Position = new Vector3(x, Height(x, z) + (size < 1 ? 1.2f : 3f), z + (size < 1 ? 1.8f : 0)); markLabel.Text = text;
 		markRing.Visible = markLabel.Visible = true; markX = x; markZ = z;
 	}
 
@@ -95,6 +96,23 @@ public partial class HarbourSlice
 					ShowMark(ox, oz, "Belt starts here", .3f);
 					colony.CoachBody += "\n\nThe small ring is the smelter's outlet: start the conveyor on that tile.";
 				}
+				// Gears: the assembler's back must touch the lighthouse's 3×3 tower, not just its wider stone base.
+				if (g.Card == "assembler" && sim.StorageSpot("assembler") is { } at)
+				{
+					camera.Focus = new Vector3(at.x, camera.Focus.Y, at.z - 5);
+					ShowMark(at.x, at.z, "Assembler here");
+					placeDir = at.dir;
+					colony.CoachBody += at.dir == 0
+						? "\n\nThe blue ring marks a spot with its back on the lighthouse."
+						: "\n\nThe blue ring marks a spot with its back on the lighthouse; the assembler is already turned to fit.";
+				}
+				// Guns: toward the coast the first swarm lands on (hand test 2 Dec 2026: nothing said where that was).
+				if (g.Card == "gunTurret" && sim.GunSpot() is { } gun)
+				{
+					camera.Focus = new Vector3(gun.x, camera.Focus.Y, gun.z - 5);
+					ShowMark(gun.x, gun.z, "Guns here");
+					colony.CoachBody += $"\n\nThis swarm lands {colony.SwarmSide.ToLowerInvariant()} (the panel says so, and the minimap marks the coast in red). The blue ring is a good first gun spot; put the others beside it.";
+				}
 				if (g.Card == "drill" && sim.DrillSpot(0, 0) is { } ore)
 				{
 					camera.Focus = new Vector3(ore.x, camera.Focus.Y, ore.z - 5);
@@ -141,7 +159,7 @@ public partial class HarbourSlice
 
 public partial class Hud
 {
-	PanelContainer coachPanel; Label coachStep, coachTitle, coachBody; Button coachOk;
+	PanelContainer coachPanel; Label coachStep, coachTitle, coachBody; Button coachOk, coachSkip;
 
 	void UpdateCoach()
 	{
@@ -157,12 +175,12 @@ public partial class Hud
 			var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 10); c.AddChild(row);
 			coachOk = Btn("Got it", 16, true); coachOk.CustomMinimumSize = new Vector2(220, 44); coachOk.FocusMode = Control.FocusModeEnum.None;
 			coachOk.Pressed += () => OnAction?.Invoke("coachOk"); row.AddChild(coachOk);
-			var skip = Btn("Skip tutorial", 14); skip.CustomMinimumSize = new Vector2(160, 44); skip.FocusMode = Control.FocusModeEnum.None;
+			var skip = coachSkip = Btn("Skip tutorial", 14); skip.CustomMinimumSize = new Vector2(160, 44); skip.FocusMode = Control.FocusModeEnum.None;
 			skip.Pressed += () => OnAction?.Invoke("coachSkip"); row.AddChild(skip);
 		}
 		coachPanel.Visible = View.Tutorial && View.CoachOpen && !View.MenuOpen && !View.HelpOpen;
 		if (!coachPanel.Visible) return;
-		coachStep.Text = View.CoachStep; coachTitle.Text = View.CoachTitle; coachBody.Text = View.CoachBody; coachOk.Text = View.CoachOk;
+		coachStep.Text = View.CoachStep; coachTitle.Text = View.CoachTitle; coachBody.Text = View.CoachBody; coachOk.Text = View.CoachOk; coachSkip.Visible = View.CoachStep != "TUTORIAL COMPLETE"; // nothing left to skip
 		coachPanel.Size = Vector2.Zero;
 		var screen = GetViewport().GetVisibleRect().Size;
 		coachPanel.Position = new Vector2((screen.X - coachPanel.Size.X) / 2, 92); // centred by hand: anchors grew it to the right only
