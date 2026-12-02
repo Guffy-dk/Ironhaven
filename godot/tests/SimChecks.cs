@@ -8,6 +8,38 @@ using Ironhaven;
 // zero; the game is playable from start to swarm; nothing over-complicated.
 static class SimChecks
 {
+	// Beta plan A2: belt routes.
+	static void BeltRouteChecks(Action<bool, string> check)
+	{
+		var l = BuildTools.Route((0, 0), (3, 2), false, 0);
+		check(l.Count == 6 && l[0].Dir == 0 && l[2].Dir == 0 && l[3] == new BuildTools.Step(3, 0, 1) && l[5] == new BuildTools.Step(3, 2, 1), "a belt route runs along x, turns at the corner and carries on");
+		var z = BuildTools.Route((0, 0), (3, 2), true, 0);
+		check(z.Count == 6 && z[0].Dir == 1 && z[2] == new BuildTools.Step(0, 2, 0) && z[5].Dir == 0, "R puts the other leg first");
+		check(BuildTools.Route((4, 4), (4, 4), false, 3) is [{ Dir: 3 }], "a single tile faces the way the player turned it");
+
+		var s = new ColonySim(); s.StartNew(ColonySim.Difficulty.Normal);
+		var hq = s.Buildings.Find(b => b.Kind.Role == ColonySim.Role.Hq);
+		// Dragged onto the lighthouse itself: the route stops beside it, its last tile pointing in.
+		var into = BuildTools.PlanBelt(s, (hq.X - 7, hq.Z - 2), (hq.X, hq.Z), false, 0);
+		var last = into.Tiles.Count > 0 ? into.Tiles[^1] : default; var (ldx, ldz) = ColonySim.Dirs[last.Dir];
+		check(into.Error == null && s.At(last.X + ldx, last.Z + ldz) == hq, $"a belt dragged onto the lighthouse ends beside it, pointing in ({into.Error}, {into.Tiles.Count} tiles)");
+		int before = s.Buildings.Count;
+		check(BuildTools.BuildBelt(s, into) == null && s.Buildings.Count == before + into.Tiles.Count, "the whole route is built");
+		// It joins a belt it meets, and never turns it.
+		var crossing = into.Tiles[2]; int crossDir = s.At(crossing.X, crossing.Z).Dir;
+		var join = BuildTools.PlanBelt(s, (crossing.X, crossing.Z + 2), (crossing.X, crossing.Z - 3), false, 0);
+		check(join.Error == null && join.Tiles.Count == 2 && s.At(crossing.X, crossing.Z).Dir == crossDir, "a route ends where it meets a belt, which keeps its direction");
+		var hit = BuildTools.PlanBelt(s, (-7, -4), (0, -4), false, 0);
+		check(hit.Error == "Blocked by the sentry turret" && hit.Bad == (-3, -4), $"a route through a turret is refused and marks the tile ({hit.Error})");
+		// All or nothing: into the sea, or with too little wood, nothing is built.
+		before = s.Buildings.Count;
+		var sea = BuildTools.PlanBelt(s, (hq.X, hq.Z + 6), (hq.X, hq.Z + 400), false, 0);
+		check(sea.Error != null && sea.Bad != null && BuildTools.BuildBelt(s, sea) != null && s.Buildings.Count == before, $"a route with a tile in the way builds nothing ({sea.Error})");
+		s.Stock["wood"] = 3;
+		var poor = BuildTools.PlanBelt(s, (hq.X + 6, hq.Z + 8), (hq.X + 12, hq.Z + 8), false, 0);
+		check(poor.Error == "Need 4 more wood for 7 belts" && BuildTools.BuildBelt(s, poor) != null && s.Buildings.Count == before && s.Stock["wood"] == 3, $"a route the player cannot pay for builds nothing and says what is missing ({poor.Error})");
+	}
+
 	public static void Run(Action<bool, string> check)
 	{
 		check(ColonySim.TicksPerSecond == 60 && MathF.Abs(ColonySim.Step - 1f / 60) < 1e-7f, "the simulation runs at 60 ticks per second");
@@ -178,6 +210,7 @@ static class SimChecks
 		var gunAt = woods.GunSpot(); float gb = ColonySim.SideBearing[woods.SwarmSide];
 		check(gunAt is { } gs && woods.Blocker("gunTurret", gs.x, gs.z) == null && gs.x * MathF.Cos(gb) + gs.z * MathF.Sin(gb) > 3,
 			$"the tutorial's gun spot is free and lies toward where the swarm lands ({gunAt})");
+		BeltRouteChecks(check);
 		woods.Stock["plate"] = 300; int gearsBefore = woods.Stock["gear"];
 		for (int s = 0; s < 30; s++) woods.Advance(ColonySim.TicksPerSecond);
 		check(woods.Stock["gear"] > gearsBefore, $"an assembler fed from the lighthouse with nothing at its outlet puts gears into storage ({gearsBefore} → {woods.Stock["gear"]})");

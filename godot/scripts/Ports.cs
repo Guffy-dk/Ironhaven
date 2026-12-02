@@ -80,8 +80,36 @@ public partial class HarbourSlice
 		}
 	}
 
+	// Belt route preview (beta plan A2): while a conveyor is dragged, every tile of the route as an arrow, green when the
+	// whole route can be built, the tile in the way red; the tip says what it costs or why not.
+	readonly System.Collections.Generic.List<MeshInstance3D> routePool = new();
+	MeshInstance3D badTile;
+	void UpdateRoute()
+	{
+		foreach (var a in routePool) a.Visible = false;
+		if (badTile != null) badTile.Visible = false;
+		colony.RouteNote = null;
+		if (sim == null || colony.ActiveTool != "belt" || beltFrom is not { } from) return;
+		var plan = BuildTools.PlanBelt(sim, from, (Deposits.Tile(colony.HoverX), Deposits.Tile(colony.HoverZ)), beltZFirst, placeDir);
+		for (int i = 0; i < plan.Tiles.Count; i++)
+		{
+			if (routePool.Count <= i) routePool.Add(PortArrow(new Color("#7fd18b")));
+			var t = plan.Tiles[i]; var (dx, dz) = ColonySim.Dirs[t.Dir]; var a = routePool[i];
+			((StandardMaterial3D)a.MaterialOverride).AlbedoColor = new Color(plan.Error == null ? "#7fd18b" : "#d9a25f");
+			a.Position = new Vector3(t.X, Height(t.X, t.Z) + .14f, t.Z); a.Rotation = new Vector3(0, Mathf.Atan2(-dz, dx), 0); a.Visible = true;
+		}
+		if (plan.Bad is { } bad)
+		{
+			badTile ??= PortArrow(new Color("#e0533f"));
+			badTile.Position = new Vector3(bad.x, Height(bad.x, bad.z) + .14f, bad.z); badTile.Visible = true;
+		}
+		colony.RouteOk = plan.Error == null;
+		colony.RouteNote = plan.Error != null ? plan.Error : $"{plan.Tiles.Count} belts · {plan.Wood} wood · R puts the other leg first";
+	}
+
 	void UpdatePorts()
 	{
+		UpdateRoute();
 		foreach (var a in outPool) a.Visible = false;
 		foreach (var a in inPool) a.Visible = false;
 		outsUsed = insUsed = 0;

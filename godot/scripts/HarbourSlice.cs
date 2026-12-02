@@ -209,6 +209,7 @@ public partial class HarbourSlice : Node3D
 		// A locked card says what to make first instead of handing over a tool that can never be paid for.
 		if (kind != null && sim?.Locked(kind) is string locked) { Say(locked); Sfx("refuse"); return; }
 		colony.ActiveTool = kind;
+		if (kind != "belt") { beltFrom = null; beltZFirst = false; } // Esc mid-drag drops the route
 		if (kind != null) Select(null);
 		colony.Placement = null; colony.Hovered = kind == null ? colony.Hovered : null;
 		terrainMat.SetShaderParameter("placing", kind == null ? 0f : 1f);
@@ -762,7 +763,7 @@ public partial class HarbourSlice : Node3D
 			if (tool == "belt")
 			{
 				if (click.Pressed) beltFrom = tile;
-				else if (beltFrom is { } from) { BuildBeltRow(from, tile); beltFrom = null; }
+				else if (beltFrom is { } from) { BuildBeltRoute(from, tile); beltFrom = null; }
 			}
 			else if (click.Pressed && tool == "demolish")
 			{
@@ -778,7 +779,8 @@ public partial class HarbourSlice : Node3D
 		if (e is InputEventKey { Pressed: true, Echo: false } cmd)
 		{
 			// R turns the building being placed, or the selected one; U, P and Q act on the selection, as the inspector shows.
-			if (cmd.Keycode == Key.R) { if (colony.ActiveTool != null) { placeDir = (placeDir + 1) % 4; UpdatePlacement(colony.HoverX, colony.HoverZ); } else Act("rotate"); }
+			if (cmd.Keycode == Key.R && beltFrom != null) beltZFirst = !beltZFirst; // mid-drag: the other leg first
+			else if (cmd.Keycode == Key.R) { if (colony.ActiveTool != null) { placeDir = (placeDir + 1) % 4; UpdatePlacement(colony.HoverX, colony.HoverZ); } else Act("rotate"); }
 			if (cmd.Keycode == Key.U) Act("upgrade");
 			if (cmd.Keycode == Key.P) Act("pause");
 			if (cmd.Keycode == Key.Q) Act("dismantle");

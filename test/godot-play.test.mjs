@@ -19,7 +19,7 @@ test('the scene and HUD run on ColonySim, not slice data',async()=>{
 test('the player builds with the mouse and keys',async()=>{
  const slice=await read('godot/scripts/HarbourSlice.cs'),hud=await read('godot/scripts/Hud.cs');
  assert.match(slice,/else if \(click\.Pressed\) TryBuild\(tool, tile\.Item1, tile\.Item2\);/,'a click builds the active card');
- assert.match(slice,/BuildBeltRow\(from, tile\)/,'belts are dragged into rows');
+ assert.match(slice,/BuildBeltRoute\(from, tile\)/,'belts are dragged into routes');
  for(const k of ['R','U','P','Q'])assert.match(slice,new RegExp(`cmd\\.Keycode == Key\\.${k}`),`key ${k}`);
  assert.match(hud,/public System\.Action<string> OnAction;/);assert.match(hud,/void UpdateNotice\(\)/,'a refused command says why');
  // The capture drives real mouse events through Godot's input, so the live path is exercised, not only the commands.
@@ -202,6 +202,15 @@ test('tutorial for new players, skippable (owner, 2 Dec 2026)',async()=>{
  assert.match(slice,/Back on storage: draws its input from storage/,'the placement tip says when a machine reaches storage');
  assert.match(hud,/\{View\.SwarmSide\.ToUpperInvariant\(\)\}/,'the swarm panel always names the landing side');
  assert.match(tut,/coachSkip\.Visible = View\.CoachStep != "TUTORIAL COMPLETE"/,'the closing card has nothing to skip');
+});
+
+test('Phase A2: belt routes are previewed, L-shaped and built all or nothing',async()=>{
+ const tools=await read('godot/scripts/BuildTools.cs'),ports=await read('godot/scripts/Ports.cs'),slice=await read('godot/scripts/HarbourSlice.cs'),view=await read('godot/scripts/SimView.cs');
+ assert.match(tools,/public static List<Step> Route\(/,'an L-shaped route');assert.match(tools,/static bool Takes\(/,'a route ends where it joins what takes items');
+ assert.match(tools,/foreach \(var t in plan\.Tiles\) if \(s\.Blocker\("belt", t\.X, t\.Z\) is string why\) return why;/,'checked whole before any tile is built');
+ assert.match(ports,/BuildTools\.PlanBelt\(sim, from,/,'the drag shows the route it would build');assert.match(ports,/R puts the other leg first/);
+ assert.match(slice,/cmd\.Keycode == Key\.R && beltFrom != null\) beltZFirst = !beltZFirst/,'R mid-drag flips the corner');
+ assert.match(view,/BuildTools\.BuildBelt\(sim, plan\)/,'release builds the planned route');
 });
 
 test('Phase 0: harbour goals follow the first steps; the tutorial covers only the first steps',async()=>{

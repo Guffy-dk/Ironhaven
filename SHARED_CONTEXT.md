@@ -191,6 +191,23 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-02 12:45 CET — Claude Code — beta plan A2: belt route preview (L-shaped, all or nothing)
+
+- New pure `godot/scripts/BuildTools.cs`:
+  - `Route` builds the L: x leg first, or z first after R mid-drag. Each tile faces the next; the corner faces the second leg.
+  - `PlanBelt` skips tiles under the building or belt the drag starts on. It ends where it joins a belt, splitter, storage or a machine's input side, its last tile pointing in. Any other obstacle rejects the whole route and marks that tile. It also checks the total wood.
+  - `BuildBelt` builds the whole plan or nothing. No existing belt is turned.
+- **In game:**
+  - While dragging, every route tile is a green arrow with a tile frame; amber if the route is refused, with the blocking tile red.
+  - The tip reads "25 belts · 25 wood · R puts the other leg first", or the reason the route is refused.
+  - Esc drops the drag.
+  - The old straight `BuildBeltRow` stays for scripted captures only.
+- **By hand on the PC:**
+  - One drag from open ground onto the lighthouse built 25 belts east, then north into the tower's inlet, exactly as previewed.
+  - A drag through a sentry showed it red, said "Blocked by the sentry turret" and built nothing (wood unchanged).
+  - R mid-drag could not be pressed by the test tool while the mouse button is held; a SimCheck covers it instead.
+- **Tests:** SimChecks 252/0 (route shape, R flip, single tile, ends at the lighthouse pointing in, joins a belt without turning it, turret refusal with the marked tile, sea refusal, wood shortage). Node godot-* 39/0.
+- **Not done:** corner tiles still render as straight belts with chevrons (direction reads, but there is no curved model).
 ### 2026-12-02 12:30 CET — Claude Code — hand-test rounds 2-3: the whole tutorial played by hand on the PC
 
 - **Owner (2 Dec):** "Fix all the stuff planned and test the game by hand on my pc." Played Standard with the tutorial by computer use (paused with Space while building), from a new game through the first swarm and into the harbour goals. Each finding was fixed, rebuilt and replayed.

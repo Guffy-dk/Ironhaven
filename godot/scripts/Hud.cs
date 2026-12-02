@@ -613,9 +613,14 @@ public partial class Hud : CanvasLayer
 		placeOre.Visible = (f.NeedsOre || View.PlaceNote != null) && f.Blocked == null;
 		placeOre.Text = View.PlaceNote ?? $"{f.Ore} under it: {f.OreTiles} / {f.Tiles} tiles";
 		placeOre.AddThemeColorOverride("font_color", View.PlaceNote != null ? (View.PlaceNote.StartsWith("No") ? Danger : Sea) : f.OreTiles == f.Tiles ? Sea : f.OreTiles > 0 ? Signal : Danger);
-		string how = View.ActiveTool == "belt" ? "Drag to lay a row" : "Click to build · R rotate";
+		string how = View.ActiveTool == "belt" ? "Drag to lay a route" : "Click to build · R rotate";
 		placeState.Text = f.Blocked ?? (f.NeedsOre && f.OreTiles == 0 ? "No ore here" : f.NeedsOre && f.OreTiles < f.Tiles ? "Fits · part of it stands off the ore" : "Fits") + $"   ·   {how} · Esc cancels";
 		placeState.AddThemeColorOverride("font_color", f.Ok ? Muted : Danger);
+		if (View.RouteNote != null) // a belt being dragged speaks for its whole route, not the tile under the cursor
+		{
+			placeOre.Visible = false; placeState.Text = View.RouteNote + "   ·   Esc cancels";
+			placeState.AddThemeColorOverride("font_color", View.RouteOk ? Muted : Danger);
+		}
 		var world = new Vector3(f.X + f.Size / 2f, 0, f.Z + f.Size / 2f);
 		if (Camera.IsPositionBehind(world)) { placeTip.Visible = false; return; }
 		placeTip.Position = Camera.UnprojectPosition(world) + new Vector2(14, 6);

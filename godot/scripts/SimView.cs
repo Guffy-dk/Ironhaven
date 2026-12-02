@@ -450,7 +450,17 @@ public partial class HarbourSlice
 		}
 	}
 
-	// Belt rows: from the tile where the drag began to the tile under the cursor, along the longer axis, facing the drag.
+	// Belt routes (beta plan A2): the L from the tile where the drag began to the tile under the cursor, all or nothing.
+	bool beltZFirst;
+	void BuildBeltRoute((int x, int z) from, (int x, int z) to)
+	{
+		var plan = BuildTools.PlanBelt(sim, from, to, beltZFirst, placeDir);
+		if (BuildTools.BuildBelt(sim, plan) is string why) { Say(why); Sfx("refuse"); }
+		else Sfx("belt");
+		beltZFirst = false;
+	}
+
+	// Straight belt rows, for the scripted captures.
 	void BuildBeltRow((int x, int z) from, (int x, int z) to)
 	{
 		int dx = to.x - from.x, dz = to.z - from.z;
