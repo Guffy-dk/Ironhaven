@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Ironhaven;
 
@@ -68,6 +69,11 @@ public class ColonySim
 		["mortar"] = new("mortar", "Mortar turret", "mortar", Role.Turret, 1, 315, C(("plate", 40), ("steel", 18), ("circuit", 6), ("gear", 8)), Power: 6, Weapon: new(45, 12, 1.14f, 2.25f, 4)),
 		["pulseTurret"] = new("pulseTurret", "Pulse turret", "pulseTurret", Role.Turret, 1, 360, C(("plate", 45), ("steel", 20), ("circuit", 15), ("module", 4)), Power: 9, Weapon: new(31, 7, .4f, 1.6f)),
 		["wall"] = new("wall", "Barricade", "wall", Role.Wall, 1, 700, C(("wood", 5), ("plate", 2))),
+		// Research office (owner-approved design, 2 Dec 2026: docs/plans/RESEARCH_AND_LONG_GAME.md): makes research points
+		// for the current research from goods the factory already makes, one recipe per tier. 3×3 speed is 4×, so a
+		// level-1 office makes a tier I point every 8 s, tier II every 12 s, tier III every 18 s.
+		["researchOffice"] = new("researchOffice", "Research office", "research", Role.Machine, 3, 260, C(("wood", 40), ("plate", 60)),
+			R(new Recipe(new[] { ("plate", 2), ("gear", 1) }, Research1, 1, 32f), new Recipe(new[] { ("steel", 1), ("circuit", 1) }, Research2, 1, 48f), new Recipe(new[] { ("module", 1), ("steel", 2) }, Research3, 1, 72f)), .2f, Power: 4),
 	};
 	// Items that count in shared storage; ore and copper ore travel on belts only (0.22).
 	public static readonly string[] Stored = { "wood", "plate", "gear", "copper", "steel", "circuit", "module", "coal" };
@@ -150,7 +156,7 @@ public class ColonySim
 			foreach (var b in Buildings)
 				if (b.Kind.Role == Role.Hq) c += 30 * (b.Level - 1);
 				else if (b.Kind.Role == Role.Storage) c += 200 + 30 * (b.Level - 1);
-			return c;
+			return ResearchRules && Researched.Contains("storage") ? c * 3 / 2 : c;
 		}
 	}
 
@@ -284,6 +290,7 @@ public class ColonySim
 	public string Locked(string kind)
 	{
 		if (!Kinds.TryGetValue(kind, out var k)) return null;
+		if (ResearchLock(kind) is string research) return research;
 		foreach (var (item, _) in k.Cost) if (!Seen(item)) return $"Make {ItemPlural(item)} first ({MadeBy.GetValueOrDefault(item, item)})";
 		return null;
 	}
@@ -307,6 +314,7 @@ public class ColonySim
 		if (blocked != null && !(free && kind == "lighthouse" && blocked == "Not in this build yet")) return blocked;
 		var k = Kinds[kind];
 		bool unpack = !free && Packed.GetValueOrDefault(kind) > 0; // a packed building of this kind is placed first, free
+		if (!free && !unpack && ResearchLock(kind) is string research) return research;
 		if (!free && !unpack && !Pay(k.Cost)) return Shortage(k.Cost);
 		if (unpack && --Packed[kind] == 0) Packed.Remove(kind);
 		var b = new Building { Id = nextId++, Kind = k, X = x, Z = z, Dir = ((dir % 4) + 4) % 4, Level = level, Unpacked = unpack };
@@ -432,6 +440,7 @@ public class ColonySim
 	{
 		var b = Find(id); if (b == null) return "Nothing selected";
 		if (b.Level >= b.Kind.MaxLevel) return "Fully upgraded";
+		if (EraLock(b) is string era) return era;
 		var cost = new List<(string, int)>(); foreach (var (item, n) in UpgradeCost(b)) cost.Add((item, n));
 		if (!Pay(cost)) return Shortage(cost);
 		float hpShare = b.Hp / MaxHp(b);
@@ -454,6 +463,111 @@ public class ColonySim
 	public bool CheckpointWanted;
 	// Which colony this is, kept in its saves: a retry only ever offers this colony's own checkpoints.
 	public string Colony = "";
+
+	// ---------- research (owner-approved design, 2 Dec 2026: docs/plans/RESEARCH_AND_LONG_GAME.md) ----------
+	// Research offices turn goods into points for the research at the head of the queue; a finished research unlocks build
+	// cards, the next era of upgrade levels, or a colony bonus. A new game plays by these rules; the hero-test colony and
+	// bare simulations do not (everything open), so tests and captures of the full factory are unchanged.
+	public const string Research1 = "research1", Research2 = "research2", Research3 = "research3";
+	public static bool IsResearch(string item) => item != null && item.StartsWith("research");
+	public record Tech(string Id, string Name, int Tier, int Cost, string[] Needs, string[] Unlocks, string Gives);
+	static readonly string[] None = Array.Empty<string>();
+	public static readonly Tech[] Techs =
+	{
+		new("steelmaking", "Steelmaking", 1, 20, None, new[] { "foundry" }, "Steel foundry"),
+		new("electrics", "Electrics", 1, 20, None, new[] { "circuitLab", "lamp" }, "Circuit assembler and harbor lamp"),
+		new("bridges", "Belt bridges", 1, 15, None, new[] { "bridge" }, "Belt bridge"),
+		new("coalPower", "Coal power", 2, 40, new[] { "steelmaking", "electrics" }, new[] { "coalMine", "coalGenerator" }, "Coal mine and coal generator"),
+		new("storage", "Storage", 2, 30, new[] { "steelmaking", "electrics" }, None, "Storage holds 50 % more of every item"),
+		new("artillery", "Artillery", 2, 50, new[] { "coalPower" }, new[] { "mortar" }, "Mortar turret"),
+		new("components", "Components", 2, 60, new[] { "coalPower" }, new[] { "componentFactory" }, "Component factory"),
+		new("era2", "Era II: Brick and riveted iron", 2, 200, new[] { "steelmaking", "electrics" }, None, "Upgrade levels 5–8 (belts 8–14)"),
+		new("pulse", "Pulse weapons", 3, 80, new[] { "components" }, new[] { "pulseTurret" }, "Pulse turret"),
+		new("era3", "Era III: Concrete and steel", 3, 400, new[] { "era2", "components" }, None, "Upgrade levels 9–11 (belts 15–21)"),
+	};
+	public static readonly Dictionary<string, Tech> TechById = Techs.ToDictionary(t => t.Id);
+	public static readonly string[] TierNames = { "", "Survey notes", "Engineering drawings", "Harbour charts" };
+	public const int QueueSize = 5;
+	public bool ResearchRules;
+	public readonly HashSet<string> Researched = new();
+	public readonly List<string> ResearchQueue = new();
+	public float ResearchPoints;                  // points toward the head of the queue
+	public float ResearchMade;                    // every point ever made (the report's rate)
+	public event Action<Tech> Discovered;
+	public string Researching => ResearchQueue.Count > 0 ? ResearchQueue[0] : null;
+	public bool Has(string tech) => !ResearchRules || Researched.Contains(tech);
+	public static Tech TechFor(string kind) => Array.Find(Techs, t => Array.IndexOf(t.Unlocks, kind) >= 0);
+	public string ResearchLock(string kind) =>
+		ResearchRules && TechFor(kind) is { } t && !Researched.Contains(t.Id) ? $"Research {t.Name} first (Research office, T)" : null;
+	public bool CanResearch(Tech t) { foreach (var n in t.Needs) if (!Has(n)) return false; return true; }
+	// Queue a research (its needs must be done or queued ahead of it); again on a queued one takes it off.
+	public string Research(string id)
+	{
+		if (!TechById.TryGetValue(id, out var t)) return "No such research";
+		if (Has(id)) return $"{t.Name} is already researched";
+		int at = ResearchQueue.IndexOf(id);
+		if (at >= 0)
+		{
+			// Taking it off also takes off what needed it; the head's points are dropped only if the head changes.
+			string head = Researching;
+			ResearchQueue.RemoveAt(at);
+			for (int i = ResearchQueue.Count - 1; i >= at; i--) if (!Reachable(TechById[ResearchQueue[i]], i)) ResearchQueue.RemoveAt(i);
+			if (Researching != head) ResearchPoints = 0;
+			return null;
+		}
+		if (ResearchQueue.Count >= QueueSize) return $"The queue holds {QueueSize}";
+		if (!Reachable(t, ResearchQueue.Count)) return $"Needs {string.Join(" and ", Array.FindAll(t.Needs, n => !Has(n) && !ResearchQueue.Contains(n)).Select(n => TechById[n].Name))} first";
+		ResearchQueue.Add(id);
+		return null;
+	}
+	bool Reachable(Tech t, int position) { foreach (var n in t.Needs) { if (Has(n)) continue; int i = ResearchQueue.IndexOf(n); if (i < 0 || i >= position) return false; } return true; }
+	void AddResearch(int points)
+	{
+		ResearchMade += points;
+		if (Researching is not string id) return;
+		var t = TechById[id];
+		ResearchPoints += points;
+		if (ResearchPoints < t.Cost) return;
+		ResearchPoints = 0; ResearchQueue.RemoveAt(0); Researched.Add(id);
+		Discovered?.Invoke(t);
+	}
+	// The office makes points of the current research's tier only; with nothing to research it stands idle.
+	static readonly Recipe[] NoRecipes = Array.Empty<Recipe>();
+	static Recipe[][] officeTier;
+	public Recipe[] RecipesOf(Building b)
+	{
+		if (b.Kind.Id != "researchOffice") return b.Kind.Recipes;
+		if (Researching is not string id) return NoRecipes;
+		officeTier ??= Array.ConvertAll(b.Kind.Recipes, r => new[] { r });
+		return officeTier[TechById[id].Tier - 1];
+	}
+	// Eras (owner, 2 Dec 2026: "hver ny 'era' skal være låst bag en Research som skal have en højere pris"): levels 1–4
+	// (belts 1–7) are free, Era II opens 5–8 (8–14), Era III the rest.
+	public int LevelCap(Kind k)
+	{
+		if (!ResearchRules) return k.MaxLevel;
+		bool belt = k.MaxLevel > 11;
+		return !Researched.Contains("era2") ? (belt ? 7 : 4) : !Researched.Contains("era3") ? (belt ? 14 : 8) : k.MaxLevel;
+	}
+	public string EraLock(Building b)
+	{
+		if (b.Level < LevelCap(b.Kind) || b.Level >= b.Kind.MaxLevel) return null;
+		bool two = Researched.Contains("era2");
+		return $"Level {b.Level} is the top of the {(two ? "brick" : "timber")} era: research {(two ? "Era III" : "Era II")} (Research office, T)";
+	}
+	// An old save (before research) keeps everything it has: what it built and the eras its levels reached count as researched.
+	void GrantBuilt()
+	{
+		void Grant(string id) { if (!Researched.Add(id)) return; foreach (var n in TechById[id].Needs) Grant(n); }
+		foreach (var b in Buildings)
+		{
+			if (TechFor(b.Kind.Id) is { } t) Grant(t.Id);
+			bool belt = b.Kind.MaxLevel > 11;
+			if (b.Level > (belt ? 7 : 4)) Grant("era2");
+			if (b.Level > (belt ? 14 : 8)) Grant("era3");
+		}
+		foreach (var k in Packed.Keys) if (TechFor(k) is { } t) Grant(t.Id);
+	}
 
 	// ---------- the step ----------
 	public void Advance(int steps = 1) { for (int i = 0; i < steps; i++) StepOnce(); }
@@ -545,9 +659,10 @@ public class ColonySim
 			string front = At(ex, ez) is { } f ? $"the {f.Kind.Name.ToLowerInvariant()} at its front does not take it" : "nothing takes it at its front";
 			return $"Output full: {front}. Lay a belt away from its output arrow.";
 		}
-		if (k.Role == Role.Machine && !b.Working && k.Recipes != null)
+		if (k.Id == "researchOffice" && ResearchRules && Researching == null) return "No research chosen: T opens research.";
+		if (k.Role == Role.Machine && !b.Working && k.Recipes != null && RecipesOf(b).Length > 0)
 		{
-			var r = b.Current ?? k.Recipes[0];
+			var r = k.Id == "researchOffice" ? RecipesOf(b)[0] : b.Current ?? k.Recipes[0];
 			var missing = new List<string>(); foreach (var (item, n) in r.Inputs) if (b.Held.GetValueOrDefault(item) < n) missing.Add(item);
 			if (missing.Count == 0) return null;
 			var (ix, iz) = Edge(b.X, b.Z, b.Size, b.InDir);
@@ -564,7 +679,7 @@ public class ColonySim
 	public bool Needs(Building b, string item)
 	{
 		if (b.Kind.Role != Role.Machine) return false;
-		foreach (var r in b.Kind.Recipes) foreach (var (need, n) in r.Inputs) if (need == item) return b.Held.GetValueOrDefault(item) < n * 4;
+		foreach (var r in RecipesOf(b)) foreach (var (need, n) in r.Inputs) if (need == item) return b.Held.GetValueOrDefault(item) < n * 4;
 		return false;
 	}
 
@@ -581,14 +696,14 @@ public class ColonySim
 			// Back against a warehouse or the lighthouse: draw what the recipe needs from shared storage (0.22 recipe feed),
 			// leaving a reserve for building (the first playthrough: a component factory ate every gear and steel).
 			if (back is { Kind.Role: Role.Storage or Role.Hq })
-				foreach (var r in b.Kind.Recipes) foreach (var (item, _) in r.Inputs)
+				foreach (var r in RecipesOf(b)) foreach (var (item, _) in r.Inputs)
 					if (Needs(b, item) && Stock.GetValueOrDefault(item) > FeedReserve) { Spend(item, 1); b.Held[item] = b.Held.GetValueOrDefault(item) + 1; }
 		}
 		if (b.Paused) { b.Working = false; return; }
 		if (!b.Working)
 		{
 			Recipe ready = null;
-			foreach (var r in b.Kind.Recipes)
+			foreach (var r in RecipesOf(b))
 			{
 				if (b.Output > 0 && b.OutputItem != r.Output) continue; // one product at a time in the outlet
 				if (b.Output + r.OutputCount > OutputCapacity) continue;
@@ -600,7 +715,12 @@ public class ColonySim
 			b.Working = true; b.Progress = 0; b.Current = ready;
 		}
 		b.Progress += Step * Speed(b.Kind, b.Level) * PowerOf(b) / b.Current.Seconds;
-		if (b.Progress >= 1) { b.Progress = 0; b.Working = false; b.Output += b.Current.OutputCount; b.OutputItem = b.Current.Output; }
+		if (b.Progress >= 1)
+		{
+			b.Progress = 0; b.Working = false;
+			if (IsResearch(b.Current.Output)) AddResearch(b.Current.OutputCount); // points go to the research, not the outlet
+			else { b.Output += b.Current.OutputCount; b.OutputItem = b.Current.Output; }
+		}
 	}
 
 	public bool Accepts(Building b, string item)
@@ -895,6 +1015,7 @@ public class ColonySim
 	public void StartNew(Difficulty level)
 	{
 		Level = level; var r = Rule; Colony = Guid.NewGuid().ToString("N")[..12];
+		ResearchRules = true; Researched.Clear(); ResearchQueue.Clear(); ResearchPoints = 0;
 		foreach (var s in Stored) Stock[s] = 0;
 		Stock["wood"] = r.Wood; Stock["plate"] = r.Plate; Stock["gear"] = r.Gear;
 		Countdown = r.Prep;
@@ -945,16 +1066,20 @@ public class ColonySim
 		public int Version = SaveVersion; public bool Endless, Victory; public string Colony; public long Tick; public int Wave, SwarmSide, WaveSide; public Difficulty Level = Difficulty.Normal; public float Countdown, BeamManual; public bool Won, Lost, BeamAuto; public List<int> GoalsMet = new(); public Dictionary<string, int> Packed = new();
 		public Dictionary<string, int> Stock = new(), Consumed = new(); public Dictionary<string, float> Produced = new();
 		public List<SavedBuilding> Buildings = new(); public List<SavedHostile> Hostiles = new();
+		public bool ResearchRules; public List<string> Researched = new(), ResearchQueue = new(); public float ResearchPoints, ResearchMade;
 	}
 	static readonly System.Text.Json.JsonSerializerOptions Json = new() { IncludeFields = true };
 	// Save schema version (beta plan B3). 1: the first Godot saves. 2: endless mode and the kept victory. Older saves load
 	// with the new fields at their defaults; a newer save is refused by Load (and shown as such in the slot list).
-	public const int SaveVersion = 2;
+	// 3: research (Researched, ResearchQueue, ResearchPoints, ResearchRules); older game saves get research rules with
+	// everything they had already built or upgraded counted as researched.
+	public const int SaveVersion = 3;
 
 	public string Save()
 	{
 		var d = new SaveData { Colony = Colony, Endless = Endless, Victory = Victory, GoalsMet = new(GoalsMet), Packed = new(Packed), Level = Level, Tick = Tick, Wave = Wave, SwarmSide = SwarmSide, WaveSide = WaveSide, Countdown = Countdown, BeamManual = BeamManual, Won = Won, Lost = Lost, BeamAuto = BeamAuto,
-			Stock = new(Stock), Consumed = new(Consumed), Produced = new(Produced) };
+			Stock = new(Stock), Consumed = new(Consumed), Produced = new(Produced),
+			ResearchRules = ResearchRules, Researched = new(Researched), ResearchQueue = new(ResearchQueue), ResearchPoints = ResearchPoints, ResearchMade = ResearchMade };
 		foreach (var b in Buildings)
 		{
 			var s = new SavedBuilding { Kind = b.Kind.Id, X = b.X, Z = b.Z, Dir = b.Dir, InDir = b.InDir, Level = b.Level, Output = b.Output, OutputItem = b.OutputItem, Current = b.Current?.Output,
@@ -987,6 +1112,19 @@ public class ColonySim
 			foreach (var c in s.Cargo) { var cargo = new Cargo { Item = c.Item, Pos = c.Pos }; (cargo.X, cargo.Z) = Along(b, MathF.Min(c.Pos, 1)); cargo.PrevX = cargo.X; cargo.PrevZ = cargo.Z; b.Cargo.Add(cargo); }
 		}
 		Packed.Clear(); if (d.Packed != null) foreach (var (k, v) in d.Packed) if (Kinds.ContainsKey(k)) Packed[k] = v;
+		Researched.Clear(); ResearchQueue.Clear(); ResearchPoints = 0; ResearchMade = 0;
+		if (d.Version >= 3)
+		{
+			ResearchRules = d.ResearchRules; ResearchPoints = d.ResearchPoints; ResearchMade = d.ResearchMade;
+			foreach (var t in d.Researched ?? new()) if (TechById.ContainsKey(t)) Researched.Add(t);
+			foreach (var t in d.ResearchQueue ?? new()) if (TechById.ContainsKey(t) && !Researched.Contains(t)) ResearchQueue.Add(t);
+		}
+		else
+		{
+			ResearchRules = true; GrantBuilt();
+			// The research goal was inserted as goal 9: older saves' later goals move up one.
+			var met = new List<int>(GoalsMet); GoalsMet.Clear(); foreach (var g in met) GoalsMet.Add(g >= 9 ? g + 1 : g);
+		}
 		foreach (var h in d.Hostiles)
 		{
 			Hostiles.Add(new Hostile { Id = h.Id, TargetId = h.TargetId, Species = h.Species, X = h.X, Z = h.Z, PrevX = h.X, PrevZ = h.Z, Hp = h.Hp, MaxHp = h.MaxHp, Speed = h.Speed, Damage = h.Damage, Cooldown = h.Cooldown, Light = h.Light, CoreHunter = h.CoreHunter });

@@ -722,9 +722,9 @@ public partial class HarbourSlice : Node3D
 	public override void _UnhandledInput(InputEvent e)
 	{
 		// Build cards: number keys pick a card of the open tab (as the HUD numbers them); Esc or right click puts it away.
-		if (e is InputEventKey { Pressed: true, Echo: false } key && key.Keycode >= Key.Key1 && key.Keycode <= Key.Key9 && !colony.Blocking)
+		if (e is InputEventKey { Pressed: true, Echo: false } key && (key.Keycode is >= Key.Key1 and <= Key.Key9 or Key.Key0) && !colony.Blocking)
 		{
-			var cards = BuildCatalog.Cards[colony.ActiveTab]; int i = (int)(key.Keycode - Key.Key1);
+			var cards = BuildCatalog.Cards[colony.ActiveTab]; int i = key.Keycode == Key.Key0 ? 9 : (int)(key.Keycode - Key.Key1);
 			if (i < cards.Length) Place(colony.ActiveTool == cards[i].Type ? null : cards[i].Type);
 		}
 		// Esc: cancel the tool, else clear the selection, else open or close the menu. F1: help.
@@ -733,6 +733,7 @@ public partial class HarbourSlice : Node3D
 		{
 			if (colony.TitleOpen) { if (colony.SettingsOpen) Act("settings"); else if (colony.TitleStep != "main") Act("titleBack"); }
 			else if (colony.HelpOpen) Act("help"); else if (colony.SlotsOpen) Act("closeSlots"); else if (colony.MenuOpen) Act("resume");
+			else if (colony.ResearchOpen) Act("research");
 			else if (pasting != null || moving != null) { pasting = null; moving = null; } // Esc drops a blueprint or a move first
 			else if (colony.ActiveTool != null) Place(null); else if (colony.Group.Count > 0) Act("clearGroup"); else if (colony.SelectedId != null) Select(null); else Act("menu");
 			return;
@@ -803,6 +804,7 @@ public partial class HarbourSlice : Node3D
 			if (cmd.Keycode == Key.U) Act("upgrade");
 			if (cmd.Keycode == Key.M) Act("move");
 			if (cmd.Keycode == Key.I && !cmd.CtrlPressed) Act("report");   // production report (beta plan B6)
+			if (cmd.Keycode == Key.T && !cmd.CtrlPressed) Act("research"); // research screen (owner-approved design, 2 Dec 2026)
 			if (cmd.Keycode == Key.B && !cmd.CtrlPressed) Act("markers");  // bottleneck markers
 			if (cmd.Keycode == Key.P) Act("pause");
 			if (cmd.Keycode == Key.Q) Act("dismantle");

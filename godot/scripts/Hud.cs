@@ -80,6 +80,7 @@ public partial class Hud : CanvasLayer
 
 	public Texture2D MaterialIcon(string item)
 	{
+		if (ColonySim.IsResearch(item)) return Icon("research");
 		int cell = System.Array.IndexOf(MaterialCells, item); if (cell < 0) cell = 23;
 		var size = atlas.GetSize(); float w = size.X / 6f, h = size.Y / 4f;
 		return new AtlasTexture { Atlas = atlas, Region = new Rect2(cell % 6 * w, cell / 6 * h, w, h) };
@@ -551,7 +552,7 @@ public partial class Hud : CanvasLayer
 		h.AddChild(L("Build a factory on the island and hold the lighthouse against 25 swarms.", text, 15, Ink));
 		foreach (var line in new[]
 		{
-			"Build bar: Z production · X defence · C power · V logistics · keys 1–9 pick a card",
+			"Build bar: Z production · X defence · C power · V logistics · keys 1–9 and 0 pick a card",
 			"Click to build · drag belts and barricades into a route (R mid-drag swaps the corner) · R rotates · Esc or right click cancels",
 			"Click a building: U upgrade · R rotate · P pause · Q dismantle · M move",
 			"Shift-click or drag a box to select a group: U, P, Q and M act on all of it",
@@ -562,6 +563,7 @@ public partial class Hud : CanvasLayer
 			"Generators burn wood or coal from storage; without power everything slows",
 			"Light slows hostiles: Auto light follows the swarm, L aims the beam at the mouse",
 			"I opens the production report (made, used and net per minute) · B marks every building that is not working",
+			"T opens research: Research offices turn goods into points; research opens buildings and each new era of upgrades",
 			"Camera: WASD or arrows · mouse wheel zooms · middle mouse drags",
 			"Ⅱ pauses · 1× changes speed · Call swarm brings the next swarm early",
 		}) h.AddChild(L("•  " + line, text, 14, Muted));
@@ -747,8 +749,8 @@ public partial class Hud : CanvasLayer
 			// A locked card (its materials never seen) is dimmed and names what it needs instead of a red price.
 			if (View.Locked.TryGetValue(card.Type, out var why) && !active)
 			{
-				string missing = why.Split(' ')[1];
-				col.AddChild(L("NEEDS " + missing.ToUpperInvariant(), mono, 9, Muted, HorizontalAlignment.Center));
+				string missing = why.StartsWith("Research ") ? "RESEARCH " + ColonySim.TechFor(card.Type).Name.ToUpperInvariant() : "NEEDS " + why.Split(' ')[1].ToUpperInvariant();
+				var needs = L(missing, mono, 9, Muted, HorizontalAlignment.Center); needs.AutowrapMode = TextServer.AutowrapMode.WordSmart; needs.CustomMinimumSize = new Vector2(88, 0); col.AddChild(needs);
 				p.Modulate = new Color(1, 1, 1, .5f); p.TooltipText = why;
 			}
 			else if (View.Packed.TryGetValue(card.Type, out int packed)) col.AddChild(L($"PACKED ×{packed} · FREE", mono, 9, Ok, HorizontalAlignment.Center));
@@ -764,7 +766,7 @@ public partial class Hud : CanvasLayer
 	double refreshTimer;
 	public override void _Process(double delta)
 	{
-		UpdateBadges(); UpdateDepositTip(); UpdatePlaceTip(); UpdateNotice(); UpdateMenu(); UpdateTitle(); UpdateEnd(); UpdateGroup(); UpdateGoals(); UpdateCoach(); UpdateDiagnostics();
+		UpdateBadges(); UpdateDepositTip(); UpdatePlaceTip(); UpdateNotice(); UpdateMenu(); UpdateTitle(); UpdateEnd(); UpdateGroup(); UpdateGoals(); UpdateCoach(); UpdateDiagnostics(); UpdateResearch();
 		// The cycle bar moves every frame without rebuilding the inspector.
 		if (cycleMeter != null && IsInstanceValid(cycleMeter) && View.Selected is { } sel) cycleMeter.Value = sel.Cycle;
 		refreshTimer -= delta; if (refreshTimer > 0) return; refreshTimer = .2;

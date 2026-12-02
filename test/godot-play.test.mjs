@@ -174,7 +174,7 @@ test('every menu and HUD button works (owner, 29 Nov 2026), checked by --uitest 
 });test('hand test 2 Dec 2026: pause key, port arrows, tab keys, sawmill trees, roof clicks',async()=>{
  const slice=await read('godot/scripts/HarbourSlice.cs'),ports=await read('godot/scripts/Ports.cs'),hud=await read('godot/scripts/Hud.cs'),sel=await read('godot/scripts/Selection.cs'),view=await read('godot/scripts/SimView.cs');
  assert.match(slice,/public override void _Input\(InputEvent e\)[\s\S]*Key\.Space[\s\S]*Act\("pauseGame"\); GetViewport\(\)\.SetInputAsHandled\(\)/,'Space pauses before a focused HUD button can take it');
- assert.match(slice,/Key\.Key9 && !colony\.Blocking/,'number keys do nothing while a menu is open');
+ assert.match(slice,/Key\.Key0\) && !colony\.Blocking/,'number keys do nothing while a menu is open');
  assert.match(slice,/Key\.Z => "production", Key\.X => "defense", Key\.C => "power", _ => "logistics"/,'Z X C V open the tabs their labels name');
  assert.match(slice,/if \(kind != null\) UpdatePlacement\(colony\.HoverX, colony\.HoverZ\);/,'a hotkey shows the ghost at once');
  assert.match(ports,/PlacePort\(NextPort\(true\), x, z, k\.Size, dir, dir\);/,'an amber arrow marks the outlet');assert.match(ports,/PlacePort\(NextPort\(false\), x, z, k\.Size, inDir, \(inDir \+ 2\) % 4\)/,'a blue arrow marks a machine\'s input');assert.match(ports,/colony\.ActiveTool is "belt" or "bridge"/,'a conveyor in hand shows every machine\'s ports');assert.match(ports,/NoDepthTest = true/,'ports draw over props');
@@ -261,7 +261,7 @@ test('Phase A9: selection polish (live box count, no stale box under a build car
 test('Phase B3/B4: save slots, autosave, checkpoints, confirmations, Continue endlessly',async()=>{
  const slots=await read('godot/scripts/SaveSlots.cs'),sim=await read('godot/scripts/ColonySim.cs'),view=await read('godot/scripts/SimView.cs'),page=await read('godot/scripts/HudSaves.cs'),hud=await read('godot/scripts/Hud.cs'),title=await read('godot/scripts/HudTitle.cs'),checks=await read('godot/tests/SimChecks.cs'),proj=await read('godot/tests/SliceTests.csproj');
  assert.match(slots,/KeepCheckpoints = 3/);assert.match(slots,/File\.Move\(temp, path, true\)/,'a slot is written beside and moved over, never half-written');
- assert.match(sim,/public const int SaveVersion = 2;/);assert.match(sim,/if \(d\.Version > SaveVersion\) throw/,'a newer save is refused');
+ assert.match(sim,/public const int SaveVersion = 3;/);assert.match(sim,/if \(d\.Version > SaveVersion\) throw/,'a newer save is refused');
  assert.match(sim,/public void ContinueEndless\(\)/);assert.match(sim,/if \(!Endless && Wave >= FinalWave && Hostiles\.Count == 0\) \{ Won = true; Victory = true; \}/);
  assert.match(view,/slots\.Adopt\(oldSave/,'the old single save becomes a slot');assert.match(view,/SaveSlots\.AutosaveMinutes \* 60/);assert.match(view,/if \(sim\.CheckpointWanted\)/);
  assert.match(view,/bool Confirmed\(string action\)/);assert.match(hud,/Quit\? Unsaved progress is lost/);

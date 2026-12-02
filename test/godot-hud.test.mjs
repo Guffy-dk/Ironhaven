@@ -111,7 +111,7 @@ test('Phase 0: the game makes sound, synthesised in C# with a volume setting',as
 test('Phase 0: build cards for unseen materials are locked and say what to make',async()=>{
  const read2=async p=>(await readFile(p,'utf8')).replace(/\r\n/g,'\n');
  const hud=await read2('godot/scripts/Hud.cs'),slice=await read2('godot/scripts/HarbourSlice.cs'),view=await read2('godot/scripts/SimView.cs');
- assert.match(hud,/View\.Locked\.TryGetValue\(card\.Type, out var why\)/);assert.match(hud,/"NEEDS " \+ missing\.ToUpperInvariant\(\)/);
+ assert.match(hud,/View\.Locked\.TryGetValue\(card\.Type, out var why\)/);assert.match(hud,/"NEEDS " \+ why\.Split/);assert.match(hud,/"RESEARCH " \+ ColonySim\.TechFor/);
  assert.match(hud,/View\.LockKey/,'the bar is rebuilt when a card unlocks');
  assert.match(slice,/sim\?\.Locked\(kind\) is string locked\) \{ Say\(locked\); Sfx\("refuse"\); return; \}/,'a locked card or hotkey explains instead of arming a tool');
  assert.match(view,/colony\.Locked\[card\.Type\] = why/);

@@ -67,6 +67,7 @@ public partial class HarbourSlice
 	{
 		sim = new ColonySim();
 		sim.Added += OnSimAdded; sim.Removed += OnSimRemoved; sim.Changed += b => { OnSimRemoved(b); OnSimAdded(b); };
+		sim.Discovered += OnDiscovered;
 		// A new launch shows the title over a fresh colony; New game and Try again start one at the chosen difficulty.
 		// Review captures, benchmarks and the showcase keep the hero-test colony; other tooling starts a new game directly.
 		var args = OS.GetCmdlineUserArgs();
@@ -116,7 +117,8 @@ public partial class HarbourSlice
 		if (b.Kind.Role == ColonySim.Role.Hq) return; // the lighthouse model and its beam are built in BuildFactory
 		HideClutter(b);
 		Node3D node;
-		string model = b.Kind.Id == "lamp" ? "nature-street_lamp_01" : $"{b.Kind.Id}-{Math.Min(b.Level, 11)}";
+		// The Research office borrows the circuit assembler's model until its own three-era model is made (known stand-in).
+		string model = b.Kind.Id == "lamp" ? "nature-street_lamp_01" : $"{(b.Kind.Id == "researchOffice" ? "circuitLab" : b.Kind.Id)}-{Math.Min(b.Level, 11)}";
 		if (b.Kind.Id == "bridge") { simNodes[b.Id] = BridgeNode(b); RefreshBridges(); return; }
 		if (b.Kind.Role == ColonySim.Role.Belt) node = BeltTile(b);
 		else if (b.Kind.Role == ColonySim.Role.Wall) { simNodes[b.Id] = WallNode(b); RejoinWalls(b.X, b.Z); return; }
@@ -361,6 +363,7 @@ public partial class HarbourSlice
 	{
 		["ore"] = "IRON ORE", ["copperOre"] = "COPPER ORE", ["coal"] = "COAL", ["wood"] = "WOOD", ["plate"] = "IRON PLATE", ["copper"] = "COPPER",
 		["gear"] = "GEAR", ["steel"] = "STEEL", ["circuit"] = "CIRCUIT", ["module"] = "COMPONENT",
+		[ColonySim.Research1] = "SURVEY NOTE", [ColonySim.Research2] = "ENGINEERING DRAWING", [ColonySim.Research3] = "HARBOUR CHART",
 	};
 	static readonly Dictionary<string, string> StockNames = new()
 	{
@@ -390,6 +393,7 @@ public partial class HarbourSlice
 		colony.Banner = sim.Won ? "THE HARBOUR HOLDS · VICTORY" : sim.Lost ? "THE LIGHTHOUSE HAS FALLEN" : null;
 		colony.GameOver = sim.Won || sim.Lost; colony.GameWon = sim.Won; colony.Endless = sim.Endless;
 		UpdateDiagnostics();
+		UpdateResearchView();
 		UpdateGroup();
 		var (goal, met) = Objectives.Progress(sim);
 		if (goalsMet >= 0 && met > goalsMet) Sfx("goal"); // a goal met chimes (not on load)
@@ -419,7 +423,7 @@ public partial class HarbourSlice
 
 	ColonyView.Building ViewOf(ColonySim.Building b)
 	{
-		var k = b.Kind; var r = b.Current ?? (k.Recipes != null ? k.Recipes[0] : null);
+		var k = b.Kind; var r = k.Id == "researchOffice" ? (sim.RecipesOf(b) is { Length: > 0 } now ? now[0] : k.Recipes[0]) : b.Current ?? (k.Recipes != null ? k.Recipes[0] : null);
 		string era = b.Level <= 4 ? "Timber and stone · c. 1905" : b.Level <= 8 ? "Brick and riveted steel · c. 1925" : "Concrete and steel · c. 1945";
 		var view = new ColonyView.Building(b.Id, k.Id, k.Name, k.Icon, b.X, b.Z, k.Size, b.Level, k.MaxLevel, "", RecipeText(b), Mathf.RoundToInt(b.Hp), Mathf.RoundToInt(ColonySim.MaxHp(b)), b.Level < k.MaxLevel ? ColonySim.UpgradeCost(b) : null)
 		{
@@ -458,6 +462,41 @@ public partial class HarbourSlice
 	// Diagnostics (beta plan B6). Rates: totals made and used, sampled once a second of game time; the report shows the
 	// change over the last minute (or over what has been played, scaled to a minute, early on).
 	readonly List<(long Tick, Dictionary<string, float> Made, Dictionary<string, int> Used)> reportSamples = new();
+	// ---------- research (owner-approved design, 2 Dec 2026) ----------
+	readonly List<(float Time, float Made)> researchSamples = new();
+	void UpdateResearchView()
+	{
+		if (researchSamples.Count == 0 || sim.Time - researchSamples[^1].Time >= 1) { researchSamples.Add((sim.Time, sim.ResearchMade)); if (researchSamples.Count > 61) researchSamples.RemoveAt(0); }
+		if (!colony.ResearchOpen && colony.Techs.Count > 0) return;
+		colony.Techs.Clear();
+		int offices = sim.Buildings.FindAll(b => b.Kind.Id == "researchOffice").Count;
+		foreach (var t in ColonySim.Techs)
+		{
+			int q = sim.ResearchQueue.IndexOf(t.Id);
+			bool reachable = Array.TrueForAll(t.Needs, n => sim.Has(n) || sim.ResearchQueue.Contains(n));
+			string state = sim.Researched.Contains(t.Id) || !sim.ResearchRules ? "done" : q == 0 ? "active" : q > 0 ? "queued" + (q + 1) : reachable ? "open" : "locked";
+			string needs = string.Join(", ", Array.ConvertAll(Array.FindAll(t.Needs, n => !sim.Has(n)), n => ColonySim.TechById[n].Name));
+			colony.Techs.Add(new(t.Id, t.Name, t.Tier, t.Cost, q == 0 ? sim.ResearchPoints : 0, t.Gives, needs, state));
+		}
+		float span = researchSamples.Count > 1 ? researchSamples[^1].Time - researchSamples[0].Time : 0;
+		float perMinute = span > 5 ? (researchSamples[^1].Made - researchSamples[0].Made) / span * 60 : 0;
+		if (sim.Researching is string id)
+		{
+			var t = ColonySim.TechById[id]; float left = t.Cost - sim.ResearchPoints;
+			string eta = perMinute > .1f ? $"about {Math.Ceiling(left / perMinute)} min left" : offices == 0 ? "build a Research office (Z → 0)" : "the offices are waiting for " + new[] { "", "plates and gears (over 200 in storage)", "steel and circuits (over 200 in storage)", "components and steel (over 200 in storage)" }[t.Tier];
+			colony.ResearchLine = $"Researching {t.Name}: {(int)sim.ResearchPoints} of {t.Cost} points · {eta}";
+		}
+		else colony.ResearchLine = offices == 0 ? "Build a Research office (Z → 0) with its back on the lighthouse or a warehouse, then pick a research." : "Nothing queued: click a research to start it.";
+		colony.ResearchRate = $"{offices} office{(offices == 1 ? "" : "s")} · {perMinute:0.#} points a minute · tier I: 2 plates + 1 gear, II: 1 steel + 1 circuit, III: 1 component + 2 steel per point · T closes";
+	}
+	void OnDiscovered(ColonySim.Tech t)
+	{
+		Sfx("goal");
+		if (t.Id.StartsWith("era")) { Say(t.Id == "era2" ? "A new era: the colony builds in brick and riveted iron. Upgrades go on to level 8" : "A new era: concrete and steel. Upgrades go on to level 11"); Sfx("horn", .7f); }
+		else Say($"Research done: {t.Name} · {t.Gives}");
+		GD.Print($"Research done: {t.Id} at {sim.Time:0} s");
+	}
+
 	void UpdateDiagnostics()
 	{
 		colony.AmmoOut = 0;
@@ -622,6 +661,10 @@ public partial class HarbourSlice
 				return;
 			// The swarm banner (Phase 0): the camera goes to the fight, or to the coast the next swarm will land on.
 			case "report": colony.ReportOpen = !colony.ReportOpen; return;
+			case "research": colony.ResearchOpen = !colony.ResearchOpen; colony.Techs.Clear(); return;
+			case var r when r.StartsWith("research:"):
+				if (sim.Research(r[9..]) is string notQueued) { Say(notQueued); Sfx("refuse"); } else Sfx("click");
+				colony.Techs.Clear(); return;
 			case "markers": colony.Markers = !colony.Markers; Say(colony.Markers ? "Bottleneck markers on: every building that is not working says why (B hides them)" : "Bottleneck markers off"); return;
 			case "findTurret":
 			{
@@ -811,6 +854,7 @@ public partial class HarbourSlice
 			await Click("Auto light: ON"); Check(!sim.BeamAuto, "Auto light switches off"); await Click("Auto light: OFF"); Check(sim.BeamAuto, "Auto light switches on");
 			colony.HoverX = 20; colony.HoverZ = 20; await Click("Aim light"); Check(!sim.BeamAuto && Mathf.Abs(sim.BeamManual - Mathf.Pi / 4) < .01f, "Aim light points the beam at the cursor");
 			sim.SetAutoBeam(true); await Key(Godot.Key.L); Check(!sim.BeamAuto, "L aims the beam");
+			await Key(Godot.Key.T); Check(colony.ResearchOpen && colony.Techs.Count == ColonySim.Techs.Length, "T opens research with every research listed"); Act("research:steelmaking"); Check(sim.Researching == "steelmaking", "a research click queues Steelmaking"); await Key(Godot.Key.T); Check(!colony.ResearchOpen, "T closes research");
 			await Click("Ⅱ"); Check(gamePaused, "Ⅱ pauses"); await Click("Ⅱ"); Check(!gamePaused, "Ⅱ resumes");
 			await Click("1×"); Check(gameSpeed == 2, "1× → 2×"); await Click("2×"); await Click("4×"); Check(gameSpeed == 1, "speed cycles back to 1×");
 			var stock = sim.Stock["plate"]; await Click("Call swarm"); await Frames(2); Check(sim.Wave == 1, "Call swarm brings the first swarm"); Check(voices.Exists(v => v.Playing && v.Stream == sounds["horn"]), "the lighthouse horn sounds when a swarm lands");

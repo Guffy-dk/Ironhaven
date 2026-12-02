@@ -60,6 +60,7 @@ public class Playthrough
 		plan.Add(new("warehouse", 46, -18, 0));
 		plan.Add(new("circuitLab", 50, -18, 0)); plan.AddRange(Belt(52, -18, 52, -18)); plan.Add(new("warehouse", 55, -18, 0));
 		plan.Add(new("foundry", 59, -18, 0)); plan.AddRange(Belt(61, -18, 61, -18)); plan.Add(new("warehouse", 64, -18, 0));
+		plan.Add(new("researchOffice", 64, -14, 1)); // its back (north) on the steel warehouse
 		plan.Add(new("componentFactory", 69, -18, 0)); plan.AddRange(Belt(72, -18, 72, -18)); plan.Add(new("warehouse", 75, -18, 0));
 		plan.Add(new("coalMine", (int)IslandShape.CoalX, (int)IslandShape.CoalZ, 0)); plan.Add(new("turret", (int)IslandShape.CoalX, (int)IslandShape.CoalZ - 5, 0));
 		plan.AddRange(Belt((int)IslandShape.CoalX + 2, (int)IslandShape.CoalZ, (int)IslandShape.CoalX + 3, (int)IslandShape.CoalZ));
@@ -111,6 +112,7 @@ public class Playthrough
 		// A player does not turn every plate into gears: a machine whose product piles up waits (third max test, and the
 		// first new-game run, where gears reached 500 while the plan starved for plates).
 		PauseOverstock();
+		Study();
 		// Repair what the swarms damaged, as a player would.
 		foreach (var b in Sim.Buildings.ToArray()) if (b.Hp < ColonySim.MaxHp(b) * .6f) Sim.Repair(b.Id);
 		// Playing to win, the defence comes first whenever a swarm is close or on the island.
@@ -129,7 +131,8 @@ public class Playthrough
 						for (int dz = -r; dz <= r && error != null; dz++)
 							if (Sim.Blocker(s.Kind, s.X + dx, s.Z + dz) == null) { error = Sim.Build(s.Kind, s.X + dx, s.Z + dz, s.Dir); }
 			if (error == null) { Log.Add($"{Sim.Time,7:0}s built {s.Kind} at {s.X},{s.Z}"); Next++; waitingSince = -1; continue; }
-			if (!error.StartsWith("Need")) { Stuck = $"{s.Kind} at {s.X},{s.Z}: {error}"; Log.Add($"{Sim.Time,7:0}s cannot build {Stuck}"); Next++; continue; }
+			if (error.StartsWith("Research")) Want(ColonySim.TechFor(s.Kind).Id);
+			else if (!error.StartsWith("Need")) { Stuck = $"{s.Kind} at {s.X},{s.Z}: {error}"; Log.Add($"{Sim.Time,7:0}s cannot build {Stuck}"); Next++; continue; }
 			// Waiting for materials. A player who waits long grows production meanwhile (new-game run: the plan sat on a
 			// foundry for twenty minutes while the guns ate every gear).
 			if (waitingSince < 0) waitingSince = Sim.Time;
@@ -164,7 +167,7 @@ public class Playthrough
 			break;
 		}
 		ColonySim.Building weakest = null;
-		foreach (var b in Sim.Buildings) if (b.Kind.Role == ColonySim.Role.Turret && b.Level < b.Kind.MaxLevel && (weakest == null || b.Level < weakest.Level)) weakest = b;
+		foreach (var b in Sim.Buildings) if (b.Kind.Role == ColonySim.Role.Turret && b.Level < Sim.LevelCap(b.Kind) && (weakest == null || b.Level < weakest.Level)) weakest = b;
 		if (weakest != null) Sim.Upgrade(weakest.Id);
 	}
 	// The max goal (owner, 29 Nov 2026: "reach max level on at least one building of each type, since that takes the
@@ -177,7 +180,7 @@ public class Playthrough
 	static readonly string[] MaxOrder =
 	{
 		"sawmill", "drill", "smelter", "assembler", "foundry", "copperDrill", "circuitLab", "componentFactory", "coalMine", "generator",
-		"coalGenerator", "warehouse", "lighthouse", "belt", "bridge", "splitter", "lamp", "turret", "gunTurret", "mortar", "pulseTurret", "wall",
+		"coalGenerator", "warehouse", "lighthouse", "belt", "bridge", "splitter", "lamp", "researchOffice", "turret", "gunTurret", "mortar", "pulseTurret", "wall",
 	};
 	// Expansion (owner, 29 Nov 2026: "build more factories and production lines in the scripted gameplay if it takes
 	// 12 hours"): before the climb, extra lines laid out as simple rows, each part touching the next, no belts needed.
@@ -285,6 +288,7 @@ public class Playthrough
 		var next = pending[0];
 		var error = Sim.Build(next.Kind, next.X, next.Z, next.Dir);
 		if (error == null) { if (next.Kind != "warehouse") lineMachines.Add(Sim.Buildings[^1].Id); pending.RemoveAt(0); if (pending.Count == 0) { LinesBuilt++; Log.Add($"{Sim.Time,7:0}s line {LinesBuilt} running"); } }
+		else if (error.StartsWith("Research")) Want(ColonySim.TechFor(next.Kind).Id);
 		else if (!error.StartsWith("Need")) { Log.Add($"{Sim.Time,7:0}s line part {next.Kind} at {next.X},{next.Z}: {error}"); pending.Clear(); }
 		return true;
 	}
@@ -296,7 +300,7 @@ public class Playthrough
 		// (The max-level test climbs to prices beyond that, so it keeps the old Stockpile.)
 		int cap = MaxGoal ? Stockpile : Math.Min(600, Math.Max(100, Sim.Capacity / 5));
 		foreach (var b in Sim.Buildings)
-			if (b.Kind.Role == ColonySim.Role.Machine && b.Kind.Id != "smelter")
+			if (b.Kind.Role == ColonySim.Role.Machine && b.Kind.Id is not ("smelter" or "researchOffice"))
 			{
 				bool full = Sim.Stock[b.Kind.Recipes[0].Output] > cap;
 				if (full != b.Paused) Sim.TogglePause(b.Id);
@@ -313,7 +317,7 @@ public class Playthrough
 		ColonySim.Building slow = null;
 		// Playing to win, the lines go on to 9: the iron field fills up after five lines, and late swarms eat plates.
 		int top = Survive ? 9 : LineLevel;
-		foreach (var id in lineMachines) if (Sim.Find(id) is { } m && m.Level < top && (slow == null || m.Level < slow.Level)) slow = m;
+		foreach (var id in lineMachines) if (Sim.Find(id) is { } m && m.Level < Math.Min(top, Sim.LevelCap(m.Kind)) && (slow == null || m.Level < slow.Level)) slow = m;
 		if (slow != null) { foreach (var (item, n) in ColonySim.UpgradeCost(slow)) if (n > Sim.Capacity) { MoreStorage(); return true; } Sim.Upgrade(slow.Id); return true; }
 		return false;
 	}
@@ -372,7 +376,7 @@ public class Playthrough
 		if (GuardSide(next, wave)) return true;
 		if (Sim.Stock["wood"] < Sim.Capacity / 3 || Sim.Stock["plate"] < Sim.Capacity / 3) return false;
 		ColonySim.Building weakest = null;
-		foreach (var b in Sim.Buildings) if (b.Kind.Role == ColonySim.Role.Turret && b.Level < b.Kind.MaxLevel && (weakest == null || b.Level < weakest.Level)) weakest = b;
+		foreach (var b in Sim.Buildings) if (b.Kind.Role == ColonySim.Role.Turret && b.Level < Sim.LevelCap(b.Kind) && (weakest == null || b.Level < weakest.Level)) weakest = b;
 		if (weakest == null) return false;
 		foreach (var (item, n) in ColonySim.UpgradeCost(weakest)) if (n > Sim.Capacity) { MoreStorage(); return true; }
 		if (Sim.Upgrade(weakest.Id) == null) Log.Add($"{Sim.Time,7:0}s reinforce: {weakest.Kind.Id} at {weakest.X},{weakest.Z} → level {weakest.Level}");
@@ -391,7 +395,7 @@ public class Playthrough
 			float dx = b.X - fx, dz = b.Z - fz;
 			if (dx * dx + dz * dz > 16 * 16) continue;
 			have += Dps(b); count++;
-			if (b.Level < b.Kind.MaxLevel && (weakest == null || b.Level < weakest.Level)) weakest = b;
+			if (b.Level < Sim.LevelCap(b.Kind) && (weakest == null || b.Level < weakest.Level)) weakest = b;
 		}
 		// The guns must deal the swarm's health in about 40 s of fighting (the beam and the lamp slow it meanwhile).
 		// (40 s held to swarm 25 before repairs waited for calm; with turrets falling mid-fight, 28 s.)
@@ -477,7 +481,7 @@ public class Playthrough
 		}
 		return false;
 	}
-	bool Affordable(string kind) { foreach (var (item, n) in ColonySim.Kinds[kind].Cost) if (Sim.Stock[item] < n + (item == "gear" ? 40 : 0)) return false; return true; }
+	bool Affordable(string kind) { if (Sim.ResearchLock(kind) != null) return false; foreach (var (item, n) in ColonySim.Kinds[kind].Cost) if (Sim.Stock[item] < n + (item == "gear" ? 40 : 0)) return false; return true; }
 	// A barricade line three tiles in front of the guns and a lamp behind them, once.
 	void Fortify(int side, int fx, int fz, float ux, float uz, float half)
 	{
@@ -491,6 +495,31 @@ public class Playthrough
 		int lx = (int)MathF.Round(fx - ux * 8), lz = (int)MathF.Round(fz - uz * 8);
 		bool lit = false; foreach (var b in Sim.Buildings) if (b.Kind.Role == ColonySim.Role.Lamp && (b.X - lx) * (b.X - lx) + (b.Z - lz) * (b.Z - lz) < 64) lit = true;
 		if (!lit) for (int r = 0; r < 3 && Sim.Build("lamp", lx + r, lz, 0) != null; r++) { }
+	}
+
+	// ---------- research (owner-approved design, 2 Dec 2026) ----------
+	// Once gears are made, a Research office goes up with its back on the lighthouse (it draws from storage), and the
+	// player keeps one research queued: what a blocked step needs first, otherwise the next in a fixed order.
+	public static readonly string[] ResearchOrder = { "steelmaking", "electrics", "bridges", "coalPower", "components", "artillery", "storage", "era2", "pulse", "era3" };
+	public static readonly (int X, int Z, int Dir)[] OfficeSpots = { (-3, 0, 2), (0, 4, 1), (-4, 4, 2), (-4, -4, 2) };
+	public int Discoveries => Sim.Researched.Count;
+	void Study()
+	{
+		if (!Sim.ResearchRules) return;
+		if (!Sim.Buildings.Exists(b => b.Kind.Id == "researchOffice") && Sim.Buildings.Exists(b => b.Kind.Id == "assembler"))
+			foreach (var (x, z, dir) in OfficeSpots)
+			{
+				if (Sim.Blocker("researchOffice", x, z) != null) continue;
+				if (Sim.Build("researchOffice", x, z, dir) == null) Log.Add($"{Sim.Time,7:0}s built researchOffice at {x},{z}");
+				break;
+			}
+		if (Sim.ResearchQueue.Count == 0) foreach (var id in ResearchOrder) if (!Sim.Has(id)) { Want(id); break; }
+	}
+	void Want(string id)
+	{
+		if (Sim.Has(id) || Sim.ResearchQueue.Contains(id)) return;
+		foreach (var n in ColonySim.TechById[id].Needs) Want(n);
+		if (Sim.Research(id) == null) Log.Add($"{Sim.Time,7:0}s research queued: {id}");
 	}
 
 	void ClimbToMax()

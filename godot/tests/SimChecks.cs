@@ -97,6 +97,66 @@ static class SimChecks
 	}
 
 	// Beta plan B6: the inspector says why a building is not working.
+	// Research (owner-approved design, 2 Dec 2026: docs/plans/RESEARCH_AND_LONG_GAME.md).
+	static void ResearchChecks(Action<bool, string> check, ColonySim s)
+	{
+		var unlocked = new List<string>(); bool treeOk = true;
+		foreach (var t in ColonySim.Techs)
+		{
+			foreach (var k in t.Unlocks) { if (!ColonySim.Kinds.ContainsKey(k) || unlocked.Contains(k)) treeOk = false; unlocked.Add(k); }
+			foreach (var n in t.Needs) if (!ColonySim.TechById.TryGetValue(n, out var need) || need.Tier > t.Tier) treeOk = false;
+		}
+		check(treeOk, "the research tree: every unlock is a real building, unlocked once, and every need is a research of the same or an earlier tier");
+		check(ColonySim.TechById["era2"].Cost >= 3 * ColonySim.TechById["coalPower"].Cost && ColonySim.TechById["era3"].Cost >= 3 * ColonySim.TechById["pulse"].Cost,
+			"each era costs at least three times an ordinary research of its tier (owner, 2 Dec 2026)");
+		check(s.Locked("foundry")?.StartsWith("Research Steelmaking") == true && s.Build("foundry", 30, 30, 0)?.StartsWith("Research") == true,
+			$"a new game locks the steel foundry behind Steelmaking and Build refuses it ({s.Locked("foundry")})");
+		check(s.Locked("drill") == null && s.Locked("gunTurret") == null && s.Locked("researchOffice") == null && s.Locked("warehouse") == null,
+			"the first factory, the gun turret, the warehouse and the Research office are open from the start");
+		check(s.Research("coalPower")?.StartsWith("Needs") == true, $"a research whose needs are not done or queued is refused ({s.Research("coalPower")})");
+		check(s.Research("steelmaking") == null && s.Research("electrics") == null && s.Research("coalPower") == null && s.ResearchQueue.Count == 3, "with its needs queued ahead, a later research queues");
+		s.Research("electrics");
+		check(s.ResearchQueue.Count == 1 && s.Researching == "steelmaking", "taking a research off the queue also takes off what needed it");
+		s.Stock["plate"] = 900; s.Stock["gear"] = 900; s.Stock["wood"] = 900;
+		check(s.Build("researchOffice", -3, 0, 2) == null, "a Research office stands with its back on the lighthouse");
+		var office = s.Buildings[^1]; int plates = s.Stock["plate"]; float t0 = s.Time;
+		while (!s.Has("steelmaking") && s.Time - t0 < 600) s.Advance(ColonySim.TicksPerSecond);
+		float took = s.Time - t0;
+		check(s.Has("steelmaking") && s.Locked("foundry") == null && took > 120 && took < 240,
+			$"one level-1 office researches Steelmaking (20 points, 8 s each) in {took:0} s, and the foundry opens");
+		check(s.Stock["plate"] < plates && s.ResearchMade >= 20, $"research spends plates and gears from storage ({plates} → {s.Stock["plate"]} plates)");
+		check(s.Diagnose(office)?.StartsWith("No research chosen") == true, $"an idle office says T opens research ({s.Diagnose(office)})");
+		// Eras: an assembler climbs to 4, stops with the reason, and goes on to 8 once Era II is researched.
+		foreach (var item in ColonySim.Stored) s.Stock[item] = 900;
+		s.Build("assembler", 20, 20, 0); var asm = s.Buildings[^1];
+		while (asm.Level < 6 && s.Upgrade(asm.Id) == null) { }
+		string stop = s.Upgrade(asm.Id);
+		check(asm.Level == 4 && stop?.Contains("timber era") == true && stop.Contains("Era II"), $"without Era II upgrades stop at level 4 ({stop})");
+		s.Researched.Add("era2"); foreach (var item in ColonySim.Stored) s.Stock[item] = 20000;
+		while (asm.Level < 10 && s.Upgrade(asm.Id) == null) { }
+		check(asm.Level == 8 && s.Upgrade(asm.Id)?.Contains("Era III") == true, $"Era II opens levels 5–8; Era III is next ({asm.Level})");
+		s.Build("belt", 25, 25, 0); var belt = s.Buildings[^1];
+		while (belt.Level < 20 && s.Upgrade(belt.Id) == null) { }
+		check(belt.Level == 14, $"belts follow the eras at 7 and 14 of their 21 levels ({belt.Level})");
+		// Saves keep research; a save from before research keeps what it had built.
+		s.Research("electrics"); s.Research("coalPower");
+		var back = new ColonySim(); back.Load(s.Save());
+		check(back.ResearchRules && back.Has("steelmaking") && back.Has("era2") && back.Researching == "electrics" && back.ResearchQueue.Contains("coalPower") && back.LevelCap(ColonySim.Kinds["assembler"]) == 8,
+			"save and load keep research, the queue and the era cap");
+		var old = new ColonySim(); old.StartNew(ColonySim.Difficulty.Normal); old.ResearchRules = false;
+		foreach (var item in ColonySim.Stored) old.Stock[item] = 2000;
+		old.Build("foundry", 30, 30, 0); old.Build("assembler", 30, 40, 0); var lvl = old.Buildings[^1];
+		while (lvl.Level < 6) old.Upgrade(lvl.Id);
+		old.GoalsMet.Add(9); old.GoalsMet.Add(3);
+		var json = old.Save().Replace("\"Version\":3", "\"Version\":2");
+		var loaded = new ColonySim(); loaded.Load(json);
+		check(loaded.ResearchRules && loaded.Has("steelmaking") && loaded.Has("era2") && !loaded.Has("era3") && !loaded.Has("coalPower"),
+			"a save from before research keeps what it built: its foundry and level-6 assembler count as Steelmaking and Era II, nothing more");
+		check(loaded.GoalsMet.Contains(10) && loaded.GoalsMet.Contains(3) && !loaded.GoalsMet.Contains(9), "an old save's later goals move up one past the new research goal");
+		var fresh = new ColonySim(); fresh.StartNew(ColonySim.Difficulty.Normal);
+		check(Objectives.Goals[9].Title == "Start research" && !Objectives.Goals[9].Done(fresh), "the harbour goals include starting research");
+	}
+
 	static void DiagnoseChecks(Action<bool, string> check)
 	{
 		var s = new ColonySim(); s.StartNew(ColonySim.Difficulty.Normal); foreach (var item in ColonySim.Stored) s.Stock[item] = 450;
@@ -242,7 +302,7 @@ static class SimChecks
 	// Beta plan A7: placement overlays.
 	static void OverlayChecks(Action<bool, string> check)
 	{
-		var s = new ColonySim(); s.StartNew(ColonySim.Difficulty.Normal);
+		var s = new ColonySim(); s.StartNew(ColonySim.Difficulty.Normal); s.ResearchRules = false; // overlays, not research
 		var gun = BuildTools.ReachOf(s, "gunTurret", 10, 10, 0);
 		var w = ColonySim.Kinds["gunTurret"].Weapon;
 		check(gun.Radius == w.Range && Math.Abs(gun.LitRadius - w.Range * 1.2f) < .01f && gun.Note.StartsWith("Range"), $"a turret shows its range and its longer range on lit hostiles ({gun.Note})");
@@ -413,6 +473,8 @@ static class SimChecks
 		// Locked cards (beta plan Phase 0): a card priced in a material the colony never had says what makes it; it unlocks
 		// once that material has been in storage; the lock never changes what Build allows.
 		var locks = new ColonySim(); locks.StartNew(ColonySim.Difficulty.Normal);
+		var studies = new ColonySim(); studies.StartNew(ColonySim.Difficulty.Normal); ResearchChecks(check, studies);
+		locks.ResearchRules = false; // the material hint on its own (research is checked above)
 		check(locks.Locked("coalMine") == "Make steel first (Steel foundry, Z → 7)" && locks.Locked("pulseTurret") != null && locks.Locked("drill") == null && locks.Locked("gunTurret") == null,
 			$"a new game locks steel-priced cards and names the foundry ({locks.Locked("coalMine")}); starting materials are open");
 		locks.Stock["steel"] = 1; check(locks.Locked("coalMine") == null, "a card unlocks once its material has been in storage");

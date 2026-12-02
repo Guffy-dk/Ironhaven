@@ -64,6 +64,9 @@ public class ColonyView
 	public List<ReportRow> Report = new();
 	public record Marker(float X, float Y, float Z, string Text, bool Bad);
 	public List<Marker> MarkerList = new();
+	// Research (owner-approved design, 2 Dec 2026): the T screen's rows, the line on top and the rate.
+	public record TechRow(string Id, string Name, int Tier, int Cost, float Points, string Gives, string Needs, string State);
+	public List<TechRow> Techs = new(); public bool ResearchOpen; public string ResearchLine = "", ResearchRate = "";
 	public List<SaveSlots.Slot> Slots = new(); public bool SlotsOpen; public string ConfirmSlot, RetryLabel;
 	public string Quality = "High";
 	public int SoundVolume = 66; // effects volume in percent: 0 (off), 33, 66, 100
@@ -104,7 +107,7 @@ public static class BuildCatalog
 	}
 	public static readonly Dictionary<string, Card[]> Cards = new()
 	{
-		["production"] = new[] { K("drill"), K("copperDrill"), K("coalMine"), K("smelter"), K("assembler"), K("sawmill"), K("foundry"), K("circuitLab"), K("componentFactory") },
+		["production"] = new[] { K("drill"), K("copperDrill"), K("coalMine"), K("smelter"), K("assembler"), K("sawmill"), K("foundry"), K("circuitLab"), K("componentFactory"), K("researchOffice") },
 		["defense"] = new[]
 		{
 			K("turret"), K("gunTurret"), K("mortar"), K("pulseTurret"), K("wall"),

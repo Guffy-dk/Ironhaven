@@ -87,7 +87,7 @@ test('placement grid shows exactly how far the ore goes (owner, 29 Nov 2026)',as
  // Loose ore lies only on ore tiles, so the grid edge and the visible edge agree.
  assert.match(slice,/if \(Deposits\.ItemAt\(Deposits\.Tile\(x\), Deposits\.Tile\(z\)\) != item \|\| FootprintTaken/);
  // Build cards and number keys start placement; Esc or right click cancels; the readout counts ore tiles.
- assert.match(slice,/OnTool = Place/);assert.match(hud,/OnTool\?\.Invoke/);assert.match(slice,/key\.Keycode >= Key\.Key1/);
+ assert.match(slice,/OnTool = Place/);assert.match(hud,/OnTool\?\.Invoke/);assert.match(slice,/key\.Keycode is >= Key\.Key1 and <= Key\.Key9 or Key\.Key0/);
  assert.match(hud,/\{f\.Ore\} under it: \{f\.OreTiles\} \/ \{f\.Tiles\} tiles/);
 });
 

@@ -14,7 +14,8 @@ colony.
 
 | What | How |
 | --- | --- |
-| Build bar | Z production · X defence · C power · V logistics · 1–9 pick a card |
+| Build bar | Z production · X defence · C power · V logistics · 1–9 and 0 pick a card |
+| Research | T opens research: build a Research office (Z → 0) with its back on the lighthouse or a warehouse, then click a research to queue it |
 | Build | click; belts and barricades are dragged into a route (R during the drag swaps the corner) |
 | Rotate | R (while placing, or with a building selected) |
 | Cancel | Esc or right click |
@@ -44,6 +45,8 @@ colony.
 - The paste and move previews show coloured footprints, not see-through buildings.
 - Belt corners use straight belt pieces; there is no curved corner model yet.
 - A packed building comes back at level 1.
+- The Research office still borrows the circuit assembler's model; its own three-era model comes later.
+- The campaign goal is still "hold 25 swarms"; the approved Great Beacon goal and the longer swarm rhythm come next.
 - Hostiles walk through trees (route-around is planned, B7).
 
 ## Reporting a problem
