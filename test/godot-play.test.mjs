@@ -250,6 +250,13 @@ test('Phase A4: move a group, pack what cannot stand',async()=>{
  assert.match(hud,/PACKED ×\{packed\} · FREE/,'build cards show the packed inventory');
  for(const t of ['a group moves one tile across its own old place, keeping id and level','Shift packs it instead','the packed inventory survives save and load','undoing an unpacked building packs it again, no refund','a building under attack cannot be moved'])assert.ok(checks.includes(t),t);
 });
+test('Phase A9: selection polish (live box count, no stale box under a build card)',async()=>{
+ const sel=await read('godot/scripts/Selection.cs'),slice=await read('godot/scripts/HarbourSlice.cs'),group=await read('godot/scripts/HudGroup.cs');
+ assert.match(sel,/List<int> InBox\(Vector2 a, Vector2 b\)/);assert.match(sel,/foreach \(var id in InBox\(a, b\)\)/,'the box and the count use one rule');
+ assert.match(slice,/colony\.BoxCount = colony\.BoxActive \? InBox\(start, drag\.Position\)\.Count : 0;/);
+ assert.match(slice,/boxStart = null; colony\.BoxActive = false; \}/,'a build card drops a half-drawn box');
+ assert.match(group,/\$"\{View\.BoxCount\} buildings"/);assert.match(group,/\{View\.Group\.Count\} BUILDINGS SELECTED/);
+});
 test('Phase 0: harbour goals follow the first steps; the tutorial covers only the first steps',async()=>{
  const obj=await read('godot/scripts/Objectives.cs'),tut=await read('godot/scripts/Tutorial.cs'),goals=await read('godot/scripts/HudGoals.cs');
  for(const t of ['Raise storage','Upgrade a machine','Mine copper','Make circuits','Make steel','Light the approach','Hold ten swarms','Hold all 25 swarms'])assert.ok(obj.includes(`new("${t}"`),`goal ${t}`);

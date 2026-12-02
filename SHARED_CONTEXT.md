@@ -191,6 +191,21 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-02 13:40 CET — Claude Code — beta plan A9: selection polish
+
+- The box and its live count share one rule (`InBox`). While dragging, "N buildings" stands beside the cursor; the group panel keeps "N BUILDINGS SELECTED".
+- Picking a build card drops a half-drawn box (before, a stale box start could survive a card picked by key mid-drag).
+- Conflicts already handled and confirmed in code:
+  - the box only runs with no tool active;
+  - belt and wall drags use their own route;
+  - a move or a blueprint in hand takes the click before the box;
+  - a press on a HUD panel never reaches the world;
+  - title, menu and help block world input.
+- **By hand on the PC:**
+  - A box over the lighthouse area read "2 buildings" live and selected the 2 sentries (never the lighthouse).
+  - A drag starting on the build bar picked the card and drew no box.
+- **Not checked by hand:** middle-mouse pan while dragging (the tool cannot hold the middle button).
+- **Tests:** SimChecks 290/0. Node godot-* 45/0.
 ### 2026-12-02 13:30 CET — Claude Code — beta plan A4: move a group, pack what cannot stand
 
 - `ColonySim.Move(moves, pack, dryRun, unfit)` lifts the pieces, sets them down in order, and puts everything back unless it commits. A move costs nothing and keeps id, level, stock and pause state.

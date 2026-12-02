@@ -9,7 +9,7 @@ namespace Ironhaven;
 public partial class Hud
 {
 	PanelContainer groupPanel; VBoxContainer groupBody; string shownGroup = "";
-	Panel selectBox;
+	Panel selectBox; Label boxCount;
 
 	void UpdateGroup()
 	{
@@ -21,12 +21,15 @@ public partial class Hud
 			selectBox = new Panel { MouseFilter = Control.MouseFilterEnum.Ignore };
 			var st = Box(new Color(BrassHi, .12f), BrassHi, 1, 2); selectBox.AddThemeStyleboxOverride("panel", st);
 			root.AddChild(selectBox);
+			boxCount = L("", mono, 11, Ink); boxCount.MouseFilter = Control.MouseFilterEnum.Ignore; root.AddChild(boxCount);
 		}
-		selectBox.Visible = View.BoxActive;
+		selectBox.Visible = boxCount.Visible = View.BoxActive;
 		if (View.BoxActive)
 		{
 			float x0 = Mathf.Min(View.BoxX0, View.BoxX1), y0 = Mathf.Min(View.BoxY0, View.BoxY1);
 			selectBox.Position = new Vector2(x0, y0); selectBox.Size = new Vector2(Mathf.Abs(View.BoxX1 - View.BoxX0), Mathf.Abs(View.BoxY1 - View.BoxY0));
+			// The live count beside the cursor (beta plan A9).
+			boxCount.Text = View.BoxCount == 1 ? "1 building" : $"{View.BoxCount} buildings"; boxCount.Position = new Vector2(View.BoxX1 + 12, View.BoxY1 + 4);
 		}
 		bool show = View.Group.Count > 1;
 		groupPanel.Visible = show;

@@ -210,7 +210,7 @@ public partial class HarbourSlice : Node3D
 		if (kind != null && sim?.Locked(kind) is string locked) { Say(locked); Sfx("refuse"); return; }
 		colony.ActiveTool = kind;
 		if (kind is not ("belt" or "wall")) { beltFrom = null; beltZFirst = false; } // Esc mid-drag drops the route
-		if (kind != null) { pasting = null; moving = null; } // picking a build card puts a blueprint or a move away
+		if (kind != null) { pasting = null; moving = null; boxStart = null; colony.BoxActive = false; } // a build card puts a blueprint, a move or a half-drawn box away (A9)
 		if (kind != null) Select(null);
 		colony.Placement = null; colony.Hovered = kind == null ? colony.Hovered : null;
 		terrainMat.SetShaderParameter("placing", kind == null ? 0f : 1f);
@@ -744,7 +744,8 @@ public partial class HarbourSlice : Node3D
 			if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } put) { Act(put.ShiftPressed ? "placeMovePack" : "placeMove"); return; }
 			if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true }) { moving = null; return; }
 			if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.R, CtrlPressed: false }) { moving = BuildTools.Turn(moving); return; }
-		}		// A blueprint in hand (beta plan A3): it follows the cursor; a click places all of it, R turns it, right-click drops it.
+		}
+		// A blueprint in hand (beta plan A3): it follows the cursor; a click places all of it, R turns it, right-click drops it.
 		if (pasting != null)
 		{
 			if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) { Act("placePaste"); return; }
@@ -771,6 +772,7 @@ public partial class HarbourSlice : Node3D
 		{
 			colony.BoxX1 = drag.Position.X; colony.BoxY1 = drag.Position.Y;
 			colony.BoxActive = start.DistanceTo(drag.Position) > 10;
+			colony.BoxCount = colony.BoxActive ? InBox(start, drag.Position).Count : 0;
 		}
 		// Building: a click places the active card; belts are dragged into rows (press, drag, release). Dismantle removes
 		// what is clicked. The build card stays active, so a row of machines is click, click, click.

@@ -50,17 +50,25 @@ public partial class HarbourSlice
 		if (colony.Group.Count == 1) { Select(colony.Group[0]); colony.Group.Clear(); }
 	}
 
-	void BoxSelect(Vector2 a, Vector2 b, bool add)
+	// What a box on screen takes: every building but the lighthouse whose centre lies inside it (also counted live while
+	// dragging, beta plan A9).
+	System.Collections.Generic.List<int> InBox(Vector2 a, Vector2 b)
 	{
 		var rect = new Rect2(new Vector2(Mathf.Min(a.X, b.X), Mathf.Min(a.Y, b.Y)), new Vector2(Mathf.Abs(b.X - a.X), Mathf.Abs(b.Y - a.Y)));
-		if (!add) colony.Group.Clear();
+		var ids = new System.Collections.Generic.List<int>();
 		foreach (var o in sim.Buildings)
 		{
 			if (o.Kind.Role == ColonySim.Role.Hq) continue;
 			var at = new Vector3(o.X, Height(o.X, o.Z), o.Z);
-			if (camera.IsPositionBehind(at) || !rect.HasPoint(camera.UnprojectPosition(at))) continue;
-			if (!colony.Group.Contains(o.Id)) colony.Group.Add(o.Id);
+			if (!camera.IsPositionBehind(at) && rect.HasPoint(camera.UnprojectPosition(at))) ids.Add(o.Id);
 		}
+		return ids;
+	}
+
+	void BoxSelect(Vector2 a, Vector2 b, bool add)
+	{
+		if (!add) colony.Group.Clear();
+		foreach (var id in InBox(a, b)) if (!colony.Group.Contains(id)) colony.Group.Add(id);
 		Select(null);
 		if (colony.Group.Count == 1) { Select(colony.Group[0]); colony.Group.Clear(); }
 	}

@@ -70,7 +70,7 @@ public class ColonyView
 	public record GroupLine(string Kind, string Name, string Icon, int Count, int Paused, int Damaged);
 	public List<GroupLine> GroupLines = new();
 	public Dictionary<string, int> GroupUpgradeCost = new();
-	public bool BoxActive; public float BoxX0, BoxY0, BoxX1, BoxY1;
+	public bool BoxActive; public float BoxX0, BoxY0, BoxX1, BoxY1; public int BoxCount; // BoxCount: buildings inside, live (A9)
 	public bool GameOver, GameWon; public string Summary, Difficulty = "Normal";
 	// Blocks the world and stops the clock: a menu, help or the title is in front of it.
 	public bool Blocking => MenuOpen || HelpOpen || TitleOpen;
