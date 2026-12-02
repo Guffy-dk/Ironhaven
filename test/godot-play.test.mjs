@@ -71,7 +71,7 @@ test('the preview release builds on a tag push, ships a patcher and points the p
 test('the max goal is tested: one building of every type to its top level (owner, 29 Nov 2026)',async()=>{
  const play=await read('godot/scripts/Playthrough.cs'),checks=await read('godot/tests/SimChecks.cs'),view=await read('godot/scripts/SimView.cs');
  assert.match(play,/public bool MaxGoal;/);assert.match(play,/if \(n > Sim\.Capacity\) \{ MoreStorage\(\); return; \}/,'builds storage when a price exceeds capacity');
- assert.match(checks,/foreach \(var kind in ColonySim\.Kinds\.Keys\) check\(tp\.Maxed\.Contains\(kind\)/,'every type must reach max');
+ assert.match(checks,/foreach \(var kind in ColonySim\.Kinds\.Keys\) if \(kind != "beacon"\) check\(tp\.Maxed\.Contains\(kind\)/,'every type but the Great Beacon (raised in the campaign) must reach max');
  assert.match(view,/new Playthrough\(sim\) \{ MaxGoal = maxGoal, Survive = !maxGoal \}/,'--autoplay-goal=max pursues the same goal');
  assert.match(play,/public static readonly Line\[\] Expansion =/,'extra production lines before the climb');assert.match(play,/int cap = MaxGoal \? Stockpile : Math\.Min\(600, Math\.Max\(100, Sim\.Capacity \/ 5\)\);/,'overstocked machines are paused');
  assert.match(checks,/top\.Time < 120 \* 60/,'every type at max within two hours of play');
@@ -131,8 +131,8 @@ test('the patcher offers only the Godot game and reads its releases as Godot rel
 });test('a real start: title screen, difficulty, a new colony from nothing, end screens (owner, 1 Dec 2026)',async()=>{
  const sim=await read('godot/scripts/ColonySim.cs'),view=await read('godot/scripts/SimView.cs'),title=await read('godot/scripts/HudTitle.cs'),cv=await read('godot/scripts/ColonyView.cs'),play=await read('godot/scripts/Playthrough.cs'),checks=await read('godot/tests/SimChecks.cs');
  for(const [d,name] of [['Easy','Relaxed'],['Normal','Standard'],['Hard','Veteran']])assert.match(sim,new RegExp(`\\[Difficulty\\.${d}\\] = new\\("${name}"`),name);
- assert.match(sim,/public void StartNew\(Difficulty level\)/);assert.match(sim,/Build\("lighthouse", 0, 0, 0, 1, free: true\);/);
- assert.match(sim,/int count = \(int\)MathF\.Round\(SwarmSize\(Wave\) \* Rule\.Count\);/,'difficulty scales the swarms');
+ assert.match(sim,/public void StartNew\(Difficulty level, bool endless = false\)/);assert.match(sim,/Build\("lighthouse", 0, 0, 0, 1, free: true\);/);
+ assert.match(sim,/int count = \(int\)MathF\.Round\(SwarmSize\(lv\) \* Rule\.Count\);/,'difficulty scales the swarms');
  // A player launch shows the title over a fresh colony; the hero-test colony is only for review captures.
  assert.match(view,/else \{ sim\.StartNew\(ColonySim\.Difficulty\.Normal\); colony\.TitleOpen = true;/);
  assert.match(view,/bool hero = Array\.Exists\(args, a => a\.StartsWith\("--capture"\) \|\| a\.StartsWith\("--benchmark"\) \|\| a == "--showcase"\);/);
@@ -145,7 +145,7 @@ test('the patcher offers only the Godot game and reads its releases as Godot rel
 });
 test('first steps lead a new player through the opening (Steam checklist 1)',async()=>{
  const o=await read('godot/scripts/Objectives.cs'),view=await read('godot/scripts/SimView.cs'),checks=await read('godot/tests/SimChecks.cs');
- for(const g of ['Cut wood','Mine iron ore','Belt the ore to a smelter','Bring plates home','Make gears','Arm the approach','Hold the first swarm','Hold all 25 swarms'])assert.ok(o.includes(`new("${g}"`),g);
+ for(const g of ['Cut wood','Mine iron ore','Belt the ore to a smelter','Bring plates home','Make gears','Arm the approach','Hold the first swarm','Light the Great Beacon'])assert.ok(o.includes(`new("${g}"`),g);
  assert.match(view,/colony\.ShowGoals = !hero && !tooling;/,'shown in games a player starts');
  assert.match(checks,/every first-steps goal is met in a won game/);
 });
@@ -261,8 +261,8 @@ test('Phase A9: selection polish (live box count, no stale box under a build car
 test('Phase B3/B4: save slots, autosave, checkpoints, confirmations, Continue endlessly',async()=>{
  const slots=await read('godot/scripts/SaveSlots.cs'),sim=await read('godot/scripts/ColonySim.cs'),view=await read('godot/scripts/SimView.cs'),page=await read('godot/scripts/HudSaves.cs'),hud=await read('godot/scripts/Hud.cs'),title=await read('godot/scripts/HudTitle.cs'),checks=await read('godot/tests/SimChecks.cs'),proj=await read('godot/tests/SliceTests.csproj');
  assert.match(slots,/KeepCheckpoints = 3/);assert.match(slots,/File\.Move\(temp, path, true\)/,'a slot is written beside and moved over, never half-written');
- assert.match(sim,/public const int SaveVersion = 3;/);assert.match(sim,/if \(d\.Version > SaveVersion\) throw/,'a newer save is refused');
- assert.match(sim,/public void ContinueEndless\(\)/);assert.match(sim,/if \(!Endless && Wave >= FinalWave && Hostiles\.Count == 0\) \{ Won = true; Victory = true; \}/);
+ assert.match(sim,/public const int SaveVersion = 4;/);assert.match(sim,/if \(d\.Version > SaveVersion\) throw/,'a newer save is refused');
+ assert.match(sim,/public void ContinueEndless\(\)/);assert.match(sim,/if \(b\.Kind\.Role == Role\.Project && b\.Level >= b\.Kind\.MaxLevel && !Endless\) \{ Won = true; Victory = true; \}/);
  assert.match(view,/slots\.Adopt\(oldSave/,'the old single save becomes a slot');assert.match(view,/SaveSlots\.AutosaveMinutes \* 60/);assert.match(view,/if \(sim\.CheckpointWanted\)/);
  assert.match(view,/bool Confirmed\(string action\)/);assert.match(hud,/Quit\? Unsaved progress is lost/);
  assert.match(page,/"Replace it\?"/);assert.match(title,/\("Continue endlessly", "endless", true\)/);assert.match(title,/\(View\.RetryLabel, "retry", true\)/);
@@ -286,7 +286,7 @@ test('Phase B6: diagnostics (why it stalls, production report, bottleneck marker
 });
 test('Phase 0: harbour goals follow the first steps; the tutorial covers only the first steps',async()=>{
  const obj=await read('godot/scripts/Objectives.cs'),tut=await read('godot/scripts/Tutorial.cs'),goals=await read('godot/scripts/HudGoals.cs');
- for(const t of ['Raise storage','Upgrade a machine','Mine copper','Make circuits','Make steel','Light the approach','Hold ten swarms','Hold all 25 swarms'])assert.ok(obj.includes(`new("${t}"`),`goal ${t}`);
+ for(const t of ['Raise storage','Upgrade a machine','Mine copper','Make circuits','Make steel','Light the approach','Hold ten swarms','Light the Great Beacon'])assert.ok(obj.includes(`new("${t}"`),`goal ${t}`);
  assert.match(obj,/public const int FirstSteps = 7;/);
  assert.match(tut,/!Objectives\.IsFirstStep\(goal\) \? TutorialEnd/,'the tutorial ends after the first swarm');
  assert.match(goals,/View\.GoalChapter/,'the panel names its chapter');

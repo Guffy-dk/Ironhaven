@@ -24,7 +24,7 @@ public partial class HarbourSlice
 	// Load game reloads the scene and builds the colony from the save instead of the starting layout.
 	static string pendingLoad;
 	// New game from the title (or Try again): the difficulty to start with after the scene reloads.
-	static ColonySim.Difficulty? pendingNew;
+	static ColonySim.Difficulty? pendingNew; static bool pendingEndless;
 	const string SavePath = "user://save.json", SettingsPath = "user://settings.cfg";
 	static bool logged; public static string BuildInfo = "";
 	// A crash file in user://logs beside Godot's own log, with the build line first (docs/BETA_TESTERS.md says where).
@@ -75,7 +75,7 @@ public partial class HarbourSlice
 		bool tooling = Array.Exists(args, a => a.StartsWith("--") && a != "--dusk");
 		var asked = Array.Find(args, a => a.StartsWith("--difficulty="));
 		if (pendingLoad != null) { sim.Load(pendingLoad); pendingLoad = null; loadedAt = sim.Tick; Say("Game loaded"); }
-		else if (pendingNew is { } level) { sim.StartNew(level); pendingNew = null; colony.Tutorial = pendingTutorial == true; pendingTutorial = null; }
+		else if (pendingNew is { } level) { sim.StartNew(level, pendingEndless); pendingNew = null; pendingEndless = false; colony.Tutorial = pendingTutorial == true; pendingTutorial = null; }
 		else if (hero) sim.SeedFromLayout();
 		else if (tooling) sim.StartNew(asked != null ? Enum.Parse<ColonySim.Difficulty>(asked[13..], true) : ColonySim.Difficulty.Normal);
 		else { sim.StartNew(ColonySim.Difficulty.Normal); colony.TitleOpen = true; colony.TitleStep = "main"; }
@@ -118,7 +118,7 @@ public partial class HarbourSlice
 		HideClutter(b);
 		Node3D node;
 		// The Research office borrows the circuit assembler's model until its own three-era model is made (known stand-in).
-		string model = b.Kind.Id == "lamp" ? "nature-street_lamp_01" : $"{(b.Kind.Id == "researchOffice" ? "circuitLab" : b.Kind.Id)}-{Math.Min(b.Level, 11)}";
+		string model = b.Kind.Id == "lamp" ? "nature-street_lamp_01" : $"{(b.Kind.Id == "researchOffice" ? "circuitLab" : b.Kind.Id == "beacon" ? "componentFactory" : b.Kind.Id)}-{Math.Min(b.Level * (b.Kind.Id == "beacon" ? 2 : 1), 11)}";
 		if (b.Kind.Id == "bridge") { simNodes[b.Id] = BridgeNode(b); RefreshBridges(); return; }
 		if (b.Kind.Role == ColonySim.Role.Belt) node = BeltTile(b);
 		else if (b.Kind.Role == ColonySim.Role.Wall) { simNodes[b.Id] = WallNode(b); RejoinWalls(b.X, b.Z); return; }
@@ -384,13 +384,14 @@ public partial class HarbourSlice
 		int most = 0; foreach (var s in ColonySim.Stored) most = Math.Max(most, sim.Stock[s]);
 		colony.StorageUsed = most; colony.StorageCapacity = sim.Capacity; // the fullest resource against the per-resource capacity
 		colony.PowerGenerated = Mathf.RoundToInt(sim.PowerSupply); colony.PowerLoad = Mathf.RoundToInt(sim.PowerLoad);
+		colony.Threat = sim.Hostiles.Count > 0 ? sim.SwarmLevel : MathF.Floor(sim.Threat + MathF.Max(0, sim.Countdown) / 60f / ColonySim.ThreatMinutes);
 		colony.Wave = sim.Wave; colony.Attacking = sim.Hostiles.Count > 0; colony.HostilesRemaining = sim.Hostiles.Count;
 		colony.Countdown = Mathf.Max(0, sim.Countdown); colony.CountdownSpan = sim.Wave == 0 ? ColonySim.PrepSeconds : ColonySim.IntervalSeconds;
 		colony.SwarmSide = ColonySim.Sides[colony.Attacking ? sim.WaveSide : sim.SwarmSide];
 		colony.Hostiles.Clear(); foreach (var h in sim.Hostiles) colony.Hostiles.Add((h.X, h.Z));
 		(colony.LandingX, colony.LandingZ) = MapMath.Landing(ColonySim.SideBearing[colony.Attacking ? sim.WaveSide : sim.SwarmSide]);
 		colony.Day = 1 + (int)(simTime / 600); colony.Paused = gamePaused || colony.Blocking; colony.Speed = gameSpeed; colony.AutoLight = sim.BeamAuto;
-		colony.Banner = sim.Won ? "THE HARBOUR HOLDS · VICTORY" : sim.Lost ? "THE LIGHTHOUSE HAS FALLEN" : null;
+		colony.Banner = sim.Won ? "THE GREAT BEACON IS LIT · VICTORY" : sim.Lost ? "THE LIGHTHOUSE HAS FALLEN" : null;
 		colony.GameOver = sim.Won || sim.Lost; colony.GameWon = sim.Won; colony.Endless = sim.Endless;
 		UpdateDiagnostics();
 		UpdateResearchView();
@@ -409,9 +410,10 @@ public partial class HarbourSlice
 		colony.LockKey = string.Join(",", colony.Locked.Keys) + "|" + string.Join(",", sim.Packed); // a packed count change redraws the cards too
 		UpdateTutorial(goal);
 		var played = TimeSpan.FromSeconds(sim.Time);
-		colony.Summary = sim.Won ? $"{sim.Rule.Name} · all {ColonySim.FinalWave} swarms held · {(int)played.TotalMinutes}:{played.Seconds:00}"
-			: sim.Endless ? $"{sim.Rule.Name} · endless · the lighthouse fell during swarm {sim.Wave}, {sim.Wave - ColonySim.FinalWave} past the victory · {(int)played.TotalMinutes}:{played.Seconds:00}"
-			: $"{sim.Rule.Name} · the lighthouse fell during swarm {sim.Wave} of {ColonySim.FinalWave} · {(int)played.TotalMinutes}:{played.Seconds:00}";
+		string clock = $"{(int)played.TotalHours}:{played.Minutes:00}:{played.Seconds:00}";
+		colony.Summary = sim.Won ? $"{sim.Rule.Name} · the Great Beacon lit after {sim.Wave} swarms · {clock}"
+			: sim.Endless ? $"{sim.Rule.Name} · endless · the lighthouse fell during swarm {sim.Wave} (threat {sim.SwarmLevel}) · {clock}"
+			: $"{sim.Rule.Name} · the lighthouse fell during swarm {sim.Wave} (threat {sim.SwarmLevel}) · {clock}";
 		colony.CountdownSpan = sim.Wave == 0 ? sim.Rule.Prep : sim.Rule.Interval;
 		int? selected = colony.SelectedId;
 		colony.Buildings.Clear();
@@ -440,6 +442,7 @@ public partial class HarbourSlice
 				ColonySim.Role.Wall => view with { Recipe = "Stops hostiles until it is broken", Benefit = "Health +25 %" },
 				ColonySim.Role.Splitter => view with { Recipe = "Sends items in turn to its front, left and right", Benefit = "Health +25 %" },
 				ColonySim.Role.Belt => view,
+				ColonySim.Role.Project => view with { Recipe = $"The campaign's goal: stage {b.Level} of {ColonySim.BeaconStages}. Swarms make for it first; raising the last stage wins.", Benefit = b.Level + 1 >= ColonySim.BeaconStages ? "The last stage: victory" : $"Stage {b.Level + 1} of {ColonySim.BeaconStages}" },
 				_ => view with { Recipe = $"Main store and power ({sim.PowerSupply:0} supply / {sim.PowerLoad:0} load). The beam slows what it lights.", Benefit = $"Power {18 + (b.Level - 1) * 3} → {18 + b.Level * 3} · capacity +30" },
 			};
 		float speed = ColonySim.Speed(k, b.Level), next = ColonySim.Speed(k, b.Level + 1);
@@ -703,14 +706,15 @@ public partial class HarbourSlice
 				sim.ContinueEndless(); colony.CountdownSpan = sim.Rule.Interval;
 				Say($"Endless: swarm {sim.Wave + 1} comes in {(int)sim.Countdown / 60}:{(int)sim.Countdown % 60:00} and they keep growing"); return;
 			// Try again / Restart: a new game at the same difficulty. Main menu: back to the title.
-			case "restart": if (!Confirmed(action)) return; pendingLoad = null; pendingNew = sim.Level; pendingTutorial = colony.TutorialPick; GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
+			case "endlessToggle": colony.EndlessPick = !colony.EndlessPick; Sfx("click"); return;
+			case "restart": if (!Confirmed(action)) return; pendingLoad = null; pendingNew = sim.Level; pendingEndless = sim.Endless && !sim.Victory; pendingTutorial = colony.TutorialPick; GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
 			case "mainMenu": if (!Confirmed(action)) return; pendingLoad = null; pendingNew = null; GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene); return;
 			case "newGame": colony.TitleStep = "difficulty"; colony.SettingsOpen = false; return;
 			case "hideGoals": colony.ShowGoals = false; return;
 			case "titleBack": colony.TitleStep = "main"; return;
 			case "continue": if (colony.Slots.Find(x => !x.TooNew) is { } newest) LoadSlot(newest.Name); return; // the newest save
 			case var s when s.StartsWith("start:"):
-				pendingLoad = null; pendingNew = Enum.Parse<ColonySim.Difficulty>(s[6..]); pendingTutorial = colony.TutorialPick;
+				pendingLoad = null; pendingNew = Enum.Parse<ColonySim.Difficulty>(s[6..]); pendingTutorial = colony.TutorialPick; pendingEndless = colony.EndlessPick;
 				colony.TitleStep = "loading"; // the harbour takes seconds to load: say so first (hand test 2 Dec 2026: a click seemed lost)
 				GetTree().CreateTimer(.15).Timeout += () => GetTree().ReloadCurrentScene(); return;
 			case "quit": if (!Confirmed(action)) return; GetTree().Quit(); return;

@@ -18,7 +18,7 @@ public partial class HarbourSlice
 	// stuff that is totally unique to ironhaven should be shown"): drills, smelters and belts work as in any factory game
 	// and are left to the First steps panel.
 	public static readonly string IntroBody =
-		"Hold the lighthouse through 25 swarms. Everything is paid from storage, which is the lighthouse (500 of each item), " +
+		"Hold the lighthouse while the swarms come, every few minutes and stronger with time. Everything is paid from storage, which is the lighthouse (500 of each item), " +
 		"mostly with wood and iron plates.\n\n" +
 		"Drills, smelters and belts work as you would expect; the panel on the left lists the opening goals. " +
 		"These cards show only what works differently here. Space pauses, and you can build while paused.";

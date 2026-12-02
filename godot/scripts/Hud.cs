@@ -549,7 +549,7 @@ public partial class Hud : CanvasLayer
 		Centre(helpPanel);
 		var h = new VBoxContainer(); h.AddThemeConstantOverride("separation", 6); helpPanel.AddChild(h);
 		h.AddChild(L("HOW TO PLAY", display, 28, BrassHi));
-		h.AddChild(L("Build a factory on the island and hold the lighthouse against 25 swarms.", text, 15, Ink));
+		h.AddChild(L("Build a factory on the island, research the tree (T) and light the Great Beacon while the swarms keep coming.", text, 15, Ink));
 		foreach (var line in new[]
 		{
 			"Build bar: Z production · X defence · C power · V logistics · keys 1–9 and 0 pick a card",
@@ -805,8 +805,8 @@ public partial class Hud : CanvasLayer
 		waveFill.Value = View.Attacking ? 1 : Mathf.Clamp(1 - View.Countdown / View.CountdownSpan, 0, 1);
 		// Where it lands, always (hand test 2 Dec 2026: the tutorial pointed at the panel for this, and it only said so in the
 		// last 40 seconds).
-		waveDetail.Text = View.Endless ? $"SWARM {View.Wave + (View.Attacking ? 0 : 1)} · ENDLESS · {View.SwarmSide.ToUpperInvariant()}" // beta plan B4
-			: $"SWARM {Mathf.Min(View.FinalWave, View.Wave + (View.Attacking ? 0 : 1))}/{View.FinalWave} · {View.SwarmSide.ToUpperInvariant()}";
+		// The swarm's number and the threat it lands with (owner-approved design §4.3: strength follows time and research).
+		waveDetail.Text = $"SWARM {View.Wave + (View.Attacking ? 0 : 1)} · THREAT {View.Threat:0}{(View.Endless ? " · ENDLESS" : "")} · {View.SwarmSide.ToUpperInvariant()}";
 		warningText.Text = (View.Attacking ? "SWARM ATTACKING FROM " : "NEXT SWARM FROM ") + View.SwarmSide.ToUpperInvariant();
 		warning.Visible = View.Attacking || seconds <= 40;
 

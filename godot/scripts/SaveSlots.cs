@@ -19,7 +19,7 @@ public sealed class SaveSlots
 	{
 		// "Standard · swarm 4/25 · 2 Dec 13:40" for the list.
 		public string Line => TooNew ? "Made by a newer version of Ironhaven"
-			: $"{Difficulty} · {(Endless ? $"endless, swarm {Wave}" : $"swarm {Wave}/{ColonySim.FinalWave}")}{(Victory && !Endless ? " · won" : "")} · {When:d MMM HH:mm}";
+			: $"{Difficulty} · {(Endless ? $"endless, swarm {Wave}" : $"swarm {Wave}")}{(Victory && !Endless ? " · won" : "")} · {When:d MMM HH:mm}";
 		public string Title => Kind switch { SlotKind.Autosave => "Autosave", SlotKind.Checkpoint => $"Before swarm {Wave + 1}", _ => "Saved game" };
 	}
 

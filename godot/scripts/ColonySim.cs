@@ -18,7 +18,7 @@ namespace Ironhaven;
 // - Power: the lighthouse and generators (wood or coal from storage); a shortfall slows everything that uses power.
 // - Defence: sentry (free ammo), gun turret (gears), mortar (gears, splash), pulse turret (splash), barricade, lamp.
 // - Swarms: 25 waves land from the sea, walk to the nearest industry and attack what stands in their way; light from
-//   the lighthouse beam and lamps slows them. Clear swarm 25 to win; lose the lighthouse and the colony falls.
+//   the lighthouse beam and lamps slows them. Research the tree and light the Great Beacon to win; lose the lighthouse and the colony falls.
 public class ColonySim
 {
 	public const int TicksPerSecond = 60;
@@ -27,7 +27,7 @@ public class ColonySim
 	public static readonly (int dx, int dz)[] Dirs = { (1, 0), (0, 1), (-1, 0), (0, -1) }; // east, south, west, north
 
 	// ---------- content (0.22 values; 3×3 costs ×3 and 5×5 ×6, as the prototype) ----------
-	public enum Role { Hq, Belt, Extractor, Machine, Storage, Generator, Splitter, Turret, Wall, Lamp }
+	public enum Role { Hq, Belt, Extractor, Machine, Storage, Generator, Splitter, Turret, Wall, Lamp, Project }
 	public record Recipe((string Item, int Count)[] Inputs, string Output, int OutputCount, float Seconds);
 	public record Weapon(float Damage, float Range, float Interval, float Splash = 0, int ShotsPerGear = 0);
 	public record Kind(string Id, string Name, string Icon, Role Role, int Size, int Hp, (string Item, int Count)[] Cost,
@@ -69,6 +69,9 @@ public class ColonySim
 		["mortar"] = new("mortar", "Mortar turret", "mortar", Role.Turret, 1, 315, C(("plate", 40), ("steel", 18), ("circuit", 6), ("gear", 8)), Power: 6, Weapon: new(45, 12, 1.14f, 2.25f, 4)),
 		["pulseTurret"] = new("pulseTurret", "Pulse turret", "pulseTurret", Role.Turret, 1, 360, C(("plate", 45), ("steel", 20), ("circuit", 15), ("module", 4)), Power: 9, Weapon: new(31, 7, .4f, 1.6f)),
 		["wall"] = new("wall", "Barricade", "wall", Role.Wall, 1, 700, C(("wood", 5), ("plate", 2))),
+		// The Great Beacon (owner-approved design §4.1, 2 Dec 2026): the campaign's goal. Built once research allows it, then
+		// raised stage by stage (its levels); the last stage wins the campaign. Swarms make for it before the lighthouse.
+		["beacon"] = new("beacon", "Great Beacon", "hq", Role.Project, 5, 9000, C(("plate", 400), ("steel", 200), ("circuit", 120), ("module", 60)), MaxLevel: BeaconStages),
 		// Research office (owner-approved design, 2 Dec 2026: docs/plans/RESEARCH_AND_LONG_GAME.md): makes research points
 		// for the current research from goods the factory already makes, one recipe per tier. 3×3 speed is 4×, so a
 		// level-1 office makes a tier I point every 8 s, tier II every 12 s, tier III every 18 s.
@@ -411,8 +414,11 @@ public class ColonySim
 	}
 
 	// The 0.22 upgrade price for an ordinary building (public/shared/sim.js upgradeCost), from its footprint-scaled cost.
+	public const int BeaconStages = 5;
 	public static Dictionary<string, int> UpgradeCost(Building b)
 	{
+		// Each stage of the Great Beacon asks for more of the late goods (stage n → n+1).
+		if (b.Kind.Role == Role.Project) return new() { ["plate"] = 300 * b.Level, ["steel"] = 160 * b.Level, ["circuit"] = 100 * b.Level, ["module"] = 50 * b.Level };
 		var cost = new Dictionary<string, int>(); int level = b.Level;
 		if (b.Kind.Role == Role.Hq)
 		{
@@ -445,12 +451,13 @@ public class ColonySim
 		if (!Pay(cost)) return Shortage(cost);
 		float hpShare = b.Hp / MaxHp(b);
 		b.Level++; b.Hp = MaxHp(b) * hpShare;
+		if (b.Kind.Role == Role.Project && b.Level >= b.Kind.MaxLevel && !Endless) { Won = true; Victory = true; }
 		if (b.Kind.Id == "bridge") LinkBridges(); // a higher level reaches further
 		Changed?.Invoke(b);
 		return null;
 	}
 
-	public void CallSwarm() { if (!Won && !Lost && (Endless || Wave < FinalWave)) Countdown = MathF.Min(Countdown, 0); }
+	public void CallSwarm() { if (!Won && !Lost) Countdown = MathF.Min(Countdown, 0); }
 
 	// Campaign end (beta plan B4): the 25th swarm beaten is a victory, kept in the save. Continue endlessly takes the same
 	// colony on with no final swarm; the swarms keep growing by the same formulas.
@@ -484,6 +491,7 @@ public class ColonySim
 		new("era2", "Era II: Brick and riveted iron", 2, 200, new[] { "steelmaking", "electrics" }, None, "Upgrade levels 5–8 (belts 8–14)"),
 		new("pulse", "Pulse weapons", 3, 80, new[] { "components" }, new[] { "pulseTurret" }, "Pulse turret"),
 		new("era3", "Era III: Concrete and steel", 3, 400, new[] { "era2", "components" }, None, "Upgrade levels 9–11 (belts 15–21)"),
+		new("beacon", "The Great Beacon", 3, 300, new[] { "era3", "pulse" }, new[] { "beacon" }, "The campaign's goal: build it, then raise its five stages"),
 	};
 	public static readonly Dictionary<string, Tech> TechById = Techs.ToDictionary(t => t.Id);
 	public static readonly string[] TierNames = { "", "Survey notes", "Engineering drawings", "Harbour charts" };
@@ -858,7 +866,7 @@ public class ColonySim
 		// Auto light: the beam turns toward the side of the current or next swarm and sweeps across it. Otherwise it holds
 		// where the player aimed it.
 		BeamHeading = BeamAuto ? SideBearing[SwarmSide] + .45f * MathF.Sin(Time * .5f) : BeamManual;
-		if (Endless || Wave < FinalWave)
+		if (!Won)
 		{
 			// The next swarm's clock runs once the last one is beaten (owner backlog: the old Standard counted 110 s from the
 			// end of a fight), so a long fight never eats the time to rebuild.
@@ -879,18 +887,28 @@ public class ColonySim
 				if (Buildings[i].Kind.Role == Role.Hq) { Lost = true; return; }
 				Remove(Buildings[i]);
 			}
-		if (!Endless && Wave >= FinalWave && Hostiles.Count == 0) { Won = true; Victory = true; }
 	}
 
+	// Threat (owner-approved design §4.3, 2 Dec 2026): a swarm's strength follows the time played and the research done,
+	// not its number, so a long campaign is not a fixed count to survive and racing up the tree has a price. A threat of n
+	// is as strong as the old swarm n (the 25-swarm campaign's tuning).
+	public const float ThreatMinutes = 25; // one threat level per 25 minutes played (about threat 26 after 8 hours with the tree done)
+	public float ResearchThreat
+	{
+		get { float t = 0; foreach (var id in Researched) if (TechById.TryGetValue(id, out var k)) t += id.StartsWith("era") ? 2 : k.Tier >= 2 ? .5f : 0; return t; }
+	}
+	public float Threat => 1 + Time / 60f / ThreatMinutes + ResearchThreat;
+	public int SwarmLevel; // the threat the last swarm landed with
 	public int WaveSide; // the side the current swarm came from
 	void Spawn()
 	{
 		Wave++;
-		Countdown = Endless || Wave < FinalWave ? Rule.Interval : 0;
+		Countdown = Rule.Interval;
 		WaveSide = SwarmSide;
 		float bearing = SideBearing[SwarmSide];
-		int count = (int)MathF.Round(SwarmSize(Wave) * Rule.Count);
-		float health = SwarmHealth(Wave) * (1 + .03f * (Wave - 1)) * Rule.Health, damage = (1 + .018f * (Wave - 1)) * Rule.Damage;
+		int lv = SwarmLevel = Math.Max(1, (int)MathF.Floor(Threat));
+		int count = (int)MathF.Round(SwarmSize(lv) * Rule.Count);
+		float health = SwarmHealth(lv) * (1 + .03f * (lv - 1)) * Rule.Health, damage = (1 + .018f * (lv - 1)) * Rule.Damage;
 		for (int i = 0; i < count; i++)
 		{
 			// Landings around the attack bearing, on the shore (0.22: ±0.18 rad).
@@ -898,20 +916,20 @@ public class ColonySim
 			while (r < IslandShape.Radius * 1.3f && IslandShape.Height(MathF.Cos(a) * r, MathF.Sin(a) * r) > 0) r += 2;
 			r -= 3;
 			// The mix grows with the waves: runners first, then guards, walkers and lighthouse-hunting drowned.
-			int s = Wave < 3 ? 0 : (i % 7 == 6 && Wave >= 6) ? 2 : (i % 5 == 4) ? 1 : (i % 11 == 10 && Wave >= 4) ? 3 : 0;
+			int s = lv < 3 ? 0 : (i % 7 == 6 && lv >= 6) ? 2 : (i % 5 == 4) ? 1 : (i % 11 == 10 && lv >= 4) ? 3 : 0;
 			var sp = Species[s];
 			float x = MathF.Cos(a) * r, z = MathF.Sin(a) * r;
 			Hostiles.Add(new Hostile
 			{
 				Id = nextHostile++, Species = sp.Species, X = x, Z = z, PrevX = x, PrevZ = z, Hp = health * sp.Health * WalkerEase(sp.Species), MaxHp = health * sp.Health * WalkerEase(sp.Species),
-				Speed = sp.Speed * (1 + .03f * (i % 4) + .015f * Wave), Damage = sp.Damage * damage, CoreHunter = sp.Species == "drowned", Cooldown = (i % 5) * .15f,
+				Speed = sp.Speed * (1 + .03f * (i % 4) + .015f * lv), Damage = sp.Damage * damage, CoreHunter = sp.Species == "drowned", Cooldown = (i % 5) * .15f,
 			});
 		}
 		SwarmSide = (SwarmSide + 3) % 8; // the next swarm comes from elsewhere
 	}
 
 	// The first Abyss Walkers are milder (0.22: ×0.6 before swarm 10), so the first giant teaches rather than ends a game.
-	float WalkerEase(string species) => species == "walker" && Wave < 10 ? .6f : 1f;
+	float WalkerEase(string species) => species == "walker" && SwarmLevel < 10 ? .6f : 1f;
 
 	public bool Lit(float x, float z)
 	{
@@ -929,7 +947,8 @@ public class ColonySim
 		Building best = null, hq = null; float bestD = 14 * 14;
 		foreach (var b in Buildings)
 		{
-			if (b.Kind.Role == Role.Hq) { hq = b; continue; }
+			if (b.Kind.Role == Role.Hq) { hq ??= b; continue; }
+			if (b.Kind.Role == Role.Project) { hq = b; continue; } // the Great Beacon draws the swarm before the lighthouse
 			bool wanted = h.CoreHunter ? b.Kind.Role == Role.Lamp : b.Kind.Role is Role.Extractor or Role.Machine or Role.Generator or Role.Lamp or Role.Turret;
 			if (!wanted) continue;
 			float d = (b.X - h.X) * (b.X - h.X) + (b.Z - h.Z) * (b.Z - h.Z);
@@ -1003,17 +1022,18 @@ public class ColonySim
 	public record Rules(string Name, string Blurb, int Wood, int Plate, int Gear, float Prep, float Interval, float Health, float Count, float Damage, int Sentries);
 	public static readonly Dictionary<Difficulty, Rules> Difficulties = new()
 	{
-		[Difficulty.Easy] = new("Relaxed", "More materials, 5 minutes before the first swarm, smaller and weaker swarms.", 320, 300, 40, 300, 150, .7f, .75f, .7f, 4),
-		[Difficulty.Normal] = new("Standard", "The intended challenge: 4 minutes to prepare; after each fight, 2 minutes until the next swarm.", 250, 220, 30, 240, 120, 1f, 1f, 1f, 2),
+		[Difficulty.Easy] = new("Relaxed", "More materials, 5 minutes before the first swarm, 7 minutes between swarms, smaller and weaker swarms.", 320, 300, 40, 300, 420, .7f, .75f, .7f, 4),
+		[Difficulty.Normal] = new("Standard", "The intended challenge: 4 minutes to prepare; after each fight, 5 minutes until the next swarm.", 250, 220, 30, 240, 300, 1f, 1f, 1f, 2),
 		// Veteran keeps Standard's preparation time (owner backlog, 1 Dec 2026); the pressure comes from scarcer stock,
 		// tougher swarms and less time between fights.
-		[Difficulty.Hard] = new("Veteran", "Scarce materials, tougher and larger swarms, 105 s between fights; the same 4 minutes to prepare.", 210, 190, 25, 240, 105, 1.2f, 1.1f, 1.15f, 1),
+		[Difficulty.Hard] = new("Veteran", "Scarce materials, tougher and larger swarms, 4 minutes between fights; the same 4 minutes to prepare.", 210, 190, 25, 240, 240, 1.2f, 1.1f, 1.15f, 1),
 	};
 	public Difficulty Level = Difficulty.Normal;
 	public Rules Rule => Difficulties[Level];
 
-	public void StartNew(Difficulty level)
+	public void StartNew(Difficulty level, bool endless = false)
 	{
+		Endless = endless; Victory = false; Won = false;
 		Level = level; var r = Rule; Colony = Guid.NewGuid().ToString("N")[..12];
 		ResearchRules = true; Researched.Clear(); ResearchQueue.Clear(); ResearchPoints = 0;
 		foreach (var s in Stored) Stock[s] = 0;
@@ -1073,7 +1093,8 @@ public class ColonySim
 	// with the new fields at their defaults; a newer save is refused by Load (and shown as such in the slot list).
 	// 3: research (Researched, ResearchQueue, ResearchPoints, ResearchRules); older game saves get research rules with
 	// everything they had already built or upgraded counted as researched.
-	public const int SaveVersion = 3;
+	// 4: the Great Beacon is the campaign goal; a pre-4 colony that had won the old 25 swarms continues endlessly.
+	public const int SaveVersion = 4;
 
 	public string Save()
 	{
@@ -1125,6 +1146,7 @@ public class ColonySim
 			// The research goal was inserted as goal 9: older saves' later goals move up one.
 			var met = new List<int>(GoalsMet); GoalsMet.Clear(); foreach (var g in met) GoalsMet.Add(g >= 9 ? g + 1 : g);
 		}
+		if (d.Version < 4 && (Victory || Won)) { Endless = true; Won = false; if (Countdown <= 0) Countdown = Rule.Interval; }
 		foreach (var h in d.Hostiles)
 		{
 			Hostiles.Add(new Hostile { Id = h.Id, TargetId = h.TargetId, Species = h.Species, X = h.X, Z = h.Z, PrevX = h.X, PrevZ = h.Z, Hp = h.Hp, MaxHp = h.MaxHp, Speed = h.Speed, Damage = h.Damage, Cooldown = h.Cooldown, Light = h.Light, CoreHunter = h.CoreHunter });

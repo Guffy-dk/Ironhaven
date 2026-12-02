@@ -78,6 +78,7 @@ public class ColonyView
 	// Group: what is selected, by type, and what upgrading each one level would cost. Box: the drag in screen pixels.
 	// First steps (onboarding): the current goal, its hint, and progress; hidden by the player or once all are met.
 	// Tutorial (Tutorial.cs): chosen on the difficulty screen; one coach card per first-steps goal.
+	public bool EndlessPick; public float Threat; // the New game page's mode; the threat the next swarm lands with
 	public bool Tutorial, TutorialPick = true, CoachOpen; public int TutorialShown = -2; public string CoachStep, CoachTitle, CoachBody, CoachOk, CoachCard;
 	public bool ShowGoals; public string GoalTitle, GoalHint, GoalChapter = "FIRST STEPS"; public int GoalDone, GoalCount, GoalIndex;
 	public List<int> Group = new();
@@ -113,7 +114,7 @@ public static class BuildCatalog
 			K("turret"), K("gunTurret"), K("mortar"), K("pulseTurret"), K("wall"),
 			new("repair", "Repair", "repair", new() { ["wood"] = 4, ["plate"] = 2 }), new("demolish", "Dismantle", "demolish", new()),
 		},
-		["power"] = new[] { K("generator"), K("coalGenerator"), K("lamp") },
+		["power"] = new[] { K("generator"), K("coalGenerator"), K("lamp"), K("beacon") },
 		["logistics"] = new[] { K("belt"), K("bridge"), K("warehouse"), K("splitter") },
 		["industry"] = System.Array.Empty<Card>(),
 		["fabrication"] = System.Array.Empty<Card>(),

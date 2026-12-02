@@ -69,7 +69,7 @@ public static class Objectives
 		new("Hold ten swarms", "Swarms grow every time. Mortars hit groups, barricades hold hostiles in your guns' reach, and upgrades make guns hit harder.",
 			s => s.Wave >= 11 || s.Wave == 10 && s.Hostiles.Count == 0,
 			Why: "Each swarm is bigger than the last. Mortars (X → 3) hit whole groups, barricades (X → 5) hold hostiles where your guns reach, and every gun upgrade adds 10 % damage.", Tab: "defense", Card: "mortar"),
-		new("Hold all 25 swarms", "Coal (south) feeds coal generators and steel lines; components buy pulse turrets. Keep growing the harbour until swarm 25 falls.",
+		new("Light the Great Beacon", "Research the whole tree (T), then build the Great Beacon and raise its five stages. Swarms make for it: guard it well.",
 			s => s.Victory),
 	};
 

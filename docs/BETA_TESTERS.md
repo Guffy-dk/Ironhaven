@@ -5,10 +5,12 @@ Beta builds are internal; please do not share them until the owner says otherwis
 
 ## The game in one paragraph
 
-You build a factory on a coastal island and keep its lighthouse standing through 25 swarms. Drills mine ore, smelters
+You build a factory on a coastal island and keep its lighthouse standing while swarms land every few minutes. Drills mine ore, smelters
 and assemblers turn it into plates, gears and circuits, and turrets use them to hold the shore. Light from the
-lighthouse and street lamps slows hostiles. Win by holding swarm 25; then you can **Continue endlessly** with the same
-colony.
+lighthouse and street lamps slows hostiles. Research offices (T) open new buildings and each new era of upgrades.
+Win the campaign by researching the tree and raising the five stages of the **Great Beacon** (a long game: hours);
+the swarms grow with time and with research. Then you can **Continue endlessly**, or start in **Endless** mode from
+the New game page.
 
 ## Controls
 
@@ -46,7 +48,8 @@ colony.
 - Belt corners use straight belt pieces; there is no curved corner model yet.
 - A packed building comes back at level 1.
 - The Research office still borrows the circuit assembler's model; its own three-era model comes later.
-- The campaign goal is still "hold 25 swarms"; the approved Great Beacon goal and the longer swarm rhythm come next.
+- The Great Beacon borrows the component factory's model; its own model comes later.
+- Swarm types, elites and the new content-wave buildings (with their research) are still to come.
 - Hostiles walk through trees (route-around is planned, B7).
 
 ## Reporting a problem

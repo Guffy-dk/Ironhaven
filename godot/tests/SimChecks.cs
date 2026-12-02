@@ -98,6 +98,7 @@ static class SimChecks
 
 	// Beta plan B6: the inspector says why a building is not working.
 	// Research (owner-approved design, 2 Dec 2026: docs/plans/RESEARCH_AND_LONG_GAME.md).
+	const float CampaignHours = 12; // the bot's limit; the target for a person is 6–10 hours on Standard
 	static void ResearchChecks(Action<bool, string> check, ColonySim s)
 	{
 		var unlocked = new List<string>(); bool treeOk = true;
@@ -148,7 +149,7 @@ static class SimChecks
 		old.Build("foundry", 30, 30, 0); old.Build("assembler", 30, 40, 0); var lvl = old.Buildings[^1];
 		while (lvl.Level < 6) old.Upgrade(lvl.Id);
 		old.GoalsMet.Add(9); old.GoalsMet.Add(3);
-		var json = old.Save().Replace("\"Version\":3", "\"Version\":2");
+		var json = old.Save().Replace($"\"Version\":{ColonySim.SaveVersion}", "\"Version\":2");
 		var loaded = new ColonySim(); loaded.Load(json);
 		check(loaded.ResearchRules && loaded.Has("steelmaking") && loaded.Has("era2") && !loaded.Has("era3") && !loaded.Has("coalPower"),
 			"a save from before research keeps what it built: its foundry and level-6 assembler count as Steelmaking and Era II, nothing more");
@@ -187,7 +188,7 @@ static class SimChecks
 		string a = slots.NewManualName(now); slots.Write(a, s.Save()); string b = slots.NewManualName(now); slots.Write(b, s.Save());
 		check(a != b && slots.List().Count == 2, "two saves in the same second get two slots");
 		var line = slots.List()[0].Line;
-		check(line.StartsWith("Relaxed · swarm 4/25 · "), $"a slot shows difficulty and swarm ({line})");
+		check(line.StartsWith("Relaxed · swarm 4 · "), $"a slot shows difficulty and swarm ({line})");
 		slots.Write(SaveSlots.Auto, s.Save()); slots.Write(SaveSlots.Auto, s.Save());
 		check(slots.List().FindAll(x => x.Kind == SaveSlots.SlotKind.Autosave).Count == 1, "the autosave is one slot, overwritten");
 		for (int w = 1; w <= 5; w++) { s.Wave = w; slots.Checkpoint(w, s.Save()); }
@@ -211,17 +212,37 @@ static class SimChecks
 		c.Advance(ColonySim.TicksPerSecond);
 		check(c.CheckpointWanted, "a checkpoint is asked for shortly before the swarm");
 
-		// Continue endlessly.
-		var e = new ColonySim(); e.StartNew(ColonySim.Difficulty.Normal); e.Wave = ColonySim.FinalWave; e.Advance(1);
-		check(e.Won && e.Victory, "the 25th swarm beaten is a victory");
+		// The long game (owner-approved design §4, 2 Dec 2026): no fixed swarm count; the Great Beacon wins; Continue endlessly.
+		var past = new ColonySim(); past.StartNew(ColonySim.Difficulty.Normal); past.Wave = 25; past.Advance(1);
+		check(!past.Won && past.Countdown > 0, "swarm 25 is no longer the end: the swarms keep coming");
+		check(past.Locked("beacon")?.StartsWith("Research The Great Beacon") == true, $"the Great Beacon is researched last ({past.Locked("beacon")})");
+		var e = new ColonySim(); e.StartNew(ColonySim.Difficulty.Normal); e.ResearchRules = false; foreach (var item in ColonySim.Stored) e.Stock[item] = 50000;
+		check(e.Build("beacon", 20, 20, 0) == null, "the Great Beacon can be built once researched");
+		var bc = e.Buildings[^1];
+		while (bc.Level < ColonySim.BeaconStages && e.Upgrade(bc.Id) == null && !e.Won) { }
+		check(e.Won && e.Victory && bc.Level == ColonySim.BeaconStages, $"raising the Great Beacon's last stage wins the campaign (stage {bc.Level})");
 		e.ContinueEndless();
 		check(!e.Won && e.Endless && e.Victory && e.Countdown == e.Rule.Interval, "Continue endlessly resumes with the victory kept");
-		e.Countdown = .01f; e.Advance(2);
-		check(e.Wave == ColonySim.FinalWave + 1 && e.Hostiles.Count > 0, $"swarm 26 lands ({e.Hostiles.Count} hostiles)");
+		int wave0 = e.Wave; e.Countdown = .01f; e.Advance(2);
+		check(e.Wave == wave0 + 1 && e.Hostiles.Count > 0, $"the next swarm lands ({e.Hostiles.Count} hostiles)");
+		var drawn = e.Hostiles.Find(h => h.CoreHunter) ?? e.Hostiles[0]; e.Advance(1);
+		check(e.Hostiles.Exists(h => h.TargetId == bc.Id), "hostiles make for the Great Beacon before the lighthouse");
 		e.Hostiles.Clear(); e.Advance(1);
 		check(!e.Won, "an endless colony never wins again");
 		var er = new ColonySim(); er.Load(e.Save());
-		check(er.Endless && er.Victory && er.Wave == ColonySim.FinalWave + 1, "endless mode and the victory survive save and load");
+		check(er.Endless && er.Victory && er.Wave == wave0 + 1, "endless mode and the victory survive save and load");
+		var free = new ColonySim(); free.StartNew(ColonySim.Difficulty.Normal, endless: true);
+		check(free.Endless && !free.Victory, "a new game can start in Endless mode");
+		// Threat: time and research make swarms stronger, not their number.
+		var th = new ColonySim(); th.StartNew(ColonySim.Difficulty.Normal); th.Countdown = 1e9f; float t0 = th.Threat; // no swarm: the clock alone
+		th.Advance((int)(ColonySim.TicksPerSecond * 60 * ColonySim.ThreatMinutes)); float t1 = th.Threat; th.Researched.Add("era2"); float t2 = th.Threat;
+		check(MathF.Abs(t1 - t0 - 1) < .05f && t2 - t1 >= 2, $"threat rises one level per {ColonySim.ThreatMinutes} minutes and two for a new era ({t0:0.0} → {t1:0.0} → {t2:0.0})");
+		check(ColonySim.Difficulties[ColonySim.Difficulty.Normal].Interval == 300 && ColonySim.Difficulties[ColonySim.Difficulty.Easy].Interval == 420 && ColonySim.Difficulties[ColonySim.Difficulty.Hard].Interval == 240,
+			"swarms come 5 minutes apart on Standard, 7 on Relaxed, 4 on Veteran");
+		// A colony from before the Beacon that had won the 25 swarms continues endlessly.
+		var won = new ColonySim(); won.StartNew(ColonySim.Difficulty.Normal); won.Victory = true; won.Won = true;
+		var oldWon = new ColonySim(); oldWon.Load(won.Save().Replace("\"Version\":4", "\"Version\":3"));
+		check(oldWon.Endless && oldWon.Victory && !oldWon.Won && oldWon.Countdown > 0, "an old save that won the 25 swarms continues endlessly");
 	}
 	// Phase A acceptance (BETA_PLAN): every tool in one colony per difficulty, then save and reload.
 	static void PhaseAAcceptance(Action<bool, string> check)
@@ -398,7 +419,7 @@ static class SimChecks
 		Console.WriteLine("     playthrough " + p.Report());
 		check(p.Stuck == null, $"every planned building could be placed ({p.Stuck ?? "all"})");
 		check(p.Next == p.Steps.Count, $"the scripted player built all {p.Steps.Count} steps ({p.Next})");
-		foreach (var kind in ColonySim.Kinds.Keys) check(p.Upgraded.Contains(kind), $"{kind} was upgraded at least once");
+		foreach (var kind in ColonySim.Kinds.Keys) if (kind != "beacon") check(p.Upgraded.Contains(kind), $"{kind} was upgraded at least once");
 		foreach (var item in ColonySim.AllItems) check(p.OnBelts.Contains(item), $"{item} rode a belt");
 		foreach (var res in ColonySim.Stored) check(play.Produced.GetValueOrDefault(res) > 0 && play.Consumed.GetValueOrDefault(res) > 0, $"{res} was obtained and used ({play.Produced.GetValueOrDefault(res):0} in, {play.Consumed.GetValueOrDefault(res)} out)");
 		check(p.LowestStock >= 0, $"stock never went below zero (lowest {p.LowestStock})");
@@ -412,7 +433,7 @@ static class SimChecks
 		Console.WriteLine($"     max goal: {tp.Maxed.Count}/{ColonySim.Kinds.Count} types at max after {top.Time / 60:0} min (missing {string.Join(",", missing)}); lowest stock {tp.LowestStock}");
 		foreach (var line in tp.Log) if (line.Contains("at max") || line.Contains("running") || line.Contains("no room") || line.Contains("line part")) Console.WriteLine("       " + line);
 		Console.WriteLine($"       stock: {string.Join(" ", ColonySim.Stored.Select(s => s + ":" + top.Stock[s]))} capacity {top.Capacity}");
-		foreach (var kind in ColonySim.Kinds.Keys) check(tp.Maxed.Contains(kind), $"{kind} reached max level ({ColonySim.Kinds[kind].MaxLevel})");
+		foreach (var kind in ColonySim.Kinds.Keys) if (kind != "beacon") check(tp.Maxed.Contains(kind), $"{kind} reached max level ({ColonySim.Kinds[kind].MaxLevel})");
 		check(tp.LowestStock >= 0, "no resource went below zero on the way to max");
 		// Owner: twelve hours was far too long; the scripted player builds more lines (and pauses what is overstocked).
 		check(tp.LinesBuilt >= 12, $"the scripted player built extra production lines ({tp.LinesBuilt})");
@@ -421,11 +442,11 @@ static class SimChecks
 		var real = new ColonySim(); real.SeedFromLayout(); real.SetTrees(grove);
 		// (Playing to win: the plain build-everything player held only by repairing mid-fight, which repair now forbids.)
 		var rp = new Playthrough(real, -40, 41) { Survive = true };
-		rp.Play(ColonySim.PrepSeconds + 10 * (ColonySim.IntervalSeconds + 150)); // the clock waits while a swarm is on the island
+		rp.Play(ColonySim.PrepSeconds + 10 * (real.Rule.Interval + 150)); // the clock waits while a swarm is on the island
 		Console.WriteLine("     with swarms " + rp.Report());
 		check(!real.Lost && real.Wave >= 10, $"the scripted player survives ten swarms (swarm {real.Wave}, lost {real.Lost}, {real.Buildings.Count} buildings)");
-		rp.Play(16 * ColonySim.IntervalSeconds + 300); // the rest of the campaign, reported (balance information, not a pass condition)
-		Console.WriteLine($"     full campaign: swarm {real.Wave} of {ColonySim.FinalWave}, won {real.Won}, lost {real.Lost}, {real.Buildings.Count} buildings, {real.Time:0} s");
+		rp.Play(16 * real.Rule.Interval + 300); // more swarms, reported (balance information, not a pass condition)
+		Console.WriteLine($"     hero colony: swarm {real.Wave}, threat {real.Threat:0.0}, lost {real.Lost}, {real.Buildings.Count} buildings, {real.Time:0} s");
 		// Playing to win (owner, 29 Nov 2026, after watching the bot lose at swarm 14: "why is no proper production built to
 		// get more defence"): fortifying each swarm's approach, sawmills at the groves for wood, gear lines for ammunition.
 		// Groves scattered over the island as in the game (kept off the deposits and the building ground).
@@ -533,18 +554,20 @@ static class SimChecks
 		// is reported (balance information: the bot is no expert).
 		foreach (var level in new[] { ColonySim.Difficulty.Easy, ColonySim.Difficulty.Normal, ColonySim.Difficulty.Hard })
 		{
+			if (Environment.GetEnvironmentVariable("IRONHAVEN_CAMPAIGN") is { Length: > 0 } only && only != level.ToString()) continue; // a pacing run of one level
 			var win = new ColonySim(); win.StartNew(level); win.SetTrees(forest);
 			var wp = new Playthrough(win, -40, 41) { Survive = true };
-			wp.Play(win.Rule.Prep + ColonySim.FinalWave * (win.Rule.Interval + 150)); // the clock waits while a swarm is on the island
+			wp.Play(CampaignHours * 3600); // the campaign: research the tree, build and raise the Great Beacon
 			var hq = win.Buildings.Find(b => b.Kind.Role == ColonySim.Role.Hq);
-			Console.WriteLine($"     {level} from a new game: swarm {win.Wave}, won {win.Won}, {wp.TurretsBuilt} turrets, {wp.WallsBuilt} barricades, {wp.LinesBuilt} lines, plan {wp.Next}/{wp.Steps.Count}, lighthouse {hq?.Hp ?? 0:0} HP, {win.Time:0} s");
+			foreach (var m in wp.Milestones) Console.WriteLine($"       {level} {m}");
+			Console.WriteLine($"     {level} from a new game: {win.Time / 3600:0.0} h, swarm {win.Wave}, threat {win.Threat:0.0}, won {win.Won}, {wp.TurretsBuilt} turrets, {wp.WallsBuilt} barricades, {wp.LinesBuilt} lines, plan {wp.Next}/{wp.Steps.Count}, lighthouse {hq?.Hp ?? 0:0} HP, {win.Time:0} s");
 			if (level == ColonySim.Difficulty.Normal)
 			{
 				// First steps: every goal is met by a won game (the player sees them complete in order).
 				check(Objectives.Progress(win).done == Objectives.Goals.Count, $"every first-steps goal is met in a won game ({Objectives.Progress(win).done}/{Objectives.Goals.Count})");
 			}
 			if (level == ColonySim.Difficulty.Hard) continue;
-			check(win.Won, $"{level}: the scripted player wins a new game, all {ColonySim.FinalWave} swarms (swarm {win.Wave}, lost {win.Lost})");
+			check(win.Won, $"{level}: the scripted player wins a new game: it researches the tree and raises the Great Beacon ({win.Time / 3600:0.0} h, swarm {win.Wave}, lost {win.Lost})");
 			check(wp.Next == wp.Steps.Count && wp.TurretsBuilt >= 20 && wp.LinesBuilt >= 6, $"{level}: it built its whole plan, the defence and the production behind it ({wp.TurretsBuilt} turrets, {wp.LinesBuilt} lines)");
 		}
 		// Save and load (owner: every menu button must work): a colony mid-swarm comes back the same.

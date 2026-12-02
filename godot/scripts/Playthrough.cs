@@ -102,7 +102,10 @@ public class Playthrough
 		return best;
 	}
 
-	public bool Done => Next >= Steps.Count && Upgraded.Count >= ColonySim.Kinds.Count;
+	// The Great Beacon (Role.Project) is the campaign goal, raised by RaiseBeacon, not one of the types to build and max.
+	static readonly int Ordinary = CountOrdinary();
+	static int CountOrdinary() { int n = 0; foreach (var k in ColonySim.Kinds.Values) if (k.Role != ColonySim.Role.Project) n++; return n; }
+	public bool Done => Next >= Steps.Count && Upgraded.Count >= Ordinary;
 
 	// One check per simulated second: build the next step when affordable, then upgrade one of each kind.
 	public void Tick()
@@ -176,7 +179,7 @@ public class Playthrough
 	// an upgrade costs more of a resource than storage can hold.
 	public bool MaxGoal;
 	public readonly HashSet<string> Maxed = new();
-	public bool MaxDone => Maxed.Count >= ColonySim.Kinds.Count;
+	public bool MaxDone => Maxed.Count >= Ordinary;
 	static readonly string[] MaxOrder =
 	{
 		"sawmill", "drill", "smelter", "assembler", "foundry", "copperDrill", "circuitLab", "componentFactory", "coalMine", "generator",
@@ -299,10 +302,15 @@ public class Playthrough
 		// Enough of a product to build and fight with; beyond it the machine waits and its plates go elsewhere.
 		// (The max-level test climbs to prices beyond that, so it keeps the old Stockpile.)
 		int cap = MaxGoal ? Stockpile : Math.Min(600, Math.Max(100, Sim.Capacity / 5));
+		var bc = Sim.Has("beacon") ? Sim.Buildings.Find(o => o.Kind.Id == "beacon") : null;
+		var beaconNeed = !Sim.Has("beacon") ? null : bc == null ? CostTable(ColonySim.Kinds["beacon"].Cost) : bc.Level < bc.Kind.MaxLevel ? ColonySim.UpgradeCost(bc) : null;
 		foreach (var b in Sim.Buildings)
 			if (b.Kind.Role == ColonySim.Role.Machine && b.Kind.Id is not ("smelter" or "researchOffice"))
 			{
-				bool full = Sim.Stock[b.Kind.Recipes[0].Output] > cap;
+				string output = b.Kind.Recipes[0].Output;
+				// Once the Great Beacon is researched, each late good may pile up to what its next stage asks for.
+				int keep = beaconNeed != null && beaconNeed.TryGetValue(output, out int need) ? Math.Max(cap, need + 100) : cap;
+				bool full = Sim.Stock[output] > keep;
 				if (full != b.Paused) Sim.TogglePause(b.Id);
 			}
 	}
@@ -365,14 +373,14 @@ public class Playthrough
 	bool Guard()
 	{
 		int side = Sim.Hostiles.Count > 0 ? Sim.WaveSide : Sim.SwarmSide;
-		int wave = Sim.Hostiles.Count > 0 ? Sim.Wave : Sim.Wave + 1;
+		int wave = Sim.Hostiles.Count > 0 ? Sim.SwarmLevel : NextLevel(0);
 		return GuardSide(side, wave);
 	}
 	// With the economy built and stock piling up (headless runs: 6600 wood and plates idle while turrets fell), the
 	// player fortifies the approach after this one and makes the existing guns stronger.
 	bool Reinforce()
 	{
-		int next = Sim.Hostiles.Count > 0 ? Sim.SwarmSide : (Sim.SwarmSide + 3) % 8, wave = Sim.Hostiles.Count > 0 ? Sim.Wave + 1 : Sim.Wave + 2;
+		int next = Sim.Hostiles.Count > 0 ? Sim.SwarmSide : (Sim.SwarmSide + 3) % 8, wave = NextLevel(Sim.Hostiles.Count > 0 ? 0 : 1);
 		if (GuardSide(next, wave)) return true;
 		if (Sim.Stock["wood"] < Sim.Capacity / 3 || Sim.Stock["plate"] < Sim.Capacity / 3) return false;
 		ColonySim.Building weakest = null;
@@ -384,7 +392,6 @@ public class Playthrough
 	}
 	bool GuardSide(int side, int wave)
 	{
-		if (wave > ColonySim.FinalWave) return false;
 		var (fx, fz, fr) = Front(side);
 		float a = ColonySim.SideBearing[side], ux = MathF.Cos(a), uz = MathF.Sin(a);
 		// Firepower already covering the front.
@@ -450,7 +457,7 @@ public class Playthrough
 	int coreRing;
 	bool Core()
 	{
-		int wave = Math.Max(1, Sim.Wave);
+		int wave = Math.Max(1, Math.Max(Sim.SwarmLevel, Sim.Wave > 0 ? (int)Sim.Threat : 0));
 		int want = Math.Min(20, 4 + wave * 2 / 3), have = 0;
 		foreach (var b in Sim.Buildings) if (b.Kind.Role == ColonySim.Role.Turret && b.X * b.X + b.Z * b.Z <= 12 * 12) have++;
 		if (have >= want) return false;
@@ -481,6 +488,8 @@ public class Playthrough
 		}
 		return false;
 	}
+	// The threat level a coming swarm will land with: `later` swarms after the next one.
+	int NextLevel(int later) => Math.Max(1, (int)MathF.Floor(Sim.Threat + (MathF.Max(0, Sim.Countdown) + later * Sim.Rule.Interval) / 60f / ColonySim.ThreatMinutes));
 	bool Affordable(string kind) { if (Sim.ResearchLock(kind) != null) return false; foreach (var (item, n) in ColonySim.Kinds[kind].Cost) if (Sim.Stock[item] < n + (item == "gear" ? 40 : 0)) return false; return true; }
 	// A barricade line three tiles in front of the guns and a lamp behind them, once.
 	void Fortify(int side, int fx, int fz, float ux, float uz, float half)
@@ -500,20 +509,70 @@ public class Playthrough
 	// ---------- research (owner-approved design, 2 Dec 2026) ----------
 	// Once gears are made, a Research office goes up with its back on the lighthouse (it draws from storage), and the
 	// player keeps one research queued: what a blocked step needs first, otherwise the next in a fixed order.
-	public static readonly string[] ResearchOrder = { "steelmaking", "electrics", "bridges", "coalPower", "components", "artillery", "storage", "era2", "pulse", "era3" };
-	public static readonly (int X, int Z, int Dir)[] OfficeSpots = { (-3, 0, 2), (0, 4, 1), (-4, 4, 2), (-4, -4, 2) };
+	public static readonly string[] ResearchOrder = { "steelmaking", "electrics", "bridges", "coalPower", "components", "artillery", "storage", "era2", "pulse", "era3", "beacon" };
+	// Office spots with their back on the lighthouse or a copper-street warehouse (an office is built only where its back
+	// touches storage, so it draws its goods without belts).
+	public static readonly (int X, int Z, int Dir)[] OfficeSpots = { (-3, 0, 2), (46, -14, 1), (75, -14, 1), (46, -22, 3), (64, -22, 3), (75, -22, 3), (55, -22, 3) };
+	public readonly List<string> Milestones = new(); // research done and Beacon stages, with the time (the pacing check reads them)
 	public int Discoveries => Sim.Researched.Count;
+	int heardResearch;
 	void Study()
 	{
 		if (!Sim.ResearchRules) return;
-		if (!Sim.Buildings.Exists(b => b.Kind.Id == "researchOffice") && Sim.Buildings.Exists(b => b.Kind.Id == "assembler"))
+		if (Sim.Researched.Count != heardResearch) { heardResearch = Sim.Researched.Count; Milestones.Add($"{Sim.Time / 60,5:0} min: research {heardResearch} done (threat {Sim.Threat:0.0}, swarm {Sim.Wave})"); }
+		// More offices as the tree deepens: one at first, up to four once tier II is under way; upgraded in the calm.
+		var offices = Sim.Buildings.FindAll(b => b.Kind.Id == "researchOffice");
+		int want = Sim.Has("coalPower") ? 4 : Sim.Has("steelmaking") ? 2 : 1;
+		if (offices.Count < want && Sim.Buildings.Exists(b => b.Kind.Id == "assembler"))
 			foreach (var (x, z, dir) in OfficeSpots)
 			{
 				if (Sim.Blocker("researchOffice", x, z) != null) continue;
+				var (bx, bz) = ColonySim.Edge(x, z, 3, (dir + 2) % 4);
+				if (Sim.At(bx, bz) is not { Kind.Role: ColonySim.Role.Storage or ColonySim.Role.Hq }) continue;
 				if (Sim.Build("researchOffice", x, z, dir) == null) Log.Add($"{Sim.Time,7:0}s built researchOffice at {x},{z}");
 				break;
 			}
+		if (Sim.Hostiles.Count == 0 && Sim.Has("era2") && offices.Count > 0)
+		{
+			var slow = offices[0]; foreach (var o in offices) if (o.Level < slow.Level) slow = o;
+			bool spare = true; foreach (var (item, n) in ColonySim.UpgradeCost(slow)) if (Sim.Stock[item] < n + Sim.Capacity / 3) spare = false;
+			if (spare && slow.Level < Sim.LevelCap(slow.Kind)) Sim.Upgrade(slow.Id);
+		}
 		if (Sim.ResearchQueue.Count == 0) foreach (var id in ResearchOrder) if (!Sim.Has(id)) { Want(id); break; }
+		RaiseBeacon(); Status();
+	}
+	// The campaign goal: once researched, the Great Beacon goes up inside the defence and is raised stage by stage in the
+	// calm, with more storage whenever a stage costs more than storage holds.
+	static readonly (int X, int Z)[] BeaconSpots = { (-12, 12), (12, 12), (-12, -14), (14, -12), (-18, 0), (20, 4), (0, 18), (0, -20) };
+	static Dictionary<string, int> CostTable((string Item, int Count)[] cost) { var d = new Dictionary<string, int>(); foreach (var (i, n) in cost) d[i] = n; return d; }
+	int heardStage; string beaconNote = ""; float nextStatus = 1800;
+	// Every half hour of play a status line for the pacing report: threat, stock of the late goods, the Beacon.
+	void Status()
+	{
+		if (Sim.Time < nextStatus) return; nextStatus += 1800;
+		var bc = Sim.Buildings.Find(b => b.Kind.Id == "beacon");
+		Milestones.Add($"{Sim.Time / 60,5:0} min: status threat {Sim.Threat:0.0}, swarm {Sim.Wave}, {Sim.Hostiles.Count} ashore, plate {Sim.Stock["plate"]} steel {Sim.Stock["steel"]} circuit {Sim.Stock["circuit"]} module {Sim.Stock["module"]} of {Sim.Capacity}, offices {Sim.Buildings.FindAll(b => b.Kind.Id == "researchOffice").Count}, beacon {(bc == null ? "none" : $"stage {bc.Level} {bc.Hp:0} HP")} {beaconNote}");
+	}
+	void RaiseBeacon()
+	{
+		if (!Sim.Has("beacon") || !Sim.ResearchRules) return;
+		var beacon = Sim.Buildings.Find(b => b.Kind.Id == "beacon");
+		if (beacon == null)
+		{
+			foreach (var (x, z) in BeaconSpots)
+			{
+				if (Sim.Blocker("beacon", x, z) != null) continue;
+				foreach (var (item, n) in ColonySim.Kinds["beacon"].Cost) if (n > Sim.Capacity) { MoreStorage(); return; }
+				if (Sim.Build("beacon", x, z, 0) == null) { Log.Add($"{Sim.Time,7:0}s built the Great Beacon at {x},{z}"); Milestones.Add($"{Sim.Time / 60,5:0} min: Great Beacon stage 1 (threat {Sim.Threat:0.0}, swarm {Sim.Wave})"); heardStage = 1; }
+				return;
+			}
+			return;
+		}
+		if (beacon.Hp < ColonySim.MaxHp(beacon) * .8f) Sim.Repair(beacon.Id);
+		if (Sim.Hostiles.Count > 0) return;
+		foreach (var (item, n) in ColonySim.UpgradeCost(beacon)) if (n > Sim.Capacity) { MoreStorage(); return; }
+		var refused = Sim.Upgrade(beacon.Id); if (refused != null) beaconNote = refused;
+		if (refused == null && beacon.Level != heardStage) { heardStage = beacon.Level; Milestones.Add($"{Sim.Time / 60,5:0} min: Great Beacon stage {beacon.Level} (threat {Sim.Threat:0.0}, swarm {Sim.Wave})"); }
 	}
 	void Want(string id)
 	{
@@ -573,10 +632,10 @@ public class Playthrough
 	public string Report()
 	{
 		var missingBelt = new List<string>(); foreach (var i in ColonySim.AllItems) if (!OnBelts.Contains(i)) missingBelt.Add(i);
-		var notUpgraded = new List<string>(); foreach (var k in ColonySim.Kinds.Keys) if (!Upgraded.Contains(k)) notUpgraded.Add(k);
+		var notUpgraded = new List<string>(); foreach (var k in ColonySim.Kinds.Keys) if (!Upgraded.Contains(k) && ColonySim.Kinds[k].Role != ColonySim.Role.Project) notUpgraded.Add(k);
 		var unspent = new List<string>(); foreach (var s in ColonySim.Stored) if (Sim.Consumed.GetValueOrDefault(s) == 0) unspent.Add(s);
 		var unmade = new List<string>(); foreach (var s in ColonySim.Stored) if (Sim.Produced.GetValueOrDefault(s) == 0) unmade.Add(s);
-		return $"after {Sim.Time:0} s: built {Next}/{Steps.Count}, upgraded {Upgraded.Count}/{ColonySim.Kinds.Count}" +
+		return $"after {Sim.Time:0} s: built {Next}/{Steps.Count}, upgraded {Upgraded.Count}/{Ordinary}" +
 			$" (missing {string.Join(",", notUpgraded)}); items not seen on belts: {string.Join(",", missingBelt)}; never produced: {string.Join(",", unmade)};" +
 			$" never spent: {string.Join(",", unspent)}; lowest stock {LowestStock}; stuck: {Stuck ?? "none"}; swarm {Sim.Wave}, lost {Sim.Lost}";
 	}

@@ -30,7 +30,7 @@ public partial class Hud
 		var logo = L("IRONHAVEN", display, 104, BrassHi);
 		logo.AddThemeConstantOverride("outline_size", 8); logo.AddThemeColorOverride("font_outline_color", PlateLo);
 		column.AddChild(logo);
-		column.AddChild(L("Build a harbour industry. Hold the lighthouse through 25 swarms.", text, 20, Ink));
+		column.AddChild(L("Build a harbour industry. Research, hold the lighthouse and light the Great Beacon.", text, 20, Ink));
 		column.AddChild(new Control { CustomMinimumSize = new Vector2(0, 26) });
 
 		titleMain = new VBoxContainer(); titleMain.AddThemeConstantOverride("separation", 10); column.AddChild(titleMain);
@@ -56,6 +56,8 @@ public partial class Hud
 			var action = "start:" + level; start.Pressed += () => OnAction?.Invoke(action); c.AddChild(start);
 		}
 		// Tutorial on or off for the game about to start (owner, 2 Dec 2026), remembered between launches.
+		// Campaign or Endless (owner-approved design §4.2, 2 Dec 2026).
+		modeButton = TitleButton("", "endlessToggle", null); modeButton.CustomMinimumSize = new Vector2(420, 44); modeButton.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin; column.AddChild(modeButton);
 		tutorialButton = TitleButton("", "tutorialToggle", null); tutorialButton.CustomMinimumSize = new Vector2(420, 44); tutorialButton.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin; column.AddChild(tutorialButton);
 		loadingLabel = L("Loading the harbour…", display, 34, BrassHi); loadingLabel.Visible = false; column.AddChild(loadingLabel);
 		var back = TitleButton("‹ Back", "titleBack", null); back.CustomMinimumSize = new Vector2(160, 40); back.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin; column.AddChild(back); backButton = back;
@@ -65,7 +67,7 @@ public partial class Hud
 		version.OffsetLeft = -260; version.OffsetRight = -24; version.OffsetTop = -40; version.OffsetBottom = -16;
 		titleLayer.AddChild(version);
 	}
-	Button backButton, tutorialButton; Label loadingLabel;
+	Button backButton, tutorialButton, modeButton; Label loadingLabel;
 
 	Button TitleButton(string label, string action, VBoxContainer into)
 	{
@@ -81,7 +83,8 @@ public partial class Hud
 		if (!View.TitleOpen) return;
 		bool main = View.TitleStep == "main";
 		bool loading = View.TitleStep == "loading";
-		titleMain.Visible = main; titleDifficulty.Visible = backButton.Visible = tutorialButton.Visible = !main && !loading;
+		titleMain.Visible = main; titleDifficulty.Visible = backButton.Visible = tutorialButton.Visible = modeButton.Visible = !main && !loading;
+		modeButton.Text = View.EndlessPick ? "   Mode:  Endless · no goal, the swarms never stop" : "   Mode:  Campaign · research the tree and light the Great Beacon";
 		loadingLabel.Visible = loading;
 		tutorialButton.Text = View.TutorialPick ? "   Tutorial for new players:  ON" : "   Tutorial for new players:  OFF";
 		continueButton.Visible = View.HasSave;
