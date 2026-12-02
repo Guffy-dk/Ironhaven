@@ -23,8 +23,8 @@ public partial class HarbourSlice
 		"Then gears for ammunition, and guns before the first swarm lands.\n\n" +
 		"The game is paused while a card is open. You can build while paused, and Space pauses or resumes at any time.";
 	public static readonly string EndBody =
-		"You have a working harbour. Keep it growing: copper (north-east) and coal (south) lead to steel, circuits and " +
-		"stronger guns, and warehouses raise storage. The First steps panel keeps showing the next goal.";
+		"You have a working harbour and have held your first swarm. The panel on the left now shows harbour goals: " +
+		"more storage, upgrades, copper, circuits, steel and light, one step at a time, each toward stronger defences.";
 
 	// A ring and a label on the ground where the tutorial suggests building; gone once that step is done.
 	MeshInstance3D markRing; Label3D markLabel; int markX, markZ;
@@ -51,7 +51,7 @@ public partial class HarbourSlice
 		if (markRing != null && (!colony.Tutorial || goal != colony.TutorialShown || sim.At(markX, markZ) is { } built && built.Kind.Role != ColonySim.Role.Belt))
 			markRing.Visible = markLabel.Visible = false; // also once something is built on it
 		if (!colony.Tutorial) { colony.CoachCard = null; return; }
-		int want = colony.TutorialShown == -2 ? TutorialIntro : goal < 0 || goal >= Objectives.Goals.Count - 1 ? TutorialEnd : goal;
+		int want = colony.TutorialShown == -2 ? TutorialIntro : !Objectives.IsFirstStep(goal) ? TutorialEnd : goal;
 		// The welcome card waits for its button; a step card gives way as soon as the player finishes the step.
 		if (colony.TutorialShown == TutorialIntro && colony.CoachOpen) want = TutorialIntro;
 		if (want != colony.TutorialShown)
@@ -63,7 +63,7 @@ public partial class HarbourSlice
 			else
 			{
 				var g = Objectives.Goals[want];
-				colony.CoachStep = $"TUTORIAL · STEP {want + 1} OF {Objectives.Goals.Count - 1}";
+				colony.CoachStep = $"TUTORIAL · STEP {want + 1} OF {Objectives.FirstSteps}";
 				colony.CoachTitle = g.Title; colony.CoachBody = g.Why; colony.CoachOk = "Got it"; // the hint stays in the small First steps panel
 				if (g.Tab != null) colony.ActiveTab = g.Tab;
 				// Cut wood: the opening view has no trees in reach, so the camera goes to the nearest good grove.
@@ -94,7 +94,7 @@ public partial class HarbourSlice
 				}
 			}
 		}
-		colony.CoachCard = want >= 0 && want < Objectives.Goals.Count ? Objectives.Goals[want].Card : null;
+		colony.CoachCard = Objectives.IsFirstStep(want) ? Objectives.Goals[want].Card : null;
 	}
 
 	// Coach card buttons: "coachOk" closes the card and lets the game run; "coachSkip" ends the tutorial.

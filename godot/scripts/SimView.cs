@@ -314,6 +314,7 @@ public partial class HarbourSlice
 	};
 
 	// Fill the HUD's ColonyView from the simulation (belts are left out: a badge per belt tile would bury the map).
+	int goalsMet = -1;
 	void FillView()
 	{
 		// Delivered per minute, over the last minute (or since the start).
@@ -336,8 +337,12 @@ public partial class HarbourSlice
 		colony.GameOver = sim.Won || sim.Lost; colony.GameWon = sim.Won;
 		UpdateGroup();
 		var (goal, met) = Objectives.Progress(sim);
-		if (met > colony.GoalDone && colony.GoalCount > 0 && simTime > 1) Sfx("goal"); // a goal met chimes (not on load)
-		colony.GoalCount = Objectives.Goals.Count; colony.GoalDone = met; colony.GoalIndex = goal;
+		if (goalsMet >= 0 && met > goalsMet) Sfx("goal"); // a goal met chimes (not on load)
+		goalsMet = met; bool first = goal < 0 ? false : Objectives.IsFirstStep(goal);
+		// Two chapters: the first steps (the tutorial), then the harbour goals, each counted on its own.
+		colony.GoalChapter = first ? "FIRST STEPS" : "HARBOUR GOALS";
+		colony.GoalCount = first ? Objectives.FirstSteps : Objectives.Goals.Count - Objectives.FirstSteps;
+		colony.GoalDone = first ? Math.Min(met, Objectives.FirstSteps) : Math.Max(0, met - Objectives.FirstSteps); colony.GoalIndex = goal;
 		colony.GoalTitle = goal < 0 ? null : Objectives.Goals[goal].Title; colony.GoalHint = goal < 0 ? null : Objectives.Goals[goal].Hint;
 		UpdateTutorial(goal);
 		var played = TimeSpan.FromSeconds(sim.Time);

@@ -220,3 +220,7 @@ in order; keep each step committed and logged below so a later session can resum
   Settings (menu and title): Sound 33 / 66 / 100 % / Off, remembered in settings.cfg. Checked: SimChecks 232/0 (each
   sound audible, ≤0.9 peak, ends silent; falloff), `--uitest` 31/31 (volume cycle mutes the bus; the horn plays when a
   swarm lands). **Not heard by a person yet** — the owner should judge the sounds. Music is still B1.
+- **2 Dec — Phase 0 fix 4 done (Claude): harbour goals.** After the 7 first steps (the tutorial ends after the first
+  swarm) the left panel becomes "HARBOUR GOALS · n/8": Raise storage (warehouse), Upgrade a machine, Mine copper,
+  Make circuits, Make steel, Light the approach (lamp), Hold ten swarms, Hold all 25 swarms. Each has a concrete hint and
+  a why-text; a met goal chimes. SimChecks 236/0 (the bot meets all 15 goals in a won Standard game), `--uitest` 31/31.

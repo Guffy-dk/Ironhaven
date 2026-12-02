@@ -24,7 +24,7 @@ public partial class Hud
 		}
 		goalPanel.Visible = View.ShowGoals && View.GoalTitle != null && !(View.Tutorial && View.CoachOpen); // the coach card says it already
 		if (!goalPanel.Visible) return;
-		goalHead.Text = $"FIRST STEPS · {View.GoalDone}/{View.GoalCount}";
+		goalHead.Text = $"{View.GoalChapter} · {View.GoalDone}/{View.GoalCount}";
 		goalBar.Value = View.GoalCount == 0 ? 0 : (double)View.GoalDone / View.GoalCount;
 		goalTitle.Text = View.GoalTitle; goalHint.Text = View.GoalHint;
 	}

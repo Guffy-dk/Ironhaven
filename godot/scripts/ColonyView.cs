@@ -60,7 +60,7 @@ public class ColonyView
 	// First steps (onboarding): the current goal, its hint, and progress; hidden by the player or once all are met.
 	// Tutorial (Tutorial.cs): chosen on the difficulty screen; one coach card per first-steps goal.
 	public bool Tutorial, TutorialPick = true, CoachOpen; public int TutorialShown = -2; public string CoachStep, CoachTitle, CoachBody, CoachOk, CoachCard;
-	public bool ShowGoals; public string GoalTitle, GoalHint; public int GoalDone, GoalCount, GoalIndex;
+	public bool ShowGoals; public string GoalTitle, GoalHint, GoalChapter = "FIRST STEPS"; public int GoalDone, GoalCount, GoalIndex;
 	public List<int> Group = new();
 	public record GroupLine(string Kind, string Name, string Icon, int Count, int Paused, int Damaged);
 	public List<GroupLine> GroupLines = new();

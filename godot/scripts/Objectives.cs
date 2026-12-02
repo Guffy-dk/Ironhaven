@@ -40,9 +40,37 @@ public static class Objectives
 		new("Hold the first swarm", "Light slows hostiles: Auto light follows the swarm, L aims the beam. Repair (X) after a fight.",
 			s => s.Wave >= 2 || s.Wave == 1 && s.Hostiles.Count == 0,
 			Why: "When the swarm lands, the lighthouse beam slows what it lights. Watch your guns, and after the fight repair what was hit (X, Repair card).", Tab: "defense", Card: null),
-		new("Grow the harbour", "Copper (north-east field) and coal (south) lead to steel, circuits and stronger turrets. Warehouses raise storage. Hold all 25 swarms.",
+		// Chapter 2: harbour goals (beta plan Phase 0, 2 Dec 2026). A novice who finished the first steps had nothing to aim
+		// for: storage sat full from minute five and the only goal left was "hold all 25 swarms". These lead through the
+		// mid game one concrete step at a time.
+		new("Raise storage", "V → Warehouse (3). Storage holds 500 of each item and fills within minutes; what does not fit is lost. A warehouse adds 200 of every item.",
+			s => Count(s, "warehouse") > 0,
+			Why: "Your storage is nearly full: past 500 of an item, the rest is lost. A warehouse (V → 3) adds room for 200 more of everything, and machines with their back against it draw from storage.", Tab: "logistics", Card: "warehouse"),
+		new("Upgrade a machine", "Click a drill or smelter and press U. Each level works 25 % faster; the top bar's + rate shows the gain.",
+			s => s.Buildings.Exists(b => b.Kind.Role is ColonySim.Role.Extractor or ColonySim.Role.Machine && b.Level >= 2),
+			Why: "More machines are not the only way to grow: select a drill or smelter and press U. Each level makes it 25 % faster for a few plates and gears.", Tab: "production"),
+		new("Mine copper", "Z → Copper drill (2) on the green field north-east of the lighthouse; belt its ore into a smelter and the copper on into storage.",
+			s => s.Produced.GetValueOrDefault("copper") >= 20,
+			Why: "Copper makes circuits, and circuits buy the stronger guns. Put a copper drill (Z → 2) on the green field north-east of the lighthouse and belt it to a smelter, as you did with iron.", Tab: "production", Card: "copperDrill"),
+		new("Make circuits", "Z → Circuit assembler (8): 2 copper + 1 plate make a circuit. Put its back against a warehouse or the lighthouse.",
+			s => s.Produced.GetValueOrDefault("circuit") >= 10,
+			Why: "A circuit assembler (Z → 8) with its back against storage turns 2 copper and a plate into a circuit. It only draws while storage holds over 100 of an item, so building never runs dry. Mortars and pulse turrets need circuits.", Tab: "production", Card: "circuitLab"),
+		new("Make steel", "Z → Steel foundry (7): 3 plates make steel, drawn from storage like the assembler.",
+			s => s.Produced.GetValueOrDefault("steel") >= 10,
+			Why: "Steel (Z → 7, Steel foundry, 3 plates each) buys coal mines, coal generators and mortars. Give it its own iron line so your plates keep rising.", Tab: "production", Card: "foundry"),
+		new("Light the approach", "C → Harbor lamp (3) where the swarm lands. Lit hostiles walk slower and guns see them further away.",
+			s => Count(s, "lamp") > 0,
+			Why: "Light is a weapon here: lit hostiles slow down and turrets reach them sooner. Put a harbor lamp (C → 3) beside the guns on the side the swarm panel names.", Tab: "power", Card: "lamp"),
+		new("Hold ten swarms", "Swarms grow every time. Mortars hit groups, barricades hold hostiles in your guns' reach, and upgrades make guns hit harder.",
+			s => s.Wave >= 11 || s.Wave == 10 && s.Hostiles.Count == 0,
+			Why: "Each swarm is bigger than the last. Mortars (X → 3) hit whole groups, barricades (X → 5) hold hostiles where your guns reach, and every gun upgrade adds 10 % damage.", Tab: "defense", Card: "mortar"),
+		new("Hold all 25 swarms", "Coal (south) feeds coal generators and steel lines; components buy pulse turrets. Keep growing the harbour until swarm 25 falls.",
 			s => s.Won),
 	};
+
+	// The first steps (the tutorial covers these); the rest are the harbour goals.
+	public const int FirstSteps = 7;
+	public static bool IsFirstStep(int index) => index >= 0 && index < FirstSteps;
 
 	// The first goal not yet met (or -1 when all are), and how many are done.
 	public static (int index, int done) Progress(ColonySim s)

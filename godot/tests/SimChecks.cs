@@ -144,6 +144,13 @@ static class SimChecks
 		// Tutorial (owner, 2 Dec 2026): every step but the last explains why, and the opening order is sawmill, then drill.
 		check(Objectives.Goals.GetRange(0, Objectives.Goals.Count - 1).TrueForAll(g => !string.IsNullOrEmpty(g.Why) && g.Tab != null), "every tutorial step says why and which tab to open");
 		check(Objectives.Goals[0].Card == "sawmill" && Objectives.Goals[1].Card == "drill", "the tutorial starts with a sawmill, then an iron drill");
+		// Harbour goals (beta plan Phase 0): after the first steps, concrete mid-game goals instead of one vague line; the
+		// tutorial ends after the first swarm, every highlighted card is a real building, and the last goal is the campaign.
+		check(Objectives.Goals[Objectives.FirstSteps - 1].Title == "Hold the first swarm" && Objectives.Goals[Objectives.FirstSteps].Title == "Raise storage", "the first steps end with the first swarm; the harbour goals start with storage");
+		check(Objectives.Goals.Count - Objectives.FirstSteps >= 7, $"there are at least 7 harbour goals ({Objectives.Goals.Count - Objectives.FirstSteps})");
+		check(Objectives.Goals.TrueForAll(g => g.Card == null || ColonySim.Kinds.ContainsKey(g.Card)), "every goal's highlighted card is a building in the game");
+		var full = new ColonySim(); full.StartNew(ColonySim.Difficulty.Normal); full.Build("warehouse", 20, 20, 0);
+		check(Objectives.Goals[Objectives.FirstSteps].Done(full) && !Objectives.Goals[^1].Done(full), "a warehouse meets Raise storage; only a victory meets the last goal");
 		var woods = new ColonySim(); woods.StartNew(ColonySim.Difficulty.Normal); woods.SetTrees(grove);
 		var spot = woods.SawmillSpot(-40, 30);
 		check(spot is { } sp && woods.Blocker("sawmill", sp.x, sp.z) == null && woods.TreesNear(sp.x, sp.z) >= 4, $"the tutorial finds a free sawmill spot with 4+ trees in reach ({spot})");

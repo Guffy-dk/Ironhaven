@@ -194,3 +194,11 @@ test('tutorial for new players, skippable (owner, 2 Dec 2026)',async()=>{
  assert.match(hud,/coach \? Sea/,'the build card for the step is highlighted');assert.match(obj,/build a sawmill \(Z → 6\)/);
  assert.match(view,/colony\.TitleStep = "loading"/,'starting a game says it is loading');
 });
+
+test('Phase 0: harbour goals follow the first steps; the tutorial covers only the first steps',async()=>{
+ const obj=await read('godot/scripts/Objectives.cs'),tut=await read('godot/scripts/Tutorial.cs'),goals=await read('godot/scripts/HudGoals.cs');
+ for(const t of ['Raise storage','Upgrade a machine','Mine copper','Make circuits','Make steel','Light the approach','Hold ten swarms','Hold all 25 swarms'])assert.ok(obj.includes(`new("${t}"`),`goal ${t}`);
+ assert.match(obj,/public const int FirstSteps = 7;/);
+ assert.match(tut,/!Objectives\.IsFirstStep\(goal\) \? TutorialEnd/,'the tutorial ends after the first swarm');
+ assert.match(goals,/View\.GoalChapter/,'the panel names its chapter');
+});
