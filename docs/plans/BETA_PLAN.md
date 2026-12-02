@@ -232,3 +232,11 @@ in order; keep each step committed and logged below so a later session can resum
   circuit cards. Known gap: production totals are not saved, so after a reload a card can lock again until its material
   reappears, and goals counted from production restart (pre-existing; for B3 saves). SimChecks 239/0, node 49/49 (the fix-4 commit had left one node check naming the old last goal; corrected here),
   `--uitest` 31/31; checked in a new-game frame.
+- **2 Dec — Phase 0 replay and compare (Claude, real-time autoplay, not hand play):** before, fight frames showed only
+  damage numbers over a fence; now every hostile behind it carries a red chevron, the banner jumps to the fight, and the
+  minimap shows the north-coast fight (red dots, grey barricade line, landing ring, view frame). New-game frame: locked
+  cards dimmed, panel "FIRST STEPS · 0/7". fps unchanged (≈25 at a swarm landing at 4×, 40-53 calm).
+  **Phase 0 is not passed:** its gate is a person finding a 30-minute session clear and enjoyable. **Next session:**
+  (1) hand play 30-45 min on Standard + 15 min Relaxed once "Ironhaven Dev" is granted, listening to the sounds and
+  following the harbour goals; (2) log and fix what that shows (likely next: belt route preview A2 pulled forward,
+  storage overflow feedback, sparse trees near the start); (3) only then Phase A.

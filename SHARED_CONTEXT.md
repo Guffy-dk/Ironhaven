@@ -191,6 +191,20 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-02 07:30 CET — Claude Code — beta plan Phase 0: five fixes from frames and a novice probe (scheduled run)
+
+- **Scheduled task `ironhaven-beta-start`** (owner, 1 Dec 2026). **Hand play was blocked:** in a scheduled run computer-use access to "Ironhaven Dev" "can't be approved during a scheduled run". **Owner action needed:** add the app to the scheduled task's allowed apps or approve it once in a live message; Phase 0's 30-minute hand session is still owed.
+- **Substitute evidence** (details in `docs/plans/BETA_PLAN.md` work log): real frames from `--start-shot` and `--autoplay --autoplay-shots`, and a headless novice probe (scratch only, not committed) that follows the tutorial at human pace on Standard. The probe never waited for materials; wood hit the 500 cap at 90 s and plates/gears from about 5-6 min, so after the opening nothing directed the player. The fight frames showed damage numbers over a fence but no visible hostiles; the minimap never changed after load; the game was silent.
+- **Implemented and pushed** (commits 2beee60…653f2e3 on `ccr-6dd57fd4-9a8hab`):
+  1. **Live minimap** (`MinimapOverlay.cs`, pure `MapMath.cs`): buildings, hostiles, a pulsing landing ring for the current/next swarm, the camera's view frame; click/drag moves the camera; the whole island now fits.
+  2. **Readable swarm:** a red chevron over every hostile, drawn through trees and fences, scaled with zoom (one multimesh); the swarm banner reads "CLICK TO VIEW" and jumps the camera to the fight or the landing.
+  3. **Sound:** 13 effects synthesised in pure C# (`SoundSynth.cs`, no downloads or licences): build, belt, upgrade, refuse, click, shot, mortar, hit, death, struck, fell, lighthouse horn, goal chime. `Sound.cs` plays them on an Effects bus with voice caps and camera-distance falloff. Settings: Sound 33/66/100 %/Off, saved. **Nobody has listened to them yet.**
+  4. **Harbour goals** after the 7 first steps (tutorial ends after the first swarm): Raise storage, Upgrade a machine, Mine copper, Make circuits, Make steel, Light the approach, Hold ten swarms, Hold all 25 swarms.
+  5. **Locked build cards** for materials never seen ("NEEDS STEEL"; click says "Make steel first (Steel foundry, Z → 7)"). Build rules unchanged.
+- **Validation:** dotnet build OK; SimChecks 239/0 (bot still wins Relaxed, Standard and Veteran from a new game and meets all 15 goals); node (play, hud, polyhaven, ore-light) 49/49; in-game `--uitest` 31/31 (new: sound cycle mutes the bus, the horn plays when a swarm lands). Re-run real-time autoplay: fight frames mark every hostile; the minimap shows the north-coast fight; fps unchanged (≈25 at a swarm landing at 4×, 40-53 calm).
+- **Known gaps:** production totals are not saved, so after a reload goals counted from production restart and a card can lock again (pre-existing; B3). The fix-4 commit briefly left one node check naming the old last goal; corrected in 653f2e3.
+- **Not done:** the 30-minute hand play and a before/after comparison by a person; Phase A not started (Phase 0's own gate: a person must find the 30-minute loop clear and enjoyable). Internal only, no release.
+
 ### 2026-12-02 00:55 CET — Claude Code — tutorial for new players (skippable)
 
 - Owner: "Add a tutorial for new players, that you can skip if you don't want it. The fact you need sawmill first and drill is not written anywhere or made obvious from the start."
