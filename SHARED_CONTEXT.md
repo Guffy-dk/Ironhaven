@@ -191,6 +191,21 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-02 13:05 CET — Claude Code — tutorial trimmed to what is unique to Ironhaven
+
+- **Owner (2 Dec):** "tutorial should not take forever and common stuff should be excluded. Just stuff that is totally unique to ironhaven should be shown."
+- `Objectives.Goal` has a new `Coach` flag. Only four first steps get a card:
+  - Cut wood: a sawmill cuts the trees within 5 tiles into storage, no belt.
+  - Make gears: a machine with its back on storage draws its input and stores its product.
+  - Arm the approach: swarms land on the named coast; guns fire gears from storage.
+  - Hold the first swarm: the beam slows what it lights; Auto light, L.
+  Card texts are one or two sentences, numbered "TUTORIAL · 1 OF 4".
+- The drill, smelter, belt and plates-home steps show no card, no pause and no camera move. The First steps panel hint and the highlighted build card carry them. Their rings and camera moves were removed.
+- The welcome card is short and says the lighthouse is the storage (500 of each item). The closing card is gone; the tutorial ends after the first swarm with a one-line notice.
+- **Hand-test finding, fixed:** a card answered by building (not "Got it") left the game paused with nothing on screen. A card that closes itself now resumes the game.
+- **By hand on the PC:** the welcome card, "Cut wood 1 of 4" with the grove ring, the sawmill placed, then no card for the drill step and the game running (timer counting, wood +100/min).
+- **Tests:** SimChecks 258/0, node godot-* 40/0 (assertions updated to the short tutorial).
+- **Kept for other uses:** `DrillSpot`, the smelter outlet mark code and the storage inlet arrows.
 ### 2026-12-02 12:50 CET — Claude Code — beta plan A5 group upgrade as one transaction, A6 undo
 
 - **A5:**

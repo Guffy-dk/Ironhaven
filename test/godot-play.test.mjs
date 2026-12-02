@@ -189,9 +189,9 @@ test('tutorial for new players, skippable (owner, 2 Dec 2026)',async()=>{
  assert.match(title,/"tutorialToggle"/,'the difficulty screen turns the tutorial on or off');assert.match(view,/cfg\.SetValue\("game", "tutorial", colony\.TutorialPick\)/,'the choice is remembered');
  assert.match(view,/colony\.Tutorial = pendingTutorial == true/,'a new game starts the tutorial when chosen');
  assert.match(tut,/case "coachSkip":[\s\S]*colony\.Tutorial = false/,'Skip tutorial ends it at any step');
- assert.match(tut,/1\.  a sawmill, for wood\\n  2\.  an iron drill/,'the welcome card says the opening order: sawmill, then drill');
- assert.match(tut,/sim\.SawmillSpot\(0, 0\)/);assert.match(tut,/sim\.DrillSpot\(0, 0\)/);assert.match(tut,/ShowMark\(sx, sz, "Smelter here"\)/,'the camera goes to a marked spot for the first three builds');
- assert.match(hud,/coach \? Sea/,'the build card for the step is highlighted');assert.match(obj,/build a sawmill \(Z → 6\)/);
+ assert.match(tut,/These cards show only what works differently here/,'the welcome card is short and points at the panel for common steps');
+ assert.match(tut,/sim\.SawmillSpot\(0, 0\)/,'the camera goes to a marked grove');assert.match(tut,/!step\.Coach\) colony\.CoachOpen = false/,'common steps get no card and no pause');
+ assert.match(hud,/coach \? Sea/,'the build card for the step is highlighted');assert.match(obj,/A sawmill \(Z → 6\) cuts the trees/);
  assert.match(view,/colony\.TitleStep = "loading"/,'starting a game says it is loading');
  // Hand test round 3 (2 Dec 2026): steps 4-6 are marked too, and storage-fed machines work end to end.
  const ports=await read('godot/scripts/Ports.cs'),sim=await read('godot/scripts/ColonySim.cs'),slice=await read('godot/scripts/HarbourSlice.cs');
@@ -201,7 +201,7 @@ test('tutorial for new players, skippable (owner, 2 Dec 2026)',async()=>{
  assert.match(sim,/puts its product back into storage/,'a storage-fed machine with a free outlet stores its product');
  assert.match(slice,/Back on storage: draws its input from storage/,'the placement tip says when a machine reaches storage');
  assert.match(hud,/\{View\.SwarmSide\.ToUpperInvariant\(\)\}/,'the swarm panel always names the landing side');
- assert.match(tut,/coachSkip\.Visible = View\.CoachStep != "TUTORIAL COMPLETE"/,'the closing card has nothing to skip');
+ assert.match(tut,/No closing card: the tutorial simply ends/,'no closing card');
 });
 
 test('Phase A2: belt routes are previewed, L-shaped and built all or nothing',async()=>{

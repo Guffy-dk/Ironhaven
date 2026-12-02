@@ -14,18 +14,14 @@ public partial class HarbourSlice
 	const int TutorialIntro = -1, TutorialEnd = 99;
 
 	public static readonly string IntroTitle = "Welcome to Ironhaven";
+	// Short on purpose (owner, 2 Dec 2026: "tutorial should not take forever and common stuff should be excluded. Just
+	// stuff that is totally unique to ironhaven should be shown"): drills, smelters and belts work as in any factory game
+	// and are left to the First steps panel.
 	public static readonly string IntroBody =
-		"Hold the lighthouse through 25 swarms by building a harbour industry.\n\n" +
-		"Everything you build is paid from storage, mostly with wood and iron plates. You start with a little of each, " +
-		"so your first job is to make more, in this order:\n" +
-		"  1.  a sawmill, for wood\n  2.  an iron drill on the ore field, for iron ore\n" +
-		"  3.  a smelter, fed by a belt from the drill, which turns ore into plates\n  4.  a belt home, so the plates reach storage\n" +
-		"Then gears for ammunition, and guns before the first swarm lands.\n\n" +
-		"The game is paused while a card is open. You can build while paused, and Space pauses or resumes at any time.";
-	public static readonly string EndBody =
-		"You have a working harbour and have held your first swarm. The panel on the left now shows harbour goals: " +
-		"more storage, upgrades, copper, circuits, steel and light, one step at a time, each toward stronger defences.";
-
+		"Hold the lighthouse through 25 swarms. Everything is paid from storage, which is the lighthouse (500 of each item), " +
+		"mostly with wood and iron plates.\n\n" +
+		"Drills, smelters and belts work as you would expect; the panel on the left lists the opening goals. " +
+		"These cards show only what works differently here. Space pauses, and you can build while paused.";
 	// A ring and a label on the ground where the tutorial suggests building; gone once that step is done.
 	MeshInstance3D markRing; Label3D markLabel; int markX, markZ;
 	void ShowMark(int x, int z, string text, float size = 1)
@@ -46,6 +42,9 @@ public partial class HarbourSlice
 		markRing.Visible = markLabel.Visible = true; markX = x; markZ = z;
 	}
 
+	static int CoachSteps => Objectives.Goals.FindAll(g => g.Coach && Objectives.IsFirstStep(Objectives.Goals.IndexOf(g))).Count;
+	static int CoachNumber(int goal) { int n = 0; for (int i = 0; i <= goal; i++) if (Objectives.Goals[i].Coach) n++; return n; }
+
 	void UpdateTutorial(int goal)
 	{
 		// The ring belongs to the step that placed it, and goes once that step is met.
@@ -58,43 +57,39 @@ public partial class HarbourSlice
 		if (colony.TutorialShown >= 0 && want >= 0 && want < colony.TutorialShown) want = colony.TutorialShown; // never a step back
 		if (want != colony.TutorialShown)
 		{
-			colony.TutorialShown = want; colony.CoachOpen = true; gamePaused = true;
-			if (colony.ActiveTool != null) Place(null); // the last step's tool is put away with its card
-			if (want == TutorialIntro) { colony.CoachStep = "TUTORIAL"; colony.CoachTitle = IntroTitle; colony.CoachBody = IntroBody; colony.CoachOk = "Show me the first step"; }
-			else if (want == TutorialEnd) { colony.CoachStep = "TUTORIAL COMPLETE"; colony.CoachTitle = "The harbour is yours"; colony.CoachBody = EndBody; colony.CoachOk = "Finish tutorial"; }
+			colony.TutorialShown = want;
+			if (want == TutorialEnd)
+			{
+				// No closing card: the tutorial simply ends after the first swarm.
+				colony.Tutorial = false; colony.CoachOpen = false; colony.CoachCard = null;
+				Say("Tutorial done. The panel on the left now shows harbour goals.");
+				return;
+			}
+			var step = want >= 0 ? Objectives.Goals[want] : null;
+			if (step != null && !step.Coach)
+			{
+				// A common step: no card, no pause, the panel's hint is enough. A card that paused the game and was answered by
+				// building rather than "Got it" lets the game run again (hand test: it stayed paused with nothing on screen).
+				if (colony.CoachOpen) gamePaused = false;
+				colony.CoachOpen = false;
+			}
 			else
 			{
-				var g = Objectives.Goals[want];
-				colony.CoachStep = $"TUTORIAL · STEP {want + 1} OF {Objectives.FirstSteps}";
-				colony.CoachTitle = g.Title; colony.CoachBody = g.Why; colony.CoachOk = "Got it"; // the hint stays in the small First steps panel
+				colony.CoachOpen = true; gamePaused = true;
+				if (colony.ActiveTool != null) Place(null); // the last step's tool is put away with its card
+			}
+			if (want == TutorialIntro) { colony.CoachStep = "TUTORIAL"; colony.CoachTitle = IntroTitle; colony.CoachBody = IntroBody; colony.CoachOk = "Start"; }
+			else if (step.Coach)
+			{
+				var g = step;
+				colony.CoachStep = $"TUTORIAL · {CoachNumber(want)} OF {CoachSteps}";
+				colony.CoachTitle = g.Title; colony.CoachBody = g.Why; colony.CoachOk = "Got it";
 				if (g.Tab != null) colony.ActiveTab = g.Tab;
 				// Cut wood: the opening view has no trees in reach, so the camera goes to the nearest good grove.
 				if (g.Card == "sawmill" && sim.SawmillSpot(0, 0) is { } spot)
 				{
-					// Framed a little north of the spot, so it sits below the card rather than under it.
-					camera.Focus = new Vector3(spot.x, camera.Focus.Y, spot.z - 5);
+					camera.Focus = new Vector3(spot.x, camera.Focus.Y, spot.z - 5); // framed below the card
 					ShowMark(spot.x, spot.z, "Sawmill here");
-					colony.CoachBody += "\n\nThe camera has moved to a grove: the blue ring marks a good spot.";
-				}
-				// Smelter: in line with the player's drill, so a short straight belt joins the amber arrow to the blue one.
-				if (g.Card == "smelter" && sim.Buildings.Find(b => b.Kind.Id == "drill") is { } d)
-				{
-					var (dx, dz) = ColonySim.Dirs[d.Dir];
-					int sx = d.X + dx * 6, sz = d.Z + dz * 6;
-					if (sim.Blocker("smelter", sx, sz) == null)
-					{
-						camera.Focus = new Vector3(sx, camera.Focus.Y, sz - 5);
-						ShowMark(sx, sz, "Smelter here");
-						colony.CoachBody += "\n\nThe blue ring marks a spot in line with your drill: place the smelter there without turning it, then belt the three tiles between.";
-					}
-				}
-				// Plates home: the belt must begin on the smelter's outlet tile (hand test 2 Dec 2026: a belt began one tile off).
-				if (g.Card == "belt" && sim.Buildings.Find(b => b.Kind.Id == "smelter") is { } sm)
-				{
-					var (ox, oz) = ColonySim.Edge(sm.X, sm.Z, sm.Kind.Size, sm.Dir);
-					camera.Focus = new Vector3(ox, camera.Focus.Y, oz - 5);
-					ShowMark(ox, oz, "Belt starts here", .3f);
-					colony.CoachBody += "\n\nThe small ring is the smelter's outlet: start the conveyor on that tile.";
 				}
 				// Gears: the assembler's back must touch the lighthouse's 3×3 tower, not just its wider stone base.
 				if (g.Card == "assembler" && sim.StorageSpot("assembler") is { } at)
@@ -102,28 +97,18 @@ public partial class HarbourSlice
 					camera.Focus = new Vector3(at.x, camera.Focus.Y, at.z - 5);
 					ShowMark(at.x, at.z, "Assembler here");
 					placeDir = at.dir;
-					colony.CoachBody += at.dir == 0
-						? "\n\nThe blue ring marks a spot with its back on the lighthouse."
-						: "\n\nThe blue ring marks a spot with its back on the lighthouse; the assembler is already turned to fit.";
 				}
-				// Guns: toward the coast the first swarm lands on (hand test 2 Dec 2026: nothing said where that was).
+				// Guns: toward the coast the first swarm lands on.
 				if (g.Card == "gunTurret" && sim.GunSpot() is { } gun)
 				{
 					camera.Focus = new Vector3(gun.x, camera.Focus.Y, gun.z - 5);
 					ShowMark(gun.x, gun.z, "Guns here");
-					colony.CoachBody += $"\n\nThis swarm lands {colony.SwarmSide.ToLowerInvariant()} (the panel says so, and the minimap marks the coast in red). The blue ring is a good first gun spot; put the others beside it.";
-				}
-				if (g.Card == "drill" && sim.DrillSpot(0, 0) is { } ore)
-				{
-					camera.Focus = new Vector3(ore.x, camera.Focus.Y, ore.z - 5);
-					ShowMark(ore.x, ore.z, "Iron drill here");
-					colony.CoachBody += "\n\nThe blue ring marks a spot with ore under all nine tiles.";
+					colony.CoachBody += $" This one lands {colony.SwarmSide.ToLowerInvariant()}.";
 				}
 			}
 		}
 		colony.CoachCard = Objectives.IsFirstStep(want) ? Objectives.Goals[want].Card : null;
 	}
-
 	// Coach card buttons: "coachOk" closes the card and lets the game run; "coachSkip" ends the tutorial.
 	bool TutorialAct(string action)
 	{
@@ -131,8 +116,7 @@ public partial class HarbourSlice
 		{
 			case "coachOk":
 				colony.CoachOpen = false; gamePaused = false;
-				if (colony.TutorialShown == TutorialEnd) colony.Tutorial = false;
-				return true;
+								return true;
 			case "coachSkip":
 				colony.CoachOpen = false; colony.Tutorial = false; colony.CoachCard = null; gamePaused = false;
 				Say("Tutorial skipped. The First steps panel still shows the next goal.");
@@ -180,7 +164,7 @@ public partial class Hud
 		}
 		coachPanel.Visible = View.Tutorial && View.CoachOpen && !View.MenuOpen && !View.HelpOpen;
 		if (!coachPanel.Visible) return;
-		coachStep.Text = View.CoachStep; coachTitle.Text = View.CoachTitle; coachBody.Text = View.CoachBody; coachOk.Text = View.CoachOk; coachSkip.Visible = View.CoachStep != "TUTORIAL COMPLETE"; // nothing left to skip
+		coachStep.Text = View.CoachStep; coachTitle.Text = View.CoachTitle; coachBody.Text = View.CoachBody; coachOk.Text = View.CoachOk; 
 		coachPanel.Size = Vector2.Zero;
 		var screen = GetViewport().GetVisibleRect().Size;
 		coachPanel.Position = new Vector2((screen.X - coachPanel.Size.X) / 2, 92); // centred by hand: anchors grew it to the right only
