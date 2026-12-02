@@ -191,6 +191,13 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-02 19:50 CET — Claude Code — beta-test fixes from hand play (implemented, verified)
+
+- Owner: "det føles bare elendigt at spille, som om ease of use er helt i bund ish" — ease of use now comes before new content.
+- Found in my own hand play and fixed: the Relaxed tutorial's smelter ring now sits in line with the drill's outlet (the belt used to miss the one-tile input); a machine whose front belt is full now says "the belt at its front is full. Follow it: its last tile must point into a machine, a warehouse or the lighthouse" instead of blaming the machine; with nothing selected, R turns and Q removes the belt under the mouse (a wrong belt could not be fixed before); the gate is clickable again (it has a belt role and was skipped).
+- Verified: node 55/0, --uitest 52/0, SimChecks content run 0 failures. Help text (F1) and BETA_TESTERS controls mention belt R/Q.
+- Open (proposal, not done): whole-side machine ports, L-routes that orient their last leg into the target, drag-over rerouting, building selection precision (owner: "Markering af bygninger er helt skævt"), wood cap.
+
 ### 2026-12-02 19:05 CET — Claude Code — content wave 1 and Phase B for game testing (implemented, verified)
 
 Owner: "Tilføj allerede godkendte ting til spillet og gør spillet klar til gametesting inden release." Approved content only (docs/plans/CONTENT_IDEAS.md wave 1 order, BETA_PLAN B2/B5/B7/B8). No release, no patcher.
