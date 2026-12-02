@@ -191,7 +191,7 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
-### 2026-12-02 07:30 CET — Claude Code — beta plan Phase 0: five fixes from frames and a novice probe (scheduled run)
+### 2026-12-02 06:40 CET — Claude Code — beta plan Phase 0: five fixes from frames and a novice probe (scheduled run)
 
 - **Scheduled task `ironhaven-beta-start`** (owner, 1 Dec 2026). **Hand play was blocked:** in a scheduled run computer-use access to "Ironhaven Dev" "can't be approved during a scheduled run". **Owner action needed:** add the app to the scheduled task's allowed apps or approve it once in a live message; Phase 0's 30-minute hand session is still owed.
 - **Substitute evidence** (details in `docs/plans/BETA_PLAN.md` work log): real frames from `--start-shot` and `--autoplay --autoplay-shots`, and a headless novice probe (scratch only, not committed) that follows the tutorial at human pace on Standard. The probe never waited for materials; wood hit the 500 cap at 90 s and plates/gears from about 5-6 min, so after the opening nothing directed the player. The fight frames showed damage numbers over a fence but no visible hostiles; the minimap never changed after load; the game was silent.
