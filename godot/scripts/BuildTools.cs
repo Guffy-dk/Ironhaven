@@ -150,6 +150,64 @@ public static class BuildTools
 		return null;
 	}
 
+	// A3, copy and paste: a blueprint is the kinds, offsets, directions and pause state of a selection, never its stock,
+	// cargo, ammunition or levels (a paste is level 1). Offsets are from the selection's centre tile.
+	public readonly record struct Piece(string Kind, int Dx, int Dz, int Dir, bool Paused);
+	public static List<Piece> Copy(ColonySim s, IEnumerable<int> ids)
+	{
+		var picked = new List<ColonySim.Building>();
+		foreach (var id in ids) if (s.Find(id) is { } b && b.Kind.Role != ColonySim.Role.Hq) picked.Add(b);
+		var bp = new List<Piece>(); if (picked.Count == 0) return bp;
+		int x0 = int.MaxValue, x1 = int.MinValue, z0 = int.MaxValue, z1 = int.MinValue;
+		foreach (var b in picked) { x0 = Math.Min(x0, b.X); x1 = Math.Max(x1, b.X); z0 = Math.Min(z0, b.Z); z1 = Math.Max(z1, b.Z); }
+		int cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+		foreach (var b in picked) bp.Add(new Piece(b.Kind.Id, b.X - cx, b.Z - cz, b.Dir, b.Paused));
+		return bp;
+	}
+
+	// A quarter turn clockwise (east → south), offsets and directions together.
+	public static List<Piece> Turn(List<Piece> bp)
+	{
+		var turned = new List<Piece>();
+		foreach (var p in bp) turned.Add(p with { Dx = -p.Dz, Dz = p.Dx, Dir = (p.Dir + 1) % 4 });
+		return turned;
+	}
+
+	public record PastePlan(List<(Piece Piece, int X, int Z)> Pieces, List<(int x, int z)> Bad, string Error, string Summary);
+	public static PastePlan PlanPaste(ColonySim s, List<Piece> bp, int x, int z)
+	{
+		var pieces = new List<(Piece, int, int)>(); var bad = new List<(int, int)>(); string first = null;
+		var total = new Dictionary<string, int>();
+		foreach (var p in bp)
+		{
+			int px = x + p.Dx, pz = z + p.Dz;
+			pieces.Add((p, px, pz));
+			if (s.Blocker(p.Kind, px, pz) is string why) { bad.Add((px, pz)); first ??= $"{ColonySim.Kinds[p.Kind].Name}: {why}"; }
+			if (s.Locked(p.Kind) is string locked) { bad.Add((px, pz)); first ??= locked; }
+			foreach (var (item, n) in ColonySim.Kinds[p.Kind].Cost) total[item] = total.GetValueOrDefault(item) + n;
+		}
+		var cost = new List<(string Item, int Count)>(); var parts = new List<string>();
+		foreach (var (item, n) in total) { cost.Add((item, n)); parts.Add($"{n} {item}"); }
+		string price = string.Join(" · ", parts);
+		if (first != null) return new PastePlan(pieces, bad, $"{bad.Count} of {bp.Count} cannot stand here · {first}", price);
+		if (s.Shortage(cost) is string missing) return new PastePlan(pieces, bad, $"{missing} for all {bp.Count}", price);
+		return new PastePlan(pieces, bad, null, price);
+	}
+
+	// Places a planned paste whole or not at all; returns the ids placed (for undo) or the reason.
+	public static string Paste(ColonySim s, PastePlan plan, out List<int> ids)
+	{
+		ids = new List<int>();
+		if (plan.Error != null) return plan.Error;
+		foreach (var (p, x, z) in plan.Pieces)
+		{
+			if (s.Build(p.Kind, x, z, p.Dir) is string why) return why; // cannot happen after a fresh plan
+			var b = s.At(x, z); ids.Add(b.Id);
+			if (p.Paused && !b.Paused) s.TogglePause(b.Id);
+		}
+		return null;
+	}
+
 	// A6, undo: each build action (one building, a belt route, later a paste) is remembered as the ids it placed; Ctrl+Z
 	// takes the last one back with a full refund, as long as its pieces are still at level 1.
 	public sealed class UndoLog

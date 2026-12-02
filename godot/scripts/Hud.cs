@@ -604,6 +604,18 @@ public partial class Hud : CanvasLayer
 
 	void UpdatePlaceTip()
 	{
+		if (View.PasteNote != null && Camera != null) // a blueprint in hand (beta plan A3)
+		{
+			var at = new Vector3(View.PasteX + .5f, 0, View.PasteZ + .5f);
+			placeTip.Visible = !Camera.IsPositionBehind(at);
+			if (!placeTip.Visible) return;
+			placeName.Text = $"BLUEPRINT  ·  {View.PasteCount}"; placeOre.Visible = false; placeState.Text = View.PasteNote;
+			placeState.AddThemeColorOverride("font_color", View.PasteOk ? Muted : Danger);
+			placeTip.Position = Camera.UnprojectPosition(at) + new Vector2(14, 6);
+			placeTip.CustomMinimumSize = new Vector2(placeState.GetThemeFont("font").GetStringSize(placeState.Text, HorizontalAlignment.Left, -1, placeState.GetThemeFontSize("font_size")).X + 28, 0);
+			placeTip.Size = Vector2.Zero;
+			return;
+		}
 		var f = View.Placement;
 		placeTip.Visible = f != null && View.ActiveTool != null && Camera != null;
 		if (!placeTip.Visible) return;

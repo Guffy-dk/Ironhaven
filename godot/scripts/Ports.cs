@@ -108,12 +108,46 @@ public partial class HarbourSlice
 		colony.RouteNote = plan.Error ?? plan.Summary;
 	}
 
+	// Paste preview (beta plan A3): every piece of the blueprint as a translucent footprint, green where it can stand and
+	// red where it cannot, with its facing; the tip gives the total price or the reason.
+	readonly System.Collections.Generic.List<MeshInstance3D> pastePool = new();
+	void UpdatePaste()
+	{
+		foreach (var m in pastePool) m.Visible = false;
+		colony.PasteNote = null;
+		if (sim == null || pasting == null) return;
+		int ax = Deposits.Tile(colony.HoverX), az = Deposits.Tile(colony.HoverZ);
+		var plan = BuildTools.PlanPaste(sim, pasting, ax, az);
+		for (int i = 0; i < plan.Pieces.Count; i++)
+		{
+			if (pastePool.Count <= i)
+			{
+				var box = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(1, .1f, 1) }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+					MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, NoDepthTest = true, RenderPriority = 8 } };
+				AddChild(box); pastePool.Add(box);
+			}
+			var (p, x, z) = plan.Pieces[i]; var m = pastePool[i]; int size = ColonySim.Kinds[p.Kind].Size;
+			bool bad = plan.Bad.Contains((x, z));
+			((StandardMaterial3D)m.MaterialOverride).AlbedoColor = bad ? new Color(.88f, .33f, .25f, .55f) : new Color(.5f, .82f, .55f, .45f);
+			m.Position = new Vector3(x, Height(x, z) + .2f, z); m.Scale = new Vector3(size - .1f, 1, size - .1f); m.Visible = true;
+			// Its facing: an arrow on the tile it puts out to, or along the belt.
+			if (ColonySim.Kinds[p.Kind].Role is ColonySim.Role.Belt or ColonySim.Role.Extractor or ColonySim.Role.Machine)
+			{
+				var arrow = NextPort(true); var (ex, ez) = size == 1 ? (x, z) : ColonySim.Edge(x, z, size, p.Dir); var (dx, dz) = ColonySim.Dirs[p.Dir];
+				arrow.Position = new Vector3(ex, Height(ex, ez) + .22f, ez); arrow.Rotation = new Vector3(0, Mathf.Atan2(-dz, dx), 0); arrow.Visible = true;
+			}
+		}
+		colony.PasteOk = plan.Error == null; colony.PasteX = ax; colony.PasteZ = az; colony.PasteCount = pasting.Count;
+		colony.PasteNote = (plan.Error ?? $"{plan.Summary} · level 1") + "   ·   Click places all · R turns · Esc cancels";
+	}
+
 	void UpdatePorts()
 	{
 		UpdateRoute(); UpdateOverlays();
 		foreach (var a in outPool) a.Visible = false;
 		foreach (var a in inPool) a.Visible = false;
 		outsUsed = insUsed = 0;
+		UpdatePaste(); // after the reset: it borrows port arrows for the pieces' facings
 		if (sim == null) return;
 		if (colony.ActiveTool is "belt" or "bridge")
 		{

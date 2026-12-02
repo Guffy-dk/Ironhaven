@@ -454,6 +454,7 @@ public partial class HarbourSlice
 	// Belt routes (beta plan A2): the L from the tile where the drag began to the tile under the cursor, all or nothing.
 	bool beltZFirst;
 	readonly BuildTools.UndoLog undo = new();
+	List<BuildTools.Piece> blueprint, pasting; // the copied selection, and the copy in hand while pasting (beta plan A3)
 	void BuildBeltRoute((int x, int z) from, (int x, int z) to)
 	{
 		var plan = colony.ActiveTool == "wall" ? BuildTools.PlanWall(sim, from, to, beltZFirst) : BuildTools.PlanBelt(sim, from, to, beltZFirst, placeDir);
@@ -485,7 +486,25 @@ public partial class HarbourSlice
 		switch (action)
 		{
 			case "callSwarm": sim.CallSwarm(); return;
-			case "undo":
+			case "copy":
+			{
+				var ids = colony.Group.Count > 0 ? new List<int>(colony.Group) : colony.SelectedId is int one ? new List<int> { one } : new List<int>();
+				var bp = BuildTools.Copy(sim, ids);
+				if (bp.Count == 0) { Say("Select buildings to copy (click, Shift-click or drag a box)"); Sfx("refuse"); return; }
+				blueprint = bp; Say($"Copied {bp.Count} · Ctrl+V pastes them (at level 1)");
+				return;
+			}
+			case "paste":
+				if (blueprint == null) { Say("Nothing copied yet: select buildings and press Ctrl+C"); Sfx("refuse"); return; }
+				Place(null); Select(null); colony.Group.Clear(); pasting = new List<BuildTools.Piece>(blueprint);
+				return;
+			case "placePaste":
+			{
+				var plan = BuildTools.PlanPaste(sim, pasting, Deposits.Tile(colony.HoverX), Deposits.Tile(colony.HoverZ));
+				if (BuildTools.Paste(sim, plan, out var placed) is string why) { Say(why); Sfx("refuse"); return; }
+				undo.Record(placed); Sfx("build"); Say($"Pasted {placed.Count} at level 1 · Ctrl+Z takes them back");
+				return; // the blueprint stays in hand for another copy; Esc puts it away
+			}			case "undo":
 				if (undo.Undo(sim, out int back) is string cannot) { Say(cannot); Sfx("refuse"); }
 				else { Say(back == 1 ? "Undone: refunded in full" : $"Undone: {back} pieces refunded in full"); Select(null); }
 				return;

@@ -210,6 +210,7 @@ public partial class HarbourSlice : Node3D
 		if (kind != null && sim?.Locked(kind) is string locked) { Say(locked); Sfx("refuse"); return; }
 		colony.ActiveTool = kind;
 		if (kind is not ("belt" or "wall")) { beltFrom = null; beltZFirst = false; } // Esc mid-drag drops the route
+		if (kind != null) pasting = null; // picking a build card puts a blueprint away
 		if (kind != null) Select(null);
 		colony.Placement = null; colony.Hovered = kind == null ? colony.Hovered : null;
 		terrainMat.SetShaderParameter("placing", kind == null ? 0f : 1f);
@@ -732,10 +733,18 @@ public partial class HarbourSlice : Node3D
 		{
 			if (colony.TitleOpen) { if (colony.SettingsOpen) Act("settings"); else if (colony.TitleStep != "main") Act("titleBack"); }
 			else if (colony.HelpOpen) Act("help"); else if (colony.MenuOpen) Act("resume");
+			else if (pasting != null) pasting = null; // Esc drops a blueprint in hand first
 			else if (colony.ActiveTool != null) Place(null); else if (colony.Group.Count > 0) Act("clearGroup"); else if (colony.SelectedId != null) Select(null); else Act("menu");
 			return;
 		}
 		if (colony.Blocking) return; // the world waits while the title, the menu or help is open
+		// A blueprint in hand (beta plan A3): it follows the cursor; a click places all of it, R turns it, right-click drops it.
+		if (pasting != null)
+		{
+			if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) { Act("placePaste"); return; }
+			if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true }) { pasting = null; return; }
+			if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.R, CtrlPressed: false }) { pasting = BuildTools.Turn(pasting); return; }
+		}
 		if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true })
 		{
 			if (colony.ActiveTool != null) Place(null); else { Select(null); Act("clearGroup"); }
@@ -790,6 +799,8 @@ public partial class HarbourSlice : Node3D
 			// Z X C V open the build tabs, as their labels show (hand test 2 Dec 2026: the letters did nothing).
 			// Ctrl+Z takes back the last build (beta plan A6); Ctrl+C/V are kept free for copy and paste (A3).
 			if (cmd.Keycode == Key.Z && cmd.CtrlPressed) Act("undo");
+			else if (cmd.Keycode == Key.C && cmd.CtrlPressed) Act("copy");
+			else if (cmd.Keycode == Key.V && cmd.CtrlPressed) Act("paste");
 			else if (cmd.CtrlPressed) { }
 			else if (cmd.Keycode is Key.Z or Key.X or Key.C or Key.V)
 				colony.ActiveTab = cmd.Keycode switch { Key.Z => "production", Key.X => "defense", Key.C => "power", _ => "logistics" };

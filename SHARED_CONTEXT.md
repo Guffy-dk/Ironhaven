@@ -191,6 +191,18 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-02 13:20 CET — Claude Code — beta plan A3: copy and paste blueprints
+
+- `BuildTools.Copy` turns the group (or the one selected building) into pieces: kind, offset from the centre tile, direction and pause state. The lighthouse is never included; stock, cargo, ammunition and levels are never copied.
+- `Turn` rotates offsets and facings a quarter turn. `PlanPaste` checks every piece (blocker, locked card) and the total price. `Paste` places all of them or none, and the paste is one undo step.
+- **In game:**
+  - Ctrl+C copies the selection ("Copied 7 · Ctrl+V pastes them (at level 1)"). Ctrl+V takes the blueprint in hand.
+  - Each piece shows as a translucent footprint, green or red, with an arrow for its facing.
+  - The tip reads "BLUEPRINT · 7 — 42 wood · 28 plate · level 1 · Click places all · R turns · Esc cancels", or how many pieces cannot stand there and why, or the shortfall.
+  - A click places all of it and keeps the blueprint in hand for the next copy. Esc, right-click or picking a build card puts it away.
+- **By hand on the PC:** box-selected a 6-barricade row plus a sentry, copied, pasted elsewhere. All 7 were placed at level 1; wood 208 → 166 and plates 192 → 164, matching the tip.
+- **Tests:** SimChecks 278/0 (copy content without the lighthouse, quarter turn, paste over the original refused whole, legal paste at level 1 with pause kept, shortage refused). Node godot-* 43/0.
+- **Not done:** the preview shows footprints, not see-through building models.
 ### 2026-12-02 13:15 CET — Claude Code — beta plan A8: barricades in rows
 
 - `BuildTools.PlanWall` uses the belt route's L shape (R flips the corner). Existing barricades on the row are kept, so a row can run through a wall. Any other obstacle, or a price the stock cannot cover, rejects the whole row ("Need 7 more plate for 5 barricades"). It shares the all-or-nothing `BuildBelt` builder and the undo step with belt routes.

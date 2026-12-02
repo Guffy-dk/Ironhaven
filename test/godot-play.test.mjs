@@ -233,6 +233,13 @@ test('Phase A8: barricades are dragged in rows like belts',async()=>{
  assert.match(slice,/tool is "belt" or "wall"/,'the barricade card drags');assert.match(ports,/BuildTools\.PlanWall\(sim, from, to, beltZFirst\)/,'and previews the row');
 });
 
+test('Phase A3: copy and paste blueprints',async()=>{
+ const tools=await read('godot/scripts/BuildTools.cs'),slice=await read('godot/scripts/HarbourSlice.cs'),view=await read('godot/scripts/SimView.cs'),ports=await read('godot/scripts/Ports.cs');
+ assert.match(tools,/public static List<Piece> Copy\(/);assert.match(tools,/public static List<Piece> Turn\(/);assert.match(tools,/cannot stand here/);
+ assert.match(slice,/Key\.C && cmd\.CtrlPressed\) Act\("copy"\)/);assert.match(slice,/Key\.V && cmd\.CtrlPressed\) Act\("paste"\)/);
+ assert.match(view,/undo\.Record\(placed\)/,'a paste is one undo step');assert.match(ports,/BuildTools\.PlanPaste\(sim, pasting, ax, az\)/,'the blueprint previews where it would stand');
+});
+
 test('Phase 0: harbour goals follow the first steps; the tutorial covers only the first steps',async()=>{
  const obj=await read('godot/scripts/Objectives.cs'),tut=await read('godot/scripts/Tutorial.cs'),goals=await read('godot/scripts/HudGoals.cs');
  for(const t of ['Raise storage','Upgrade a machine','Mine copper','Make circuits','Make steel','Light the approach','Hold ten swarms','Hold all 25 swarms'])assert.ok(obj.includes(`new("${t}"`),`goal ${t}`);

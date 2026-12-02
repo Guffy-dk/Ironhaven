@@ -71,6 +71,31 @@ static class SimChecks
 		check(log.Undo(s, out _) == "Upgraded since: dismantle it instead" && s.At(10, 15) == turret, "an upgraded building is not undone");
 	}
 
+	// Beta plan A3: copy and paste blueprints.
+	static void BlueprintChecks(Action<bool, string> check)
+	{
+		var s = new ColonySim(); s.StartNew(ColonySim.Difficulty.Normal);
+		foreach (var item in ColonySim.Stored) s.Stock[item] = 450;
+		s.Build("assembler", 12, 12, 0); s.Build("turret", 16, 12, 0); var plan = BuildTools.PlanBelt(s, (8, 12), (10, 12), false, 0); BuildTools.BuildBelt(s, plan);
+		var asm = s.At(12, 12); s.TogglePause(asm.Id); s.Stock["plate"] -= 1; // stock and levels are never copied
+		s.Upgrade(s.At(16, 12).Id);
+		var ids = new List<int> { asm.Id, s.At(16, 12).Id, s.At(8, 12).Id, s.At(9, 12).Id, s.At(10, 12).Id, s.Buildings.Find(b => b.Kind.Role == ColonySim.Role.Hq).Id };
+		var bp = BuildTools.Copy(s, ids);
+		check(bp.Count == 5 && bp.Exists(p => p.Kind == "assembler" && p.Paused) && !bp.Exists(p => p.Kind == "lighthouse"), "a copy takes kinds, places and pause state, never the lighthouse");
+		var turned = BuildTools.Turn(bp);
+		var a0 = bp.Find(p => p.Kind == "turret"); var a1 = turned.Find(p => p.Kind == "turret");
+		check(a1.Dx == -a0.Dz && a1.Dz == a0.Dx && turned.TrueForAll(p => p.Dir == (bp[turned.IndexOf(p)].Dir + 1) % 4), "R turns the blueprint a quarter, places and facings together");
+		int count = s.Buildings.Count;
+		var over = BuildTools.PlanPaste(s, bp, 12, 12);
+		check(over.Error != null && over.Bad.Count == 5 && BuildTools.Paste(s, over, out _) != null && s.Buildings.Count == count, $"a paste over the original is refused whole ({over.Error})");
+		var good = BuildTools.PlanPaste(s, bp, 12, 20); var pasteErr = BuildTools.Paste(s, good, out var placed);
+		check(good.Error == null && pasteErr == null && placed.Count == 5 && s.Buildings.Count == count + 5, $"a legal paste places every piece ({good.Summary})");
+		check(placed.ConvertAll(id => s.Find(id)).TrueForAll(b => b.Level == 1) && s.Find(placed.Find(id => s.Find(id).Kind.Id == "assembler")).Paused, "pasted at level 1, pause state kept");
+		foreach (var item in ColonySim.Stored) s.Stock[item] = 0;
+		var poor = BuildTools.PlanPaste(s, bp, 12, 28);
+		check(poor.Error != null && poor.Error.EndsWith("for all 5") && BuildTools.Paste(s, poor, out _) != null && s.Buildings.Count == count + 5, $"too few materials: nothing is placed and the shortfall is named ({poor.Error})");
+	}
+
 	// Beta plan A8: barricades in rows.
 	static void WallRowChecks(Action<bool, string> check)
 	{
@@ -280,7 +305,7 @@ static class SimChecks
 		var gunAt = woods.GunSpot(); float gb = ColonySim.SideBearing[woods.SwarmSide];
 		check(gunAt is { } gs && woods.Blocker("gunTurret", gs.x, gs.z) == null && gs.x * MathF.Cos(gb) + gs.z * MathF.Sin(gb) > 3,
 			$"the tutorial's gun spot is free and lies toward where the swarm lands ({gunAt})");
-		BeltRouteChecks(check); GroupUpgradeChecks(check); UndoChecks(check); OverlayChecks(check); WallRowChecks(check);
+		BeltRouteChecks(check); GroupUpgradeChecks(check); UndoChecks(check); OverlayChecks(check); WallRowChecks(check); BlueprintChecks(check);
 		woods.Stock["plate"] = 300; int gearsBefore = woods.Stock["gear"];
 		for (int s = 0; s < 30; s++) woods.Advance(ColonySim.TicksPerSecond);
 		check(woods.Stock["gear"] > gearsBefore, $"an assembler fed from the lighthouse with nothing at its outlet puts gears into storage ({gearsBefore} → {woods.Stock["gear"]})");
