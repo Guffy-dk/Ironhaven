@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Pure checks of the slice's world maths (no Godot runtime needed). -->
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>
-  <ItemGroup><Compile Include="IslandMath.cs" /><Compile Include="../scripts/IslandShape.cs" /><Compile Include="../scripts/CameraMath.cs" /><Compile Include="../scripts/FactoryLayout.cs" /><Compile Include="../scripts/LightRules.cs" /><Compile Include="../scripts/Deposits.cs" /><Compile Include="../scripts/ColonySim.cs" /><Compile Include="SimChecks.cs" /><Compile Include="MaxCost.cs" /><Compile Include="../scripts/Playthrough.cs" /><Compile Include="../scripts/Objectives.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="IslandMath.cs" /><Compile Include="../scripts/IslandShape.cs" /><Compile Include="../scripts/CameraMath.cs" /><Compile Include="../scripts/FactoryLayout.cs" /><Compile Include="../scripts/LightRules.cs" /><Compile Include="../scripts/Deposits.cs" /><Compile Include="../scripts/ColonySim.cs" /><Compile Include="SimChecks.cs" /><Compile Include="MaxCost.cs" /><Compile Include="../scripts/Playthrough.cs" /><Compile Include="../scripts/Objectives.cs" /><Compile Include="../scripts/MapMath.cs" /></ItemGroup>
 </Project>

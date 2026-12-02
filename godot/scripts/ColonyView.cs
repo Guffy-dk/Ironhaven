@@ -30,6 +30,9 @@ public class ColonyView
 	public float Countdown, CountdownSpan = 110;
 	public bool Attacking, Paused, AutoLight = true;
 	public string SwarmSide = "North", Connection = "SOLO", Version = "0.1 PREVIEW";
+	// Live minimap (Phase 0, 2 Dec 2026): where the hostiles are, and where the current or next swarm comes ashore.
+	public List<(float X, float Z)> Hostiles = new();
+	public float LandingX, LandingZ;
 	public List<Building> Buildings = new();
 	public int? SelectedId;
 	public string ActiveTab = "production";

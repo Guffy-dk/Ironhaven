@@ -204,3 +204,12 @@ in order; keep each step committed and logged below so a later session can resum
   - **Top five to fix (in this order):** live minimap with swarm and view frame; hostiles readable through foliage and a
     click-to-jump swarm banner; procedural sound effects (Godot-native, no downloads); a second chapter of goals after
     the tutorial; build cards for unseen materials locked with a clear reason.
+- **2 Dec — Phase 0 fixes 1-2 done (Claude):**
+  - **Live minimap** (`MinimapOverlay.cs`, `MapMath.cs`): buildings (lighthouse gold, turrets blue), every hostile as a
+    red dot, a pulsing ring on the coast where the current/next swarm lands, the camera's view frame; click or drag moves
+    the camera. The map now fits the whole island (the north and south coasts were cut off). Legend BASE colour matches.
+  - **Readable swarm:** a red chevron over every hostile, drawn through trees and fences, sized to the zoom (one
+    multimesh). The swarm banner says "CLICK TO VIEW" and jumps the camera to the fight, or to the next landing.
+  - Verified in real frames (autoplay fight frames: every hostile behind the fence is marked; new-game frame: the map
+    shows lighthouse, sentries, landing ring and view frame). SimChecks 218/0, node 46/46, `--uitest` 27/27.
+  - Next: fix 3, procedural sound.

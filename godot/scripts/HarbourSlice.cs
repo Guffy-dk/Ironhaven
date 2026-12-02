@@ -789,24 +789,20 @@ public partial class HarbourSlice : Node3D
 		colony.Hovered = building ? null : Deposits.At(x, z);
 	}
 
-	// Minimap: land and sea from the island maths, deposits, buildings and the lighthouse.
+	// Minimap land texture: land and sea from the island maths and the deposits. Buildings, the swarm, its landing and
+	// the camera's view are drawn live over it by the HUD (Hud.MapOverlay).
 	ImageTexture MinimapTexture()
 	{
-		const int w = 212, h = 150; const float span = IslandRadius * 2.4f;
+		const int w = MapMath.Width, h = MapMath.Height;
 		var img = Image.CreateEmpty(w, h, false, Image.Format.Rgba8);
 		for (int i = 0; i < w; i++)
 		for (int j = 0; j < h; j++)
 		{
-			float x = (i / (float)w - .5f) * span, z = (j / (float)h - .5f) * span * h / w;
+			var (x, z) = MapMath.ToWorld(i / (float)w, j / (float)h);
 			float y = Height(x, z), ore = IslandShape.OreStain(x, z);
 			var c = y < 0 ? new Color("#17323d") : new Color("#35443d").Lerp(Hud.OreMap, Mathf.Clamp(ore * 1.4f, 0, 1));
 			if (y >= 0) c = c.Lerp(Hud.CopperMap, Mathf.Clamp(IslandShape.CopperStain(x, z) * 1.4f, 0, 1)).Lerp(Hud.CoalMap, Mathf.Clamp(IslandShape.CoalStain(x, z) * 1.4f, 0, 1));
 			img.SetPixel(i, j, c);
-		}
-		foreach (var b in colony.Buildings)
-		{
-			int px = (int)((b.X / span + .5f) * w), pz = (int)((b.Z / (span * h / w) + .5f) * h);
-			for (int a = -1; a <= 1; a++) for (int c = -1; c <= 1; c++) if (px + a >= 0 && px + a < w && pz + c >= 0 && pz + c < h) img.SetPixel(px + a, pz + c, b.Type == "lighthouse" ? new Color("#eeb96e") : new Color("#abd3ae"));
 		}
 		var texture = ImageTexture.CreateFromImage(img); img.Dispose();
 		return texture;

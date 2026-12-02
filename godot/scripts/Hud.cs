@@ -245,6 +245,11 @@ public partial class Hud : CanvasLayer
 		root.AddChild(warning);
 		warning.AnchorLeft = warning.AnchorRight = .5f; warning.OffsetTop = 72;
 		warning.GrowHorizontal = Control.GrowDirection.Both;
+		// A click on the banner shows the swarm (Phase 0: in fights the player could not find the hostiles).
+		warning.MouseFilter = Control.MouseFilterEnum.Stop; warning.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
+		warning.TooltipText = "Show the swarm";
+		warning.GuiInput += e => { if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) OnAction?.Invoke("findSwarm"); };
+		row.AddChild(L("· CLICK TO VIEW", mono, 10, Muted));
 	}
 
 	void BuildSwarms()
@@ -468,8 +473,9 @@ public partial class Hud : CanvasLayer
 		var head = Header("MAP", "0, 0"); coords = (Label)head.GetChild(2); col.AddChild(head);
 		var well = WellPanel(); var mapRect = new TextureRect { Texture = Minimap, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, CustomMinimumSize = new Vector2(212, 150) };
 		well.AddChild(mapRect); col.AddChild(well);
+		mapRect.AddChild(new MinimapOverlay { View = View, Camera = Camera }); // live buildings, swarm, landing, view; click to move
 		var legend = new HBoxContainer(); legend.AddThemeConstantOverride("separation", 8);
-		legend.AddChild(L("● BASE", mono, 9, Sea)); legend.AddChild(L("● IRON", mono, 9, OreMap)); legend.AddChild(L("● COPPER", mono, 9, CopperMap)); legend.AddChild(L("● COAL", mono, 9, Muted)); legend.AddChild(L("● SWARM", mono, 9, Danger)); col.AddChild(legend);
+		legend.AddChild(L("● BASE", mono, 9, BrassHi)); legend.AddChild(L("● IRON", mono, 9, OreMap)); legend.AddChild(L("● COPPER", mono, 9, CopperMap)); legend.AddChild(L("● COAL", mono, 9, Muted)); legend.AddChild(L("● SWARM", mono, 9, Danger)); col.AddChild(legend);
 	}
 
 	// Iron ore on the minimap and in its legend: rust, apart from the land's green and the swarm's red.

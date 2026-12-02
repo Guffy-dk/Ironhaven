@@ -152,6 +152,17 @@ static class SimChecks
 		check(drillAt is { } da && woods.Build("drill", da.x, da.z, 0) == null && woods.Buildings.Find(b => b.Kind.Id == "drill").DepositTiles == 9, $"the tutorial's drill spot takes a drill with ore under all nine tiles ({drillAt})");
 		guide.SetTrees(grove); var gp = new Playthrough(guide, -40, 41) { Survive = true }; gp.Play(480);
 		check(Objectives.Progress(guide).done >= 5, $"the opening meets the first goals in order: wood, ore, smelter, plates, gears ({Objectives.Progress(guide).done} met, next: {(Objectives.Progress(guide).index < 0 ? "none" : Objectives.Goals[Objectives.Progress(guide).index].Title)})");
+		// Live minimap (beta plan Phase 0, 2 Dec 2026): the whole island fits, conversions round-trip, the landing marker
+		// sits on the coast where ColonySim lands the swarm, and the camera jump finds the swarm's middle.
+		var (u0, v0) = MapMath.ToMap(0, 0); var (bx, bz) = MapMath.ToWorld(.8f, .3f); var (bu, bv) = MapMath.ToMap(bx, bz);
+		check(MathF.Abs(u0 - .5f) < 1e-5f && MathF.Abs(v0 - .5f) < 1e-5f && MathF.Abs(bu - .8f) < 1e-4f && MathF.Abs(bv - .3f) < 1e-4f, "minimap: the lighthouse is in the middle and map ↔ world conversions round-trip");
+		bool islandFits = true;
+		for (int ang = 0; ang < 64; ang++) { var (lx, lz) = MapMath.Landing(ang * MathF.Tau / 64); var (lu, lv) = MapMath.ToMap(lx, lz); if (lu < 0 || lu > 1 || lv < 0 || lv > 1) islandFits = false; }
+		check(islandFits, "minimap: every coast a swarm can land on is inside the map");
+		var landing = new ColonySim(); landing.StartNew(ColonySim.Difficulty.Normal); int side = landing.SwarmSide; landing.CallSwarm(); landing.Advance(1);
+		var (mx, mz) = MapMath.Landing(ColonySim.SideBearing[side]); var centre = MapMath.Centre(landing.Hostiles.ConvertAll(h => (h.X, h.Z)));
+		check(centre is { } c0 && MathF.Sqrt((c0.x - mx) * (c0.x - mx) + (c0.z - mz) * (c0.z - mz)) < 25, $"minimap: the landing marker is where the swarm comes ashore (marker {mx:0},{mz:0}, swarm {centre})");
+		check(MapMath.Centre(new List<(float, float)>()) == null, "the swarm jump has nothing to find when no hostiles are on the island");
 		// Owner backlog (1 Dec 2026): Veteran keeps at least Standard's preparation time; the next swarm's clock runs only
 		// once the last swarm is beaten; the first Abyss Walkers are milder.
 		check(ColonySim.Difficulties[ColonySim.Difficulty.Hard].Prep >= ColonySim.Difficulties[ColonySim.Difficulty.Normal].Prep, "Veteran has at least Standard's preparation time");

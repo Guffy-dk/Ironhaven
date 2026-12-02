@@ -82,3 +82,16 @@ test('screenshots go through the player camera with the HUD on',async()=>{
  assert.doesNotMatch(capture,/LookAt|Frame\(/,'no staged free camera');
  assert.doesNotMatch(slice,/DofBlurFarEnabled = true/);
 });
+
+test('Phase 0: the minimap is live and the swarm can be found and seen',async()=>{
+ const read2=async p=>(await readFile(p,'utf8')).replace(/\r\n/g,'\n');
+ const map=await read2('godot/scripts/MinimapOverlay.cs'),hud=await read2('godot/scripts/Hud.cs'),view=await read2('godot/scripts/SimView.cs'),cv=await read2('godot/scripts/ColonyView.cs');
+ assert.match(map,/public partial class MinimapOverlay : Control/,'the overlay lives in a file named after its class, so Godot binds its script');
+ for(const s of ['View.Buildings','View.Hostiles','View.LandingX','Camera.GroundAt'])assert.ok(map.includes(s),`the minimap draws ${s}`);
+ assert.match(map,/Camera\.Snap\(/,'a click on the map moves the camera');
+ assert.match(hud,/mapRect\.AddChild\(new MinimapOverlay/,'the overlay sits on the map texture');
+ assert.match(cv,/public List<\(float X, float Z\)> Hostiles/);assert.match(view,/MapMath\.Landing\(/);
+ assert.match(hud,/OnAction\?\.Invoke\("findSwarm"\)/,'the swarm banner is clickable');assert.match(view,/case "findSwarm":/);
+ assert.match(view,/NoDepthTest = true[^\n]*\n[^\n]*AlbedoColor = Hud\.Danger/,'hostile markers show through trees and walls, in the danger colour');
+ assert.match(view,/DrawHostileMarkers\(\);/);
+});

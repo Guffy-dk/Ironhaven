@@ -216,6 +216,50 @@ public partial class HarbourSlice
 		}
 		var gone = new List<int>(); foreach (var id in hostileNodes.Keys) if (!seen.Contains(id)) gone.Add(id);
 		foreach (var id in gone) { var v = hostileNodes[id]; hostileNodes.Remove(id); HostileGone(id, v.node, v.rig); }
+		DrawHostileMarkers();
+	}
+
+	// Phase 0 (2 Dec 2026): in fight frames the hostiles were hidden under tree crowns and behind barricades; only damage
+	// numbers showed where the fight was. Every hostile now carries a small red chevron above it, drawn through trees and
+	// walls (no depth test) and sized to the zoom so a swarm still reads from the overview. One multimesh, one draw call.
+	MultiMeshInstance3D hostileMarkers;
+	void DrawHostileMarkers()
+	{
+		if (hostileMarkers == null)
+		{
+			var img = Image.CreateEmpty(32, 32, false, Image.Format.Rgba8);
+			for (int x = 0; x < 32; x++) for (int y = 0; y < 32; y++)
+			{
+				// A down-pointing chevron: inside the triangle, outside a smaller one, with a dark rim.
+				float u = Mathf.Abs(x - 15.5f) / 15.5f, v = y / 31f;
+				bool outer = u <= 1 - v, inner = u <= .55f - v && v < .45f;
+				bool rim = outer && (u > 1 - v - .12f || (u > .55f - v - .12f && v < .5f && !inner));
+				img.SetPixel(x, y, !outer || inner ? new Color(0, 0, 0, 0) : rim ? new Color(.08f, .02f, .02f, .9f) : new Color(1, 1, 1, 1));
+			}
+			var mat = new StandardMaterial3D
+			{
+				ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = true, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+				BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled, BillboardKeepScale = true, AlbedoColor = Hud.Danger,
+				AlbedoTexture = ImageTexture.CreateFromImage(img), RenderPriority = 8,
+			};
+			hostileMarkers = new MultiMeshInstance3D
+			{
+				Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = false, Mesh = new QuadMesh { Size = new Vector2(1, 1), Material = mat } },
+				CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Name = "HostileMarkers",
+			};
+			AddChild(hostileMarkers);
+		}
+		var mm = hostileMarkers.Multimesh;
+		if (mm.InstanceCount < hostileNodes.Count) mm.InstanceCount = Mathf.Max(64, hostileNodes.Count * 2);
+		float size = Mathf.Clamp(camera.Zoom * .05f, .6f, 4f);
+		int i = 0;
+		foreach (var (id, v) in hostileNodes)
+		{
+			var at = v.node.Position + new Vector3(0, v.top + .45f + size * .6f, 0);
+			mm.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(new Vector3(size, size, size)), at));
+			i++;
+		}
+		mm.VisibleInstanceCount = i;
 	}
 
 	// Turrets turn to their target, and each shot draws a short-lived tracer (presentation only).
@@ -285,6 +329,8 @@ public partial class HarbourSlice
 		colony.Wave = sim.Wave; colony.Attacking = sim.Hostiles.Count > 0; colony.HostilesRemaining = sim.Hostiles.Count;
 		colony.Countdown = Mathf.Max(0, sim.Countdown); colony.CountdownSpan = sim.Wave == 0 ? ColonySim.PrepSeconds : ColonySim.IntervalSeconds;
 		colony.SwarmSide = ColonySim.Sides[colony.Attacking ? sim.WaveSide : sim.SwarmSide];
+		colony.Hostiles.Clear(); foreach (var h in sim.Hostiles) colony.Hostiles.Add((h.X, h.Z));
+		(colony.LandingX, colony.LandingZ) = MapMath.Landing(ColonySim.SideBearing[colony.Attacking ? sim.WaveSide : sim.SwarmSide]);
 		colony.Day = 1 + (int)(simTime / 600); colony.Paused = gamePaused || colony.Blocking; colony.Speed = gameSpeed; colony.AutoLight = sim.BeamAuto;
 		colony.Banner = sim.Won ? "THE HARBOUR HOLDS · VICTORY" : sim.Lost ? "THE LIGHTHOUSE HAS FALLEN" : null;
 		colony.GameOver = sim.Won || sim.Lost; colony.GameWon = sim.Won;
@@ -415,6 +461,13 @@ public partial class HarbourSlice
 		switch (action)
 		{
 			case "callSwarm": sim.CallSwarm(); return;
+			// The swarm banner (Phase 0): the camera goes to the fight, or to the coast the next swarm will land on.
+			case "findSwarm":
+			{
+				var (x, z) = MapMath.Centre(colony.Hostiles) ?? (colony.LandingX, colony.LandingZ);
+				camera.Snap(new Vector3(x, Height(x, z), z), Mathf.Min(camera.TargetZoom, 26));
+				return;
+			}
 			case "pauseGame": gamePaused = !gamePaused; return;
 			case "speed": gameSpeed = gameSpeed >= 4 ? 1 : gameSpeed * 2; return;
 			case "menu": colony.MenuOpen = !colony.MenuOpen; colony.SettingsOpen = false; colony.HelpOpen = false; return;
