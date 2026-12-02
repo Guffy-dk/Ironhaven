@@ -277,6 +277,13 @@ test('Phase B9: build id in the corner and the log, crash files, tester notes',a
  assert.match(hud,/logs and crash files:/);assert.match(hud,/Ctrl\+C copies the selection/,'help names the new tools');
  for(const s of ['## Controls','## Saves','## Known issues','## Reporting a problem'])assert.ok(doc.includes(s),s);
 });
+test('Phase B6: diagnostics (why it stalls, production report, bottleneck markers, ammo banner)',async()=>{
+ const sim=await read('godot/scripts/ColonySim.cs'),view=await read('godot/scripts/SimView.cs'),hud=await read('godot/scripts/Hud.cs'),diag=await read('godot/scripts/HudDiagnostics.cs'),slice=await read('godot/scripts/HarbourSlice.cs'),checks=await read('godot/tests/SimChecks.cs');
+ assert.match(sim,/public string Diagnose\(Building b\)/);assert.match(view,/Why = sim\.Diagnose\(b\)/);assert.match(hud,/if \(b\.Why != null\)/,'the inspector shows why');
+ assert.match(slice,/Key\.I && !cmd\.CtrlPressed\) Act\("report"\)/);assert.match(slice,/Key\.B && !cmd\.CtrlPressed\) Act\("markers"\)/);
+ assert.match(diag,/PRODUCTION REPORT/);assert.match(view,/float perMinute = 1; colony\.ReportSeconds = seconds;/,'no scaling a few seconds up to a minute');assert.match(diag,/OnAction\?\.Invoke\("findTurret"\)/,'the ammo banner finds the turret');assert.match(view,/case "findTurret":/);
+ for(const t of ['an unfed assembler names its input and how to feed it','a storage-fed machine explains the reserve','a full outlet says so','a gun turret with no gears in storage is out of ammunition','a power shortfall gives the numbers'])assert.ok(checks.includes(t),t);
+});
 test('Phase 0: harbour goals follow the first steps; the tutorial covers only the first steps',async()=>{
  const obj=await read('godot/scripts/Objectives.cs'),tut=await read('godot/scripts/Tutorial.cs'),goals=await read('godot/scripts/HudGoals.cs');
  for(const t of ['Raise storage','Upgrade a machine','Mine copper','Make circuits','Make steel','Light the approach','Hold ten swarms','Hold all 25 swarms'])assert.ok(obj.includes(`new("${t}"`),`goal ${t}`);

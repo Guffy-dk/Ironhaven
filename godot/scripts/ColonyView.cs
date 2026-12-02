@@ -14,6 +14,7 @@ public class ColonyView
 	{
 		public State Condition { get; init; } = State.Running;
 		public string Era { get; init; }
+		public string Why { get; init; } // why it is not doing its job (beta plan B6), or null
 		public Ingredient[] Inputs { get; init; } = System.Array.Empty<Ingredient>();
 		public Ingredient Output { get; init; }
 		public float Seconds { get; init; }
@@ -57,6 +58,12 @@ public class ColonyView
 	public bool MenuOpen, SettingsOpen, HelpOpen, HasSave, Fullscreen, VSync = true;
 	// Save slots (beta plan B3): the list, the Save & load page, the button waiting for its second click, and the defeat
 	// screen's retry from the newest checkpoint (null without one).
+	// Diagnostics (beta plan B6): turrets out of ammunition, the production report (I) and the bottleneck markers (B).
+	public int AmmoOut, ReportSeconds; public bool ReportOpen, Markers;
+	public record ReportRow(string Item, string Name, int Stock, int Capacity, float Made, float Used);
+	public List<ReportRow> Report = new();
+	public record Marker(float X, float Y, float Z, string Text, bool Bad);
+	public List<Marker> MarkerList = new();
 	public List<SaveSlots.Slot> Slots = new(); public bool SlotsOpen; public string ConfirmSlot, RetryLabel;
 	public string Quality = "High";
 	public int SoundVolume = 66; // effects volume in percent: 0 (off), 33, 66, 100

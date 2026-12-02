@@ -54,16 +54,19 @@ public sealed class SaveSlots
 	{
 		Write($"{CheckpointPrefix}{wave:000}", json);
 		var points = List().FindAll(s => s.Kind == SlotKind.Checkpoint);
-		points.Sort((a, b) => b.When.CompareTo(a.When)); // by time: a new colony's first checkpoints outlive an old colony's later ones
+		points.Sort(Newer); // by time: a new colony's first checkpoints outlive an old colony's later ones
 		for (int i = KeepCheckpoints; i < points.Count; i++) Delete(points[i].Name);
 	}
 	// The newest checkpoint, of one colony when given (the defeat screen's retry never jumps to another colony).
 	public Slot LatestCheckpoint(string colony = null)
 	{
 		Slot best = null;
-		foreach (var s in List()) if (s.Kind == SlotKind.Checkpoint && !s.TooNew && (colony == null || s.Colony == colony) && (best == null || s.When > best.When)) best = s;
+		foreach (var s in List()) if (s.Kind == SlotKind.Checkpoint && !s.TooNew && (colony == null || s.Colony == colony) && (best == null || Newer(s, best) < 0)) best = s;
 		return best;
 	}
+
+	// Newest first; checkpoints written in the same instant (only in tests) fall back to their swarm number.
+	static int Newer(Slot a, Slot b) { int c = b.When.CompareTo(a.When); return c != 0 ? c : b.Wave.CompareTo(a.Wave); }
 
 	// Every slot, newest first.
 	public List<Slot> List()

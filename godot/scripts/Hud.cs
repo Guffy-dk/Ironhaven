@@ -383,6 +383,12 @@ public partial class Hud : CanvasLayer
 		if (b.Era != null) id.AddChild(L(b.Era, text, 12, Dim));
 		head.AddChild(id);
 		inspectorBody.AddChild(head);
+		// Why it is not working, in plain words (beta plan B6).
+		if (b.Why != null)
+		{
+			var why = L(b.Why, textMedium, 13, b.Condition == ColonyView.State.NoPower || b.Why.StartsWith("Out of") ? Danger : Signal);
+			why.AutowrapMode = TextServer.AutowrapMode.WordSmart; why.CustomMinimumSize = new Vector2(200, 0); inspectorBody.AddChild(why);
+		}
 		inspectorBody.AddChild(new HSeparator());
 
 		// 2. Production: the recipe as item stacks, the rate, the current cycle.
@@ -554,6 +560,7 @@ public partial class Hud : CanvasLayer
 			"Drills need their ore under them; sawmills need trees within 5 tiles",
 			"Generators burn wood or coal from storage; without power everything slows",
 			"Light slows hostiles: Auto light follows the swarm, L aims the beam at the mouse",
+			"I opens the production report (made, used and net per minute) · B marks every building that is not working",
 			"Camera: WASD or arrows · mouse wheel zooms · middle mouse drags",
 			"Ⅱ pauses · 1× changes speed · Call swarm brings the next swarm early",
 		}) h.AddChild(L("•  " + line, text, 14, Muted));
@@ -755,7 +762,7 @@ public partial class Hud : CanvasLayer
 	double refreshTimer;
 	public override void _Process(double delta)
 	{
-		UpdateBadges(); UpdateDepositTip(); UpdatePlaceTip(); UpdateNotice(); UpdateMenu(); UpdateTitle(); UpdateEnd(); UpdateGroup(); UpdateGoals(); UpdateCoach();
+		UpdateBadges(); UpdateDepositTip(); UpdatePlaceTip(); UpdateNotice(); UpdateMenu(); UpdateTitle(); UpdateEnd(); UpdateGroup(); UpdateGoals(); UpdateCoach(); UpdateDiagnostics();
 		// The cycle bar moves every frame without rebuilding the inspector.
 		if (cycleMeter != null && IsInstanceValid(cycleMeter) && View.Selected is { } sel) cycleMeter.Value = sel.Cycle;
 		refreshTimer -= delta; if (refreshTimer > 0) return; refreshTimer = .2;
@@ -800,7 +807,7 @@ public partial class Hud : CanvasLayer
 		warning.Visible = View.Attacking || seconds <= 40;
 
 		if (shownTab != View.ActiveTab + View.ActiveTool + View.CoachCard + View.LockKey) { shownTab = View.ActiveTab + View.ActiveTool + View.CoachCard + View.LockKey; RebuildTabs(); RebuildCards(); }
-		var b = View.Selected; string key = b == null ? "" : $"{b.Id}:{b.Level}:{b.Condition}:{b.Hp}:{string.Join(",", View.Resources.ConvertAll(r => r.Amount))}";
+		var b = View.Selected; string key = b == null ? "" : $"{b.Id}:{b.Level}:{b.Condition}:{b.Why}:{b.Hp}:{string.Join(",", View.Resources.ConvertAll(r => r.Amount))}";
 		inspector.Visible = b != null;
 		if (b != null && key != shownSelection) { cycleMeter = null; shownSelection = key; FillInspector(b); }
 		if (Camera != null) coords.Text = $"{Mathf.RoundToInt(Camera.Focus.X)}, {Mathf.RoundToInt(Camera.Focus.Z)}";

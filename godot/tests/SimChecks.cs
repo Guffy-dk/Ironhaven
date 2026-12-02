@@ -96,6 +96,27 @@ static class SimChecks
 		check(poor.Error != null && poor.Error.EndsWith("for all 5") && BuildTools.Paste(s, poor, out _) != null && s.Buildings.Count == count + 5, $"too few materials: nothing is placed and the shortfall is named ({poor.Error})");
 	}
 
+	// Beta plan B6: the inspector says why a building is not working.
+	static void DiagnoseChecks(Action<bool, string> check)
+	{
+		var s = new ColonySim(); s.StartNew(ColonySim.Difficulty.Normal); foreach (var item in ColonySim.Stored) s.Stock[item] = 450;
+		s.Build("assembler", 12, 12, 0); var asm = s.At(12, 12);
+		check(s.Diagnose(asm)?.StartsWith("Waiting for iron plates: belt them into its back") == true, $"an unfed assembler names its input and how to feed it ({s.Diagnose(asm)})");
+		var (sx, sz, sd) = s.StorageSpot("assembler").Value; s.Build("assembler", sx, sz, sd); var fed = s.At(sx, sz); s.Stock["plate"] = 150;
+		check(s.Diagnose(fed) == "Waiting for iron plates: storage has 150, and machines leave 200 for building.", $"a storage-fed machine explains the reserve ({s.Diagnose(fed)})");
+		asm.Output = ColonySim.OutputCapacity;
+		check(s.Diagnose(asm)?.StartsWith("Output full: nothing takes it at its front") == true, "a full outlet says so");
+		s.TogglePause(asm.Id); check(s.Diagnose(asm) == "Paused: P resumes it.", "paused says how to resume");
+		s.Build("gunTurret", 20, 20, 0); var gun = s.At(20, 20); s.Stock["gear"] = 0; gun.Shots = 0;
+		check(s.Diagnose(gun)?.StartsWith("Out of ammunition") == true, "a gun turret with no gears in storage is out of ammunition");
+		s.Stock["gear"] = 5; check(s.Diagnose(gun) == null, "with gears in storage it is fine");
+		s.PowerSupply = 40; s.PowerLoad = 80; s.PowerFactor = .5f; var powered = s.Buildings.Find(b => b.Kind.Power > 0 && !b.Paused);
+		check(powered == null || s.Diagnose(powered)?.StartsWith("Power short: 40 made for 80 used, so it runs at 50") == true, $"a power shortfall gives the numbers ({(powered == null ? "no powered building" : s.Diagnose(powered))})");
+		s.PowerFactor = 1;
+		s.Build("sawmill", 60, -60, 0); var mill = s.At(60, -60);
+		check(mill == null || mill.Trees > 0 || s.Diagnose(mill) == "No trees within 5 tiles: move it (M) next to a grove.", "a sawmill with no trees says to move it");
+	}
+
 	// Beta plan B3: save slots, autosave and rolling checkpoints; B4: continue endlessly.
 	static void SaveSlotChecks(Action<bool, string> check)
 	{
@@ -410,7 +431,7 @@ static class SimChecks
 		var gunAt = woods.GunSpot(); float gb = ColonySim.SideBearing[woods.SwarmSide];
 		check(gunAt is { } gs && woods.Blocker("gunTurret", gs.x, gs.z) == null && gs.x * MathF.Cos(gb) + gs.z * MathF.Sin(gb) > 3,
 			$"the tutorial's gun spot is free and lies toward where the swarm lands ({gunAt})");
-		BeltRouteChecks(check); GroupUpgradeChecks(check); UndoChecks(check); OverlayChecks(check); WallRowChecks(check); BlueprintChecks(check); MoveChecks(check); PhaseAAcceptance(check); SaveSlotChecks(check);
+		BeltRouteChecks(check); GroupUpgradeChecks(check); UndoChecks(check); OverlayChecks(check); WallRowChecks(check); BlueprintChecks(check); MoveChecks(check); PhaseAAcceptance(check); SaveSlotChecks(check); DiagnoseChecks(check);
 		woods.Stock["plate"] = 300; int gearsBefore = woods.Stock["gear"];
 		for (int s = 0; s < 30; s++) woods.Advance(ColonySim.TicksPerSecond);
 		check(woods.Stock["gear"] > gearsBefore, $"an assembler fed from the lighthouse with nothing at its outlet puts gears into storage ({gearsBefore} → {woods.Stock["gear"]})");

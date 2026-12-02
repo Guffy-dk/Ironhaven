@@ -521,6 +521,46 @@ public class ColonySim
 		foreach (var r in k.Recipes) foreach (var (need, _) in r.Inputs) if (need == item) return true;
 		return false;
 	}
+	// Diagnostics (beta plan B6): one plain sentence on why a building is not doing its job, or null when it is.
+	public static readonly Dictionary<string, string> ItemWords = new()
+	{
+		["ore"] = "iron ore", ["copperOre"] = "copper ore", ["coal"] = "coal", ["wood"] = "wood", ["plate"] = "iron plates", ["copper"] = "copper",
+		["gear"] = "gears", ["steel"] = "steel", ["circuit"] = "circuits", ["module"] = "components",
+	};
+	static string Words(string item) => ItemWords.GetValueOrDefault(item, item);
+	public string Diagnose(Building b)
+	{
+		var k = b.Kind;
+		if (b.Paused) return "Paused: P resumes it.";
+		if (k.Weapon is { ShotsPerGear: > 0 } && b.Shots <= 0 && Stock.GetValueOrDefault("gear") <= 0)
+			return "Out of ammunition: it loads gears from storage and storage has none. An assembler makes gears.";
+		if (k.Role == Role.Generator && !b.Working && Stock.GetValueOrDefault(k.Fuel) <= 0) return $"No {Words(k.Fuel)} in storage to burn.";
+		if ((k.Power > 0 || k.Role == Role.Lamp) && PowerFactor < 1)
+			return $"Power short: {PowerSupply:0} made for {PowerLoad:0} used, so it runs at {PowerFactor:P0}. Build or upgrade a generator.";
+		if (k.Role == Role.Extractor && IsSawmill(k) && b.Trees == 0) return "No trees within 5 tiles: move it (M) next to a grove.";
+		if (k.Role == Role.Extractor && k.Deposit != null && b.DepositTiles == 0) return $"No {DepositNames[k.Deposit]} under it: move it (M) onto the deposit.";
+		if (k.Role is Role.Machine or Role.Extractor && b.Output >= OutputCapacity)
+		{
+			var (ex, ez) = Edge(b.X, b.Z, b.Size, b.Dir);
+			string front = At(ex, ez) is { } f ? $"the {f.Kind.Name.ToLowerInvariant()} at its front does not take it" : "nothing takes it at its front";
+			return $"Output full: {front}. Lay a belt away from its output arrow.";
+		}
+		if (k.Role == Role.Machine && !b.Working && k.Recipes != null)
+		{
+			var r = b.Current ?? k.Recipes[0];
+			var missing = new List<string>(); foreach (var (item, n) in r.Inputs) if (b.Held.GetValueOrDefault(item) < n) missing.Add(item);
+			if (missing.Count == 0) return null;
+			var (ix, iz) = Edge(b.X, b.Z, b.Size, b.InDir);
+			string want = string.Join(" and ", missing.ConvertAll(Words));
+			if (At(ix, iz) is { Kind.Role: Role.Storage or Role.Hq })
+			{
+				var low = missing.Find(item => Stock.GetValueOrDefault(item) <= FeedReserve);
+				return low == null ? null : $"Waiting for {Words(low)}: storage has {Stock.GetValueOrDefault(low)}, and machines leave {FeedReserve} for building.";
+			}
+			return $"Waiting for {want}: belt them into its back, or set its back against a warehouse or the lighthouse.";
+		}
+		return null;
+	}
 	public bool Needs(Building b, string item)
 	{
 		if (b.Kind.Role != Role.Machine) return false;

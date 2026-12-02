@@ -389,6 +389,7 @@ public partial class HarbourSlice
 		colony.Day = 1 + (int)(simTime / 600); colony.Paused = gamePaused || colony.Blocking; colony.Speed = gameSpeed; colony.AutoLight = sim.BeamAuto;
 		colony.Banner = sim.Won ? "THE HARBOUR HOLDS · VICTORY" : sim.Lost ? "THE LIGHTHOUSE HAS FALLEN" : null;
 		colony.GameOver = sim.Won || sim.Lost; colony.GameWon = sim.Won; colony.Endless = sim.Endless;
+		UpdateDiagnostics();
 		UpdateGroup();
 		var (goal, met) = Objectives.Progress(sim);
 		if (goalsMet >= 0 && met > goalsMet) Sfx("goal"); // a goal met chimes (not on load)
@@ -423,7 +424,7 @@ public partial class HarbourSlice
 		var view = new ColonyView.Building(b.Id, k.Id, k.Name, k.Icon, b.X, b.Z, k.Size, b.Level, k.MaxLevel, "", RecipeText(b), Mathf.RoundToInt(b.Hp), Mathf.RoundToInt(ColonySim.MaxHp(b)), b.Level < k.MaxLevel ? ColonySim.UpgradeCost(b) : null)
 		{
 			Era = era, Rotates = k.Role is ColonySim.Role.Extractor or ColonySim.Role.Machine or ColonySim.Role.Splitter,
-			Condition = b.Paused ? ColonyView.State.Paused : StateOf(b),
+			Condition = b.Paused ? ColonyView.State.Paused : StateOf(b), Why = sim.Diagnose(b),
 		};
 		if (r == null)
 			return k.Role switch
@@ -454,8 +455,42 @@ public partial class HarbourSlice
 		return $"{w.Damage:0} damage every {w.Interval:0.00} s · range {w.Range:0.0}{(w.Splash > 0 ? $" · splash {w.Splash:0.0}" : "")}{ammo}";
 	}
 
+	// Diagnostics (beta plan B6). Rates: totals made and used, sampled once a second of game time; the report shows the
+	// change over the last minute (or over what has been played, scaled to a minute, early on).
+	readonly List<(long Tick, Dictionary<string, float> Made, Dictionary<string, int> Used)> reportSamples = new();
+	void UpdateDiagnostics()
+	{
+		colony.AmmoOut = 0;
+		foreach (var t in sim.Buildings) if (t.Kind.Weapon is { ShotsPerGear: > 0 } && t.Shots <= 0 && !t.Paused && sim.Stock.GetValueOrDefault("gear") <= 0) colony.AmmoOut++;
+		if (reportSamples.Count == 0 || sim.Tick - reportSamples[^1].Tick >= ColonySim.TicksPerSecond)
+		{
+			reportSamples.Add((sim.Tick, new(sim.Produced), new(sim.Consumed)));
+			if (reportSamples.Count > 61) reportSamples.RemoveAt(0);
+		}
+		if (colony.ReportOpen && reportSamples.Count > 1)
+		{
+			var (t0, made0, used0) = reportSamples[0]; var (t1, made1, used1) = reportSamples[^1];
+			// Over a full minute once there is one; before that, what really moved in the seconds so far (scaling a few
+			// seconds up to a minute turned one build into "-104 wood / min": hand test 2 Dec 2026).
+			int seconds = (int)((t1 - t0) / ColonySim.TicksPerSecond); float perMinute = 1; colony.ReportSeconds = seconds;
+			colony.Report = new();
+			foreach (var item in ColonySim.Stored)
+				colony.Report.Add(new(item, ItemNames.GetValueOrDefault(item, item), sim.Stock.GetValueOrDefault(item), sim.Capacity,
+					(made1.GetValueOrDefault(item) - made0.GetValueOrDefault(item)) * perMinute, (used1.GetValueOrDefault(item) - used0.GetValueOrDefault(item)) * perMinute));
+		}
+		colony.MarkerList.Clear();
+		if (colony.Markers)
+			foreach (var b in sim.Buildings)
+				if (b.Kind.Role is not (ColonySim.Role.Belt or ColonySim.Role.Wall or ColonySim.Role.Storage or ColonySim.Role.Hq) && sim.Diagnose(b) is string why)
+					colony.MarkerList.Add(new(b.X, Height(b.X, b.Z) + b.Kind.Size * .9f + .6f, b.Z, ShortWhy(why), !why.StartsWith("Paused")));
+	}
+	static string ShortWhy(string why) =>
+		why.StartsWith("Paused") ? "PAUSED" : why.StartsWith("Out of ammunition") ? "NO AMMO" : why.StartsWith("Power short") ? "LOW POWER"
+		: why.StartsWith("Output full") ? "OUTPUT FULL" : why.StartsWith("Waiting") ? "NO INPUT" : why.StartsWith("No ") && why.Contains("burn") ? "NO FUEL" : "MISPLACED";
+
 	ColonyView.State StateOf(ColonySim.Building b)
 	{
+		if (b.Kind.Weapon is { ShotsPerGear: > 0 } && b.Shots <= 0 && sim.Stock.GetValueOrDefault("gear") <= 0) return ColonyView.State.Waiting; // out of ammunition (B6)
 		if (b.Kind.Recipes == null) return ColonyView.State.Running;
 		if (b.Kind.Power > 0 && sim.PowerFactor < .5f) return ColonyView.State.NoPower;
 		if (b.Output >= ColonySim.OutputCapacity) return ColonyView.State.Blocked;
@@ -586,6 +621,16 @@ public partial class HarbourSlice
 				else { Say(back == 1 ? "Undone: refunded in full" : $"Undone: {back} pieces refunded in full"); Select(null); }
 				return;
 			// The swarm banner (Phase 0): the camera goes to the fight, or to the coast the next swarm will land on.
+			case "report": colony.ReportOpen = !colony.ReportOpen; return;
+			case "markers": colony.Markers = !colony.Markers; Say(colony.Markers ? "Bottleneck markers on: every building that is not working says why (B hides them)" : "Bottleneck markers off"); return;
+			case "findTurret":
+			{
+				// The out-of-ammunition banner: show and select the first turret that is out (beta plan B6).
+				var dry = sim.Buildings.Find(t => t.Kind.Weapon is { ShotsPerGear: > 0 } && t.Shots <= 0 && !t.Paused);
+				if (dry == null) return;
+				camera.Snap(new Vector3(dry.X, Height(dry.X, dry.Z), dry.Z), Mathf.Min(camera.TargetZoom, 26)); colony.Group.Clear(); Select(dry.Id);
+				return;
+			}
 			case "findSwarm":
 			{
 				var (x, z) = MapMath.Centre(colony.Hostiles) ?? (colony.LandingX, colony.LandingZ);

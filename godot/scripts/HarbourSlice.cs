@@ -802,6 +802,8 @@ public partial class HarbourSlice : Node3D
 			else if (cmd.Keycode == Key.R) { if (colony.ActiveTool != null) { placeDir = (placeDir + 1) % 4; UpdatePlacement(colony.HoverX, colony.HoverZ); } else Act("rotate"); }
 			if (cmd.Keycode == Key.U) Act("upgrade");
 			if (cmd.Keycode == Key.M) Act("move");
+			if (cmd.Keycode == Key.I && !cmd.CtrlPressed) Act("report");   // production report (beta plan B6)
+			if (cmd.Keycode == Key.B && !cmd.CtrlPressed) Act("markers");  // bottleneck markers
 			if (cmd.Keycode == Key.P) Act("pause");
 			if (cmd.Keycode == Key.Q) Act("dismantle");
 			if (cmd.Keycode == Key.L) Act("aimLight");

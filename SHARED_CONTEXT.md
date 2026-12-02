@@ -191,6 +191,28 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-02 16:25 CET — Claude Code — beta plan B6: diagnostics
+
+- **`ColonySim.Diagnose(b)`** (pure, tested) gives one plain sentence on why a building is not doing its job, or null:
+  - paused;
+  - out of ammunition (gun turrets and mortars load gears from storage);
+  - no fuel;
+  - power short, with made, used and percentage;
+  - sawmill with no trees, or drill off its deposit ("move it (M)…");
+  - output full, naming what stands at the front;
+  - waiting for the named inputs and how to feed them. A storage-fed machine instead explains the 200 reserve ("storage has 150, and machines leave 200 for building").
+- **Inspector:** the sentence sits under the state chip. Gun turrets out of ammunition now read "Waiting" instead of "Running".
+- **I (production report):** stock and capacity, made, used and net per item, over the last minute. Before a full minute it shows the real amounts over the seconds so far, with the span in the header.
+  - Found by hand: scaling 20 s up to a minute turned one assembler build into "−104 wood / min".
+- **B (bottleneck markers):** a short tag over every building that is not working: NO INPUT, OUTPUT FULL, LOW POWER, NO AMMO, NO FUEL, MISPLACED, PAUSED (muted).
+- **Ammo banner:** "N turrets are out of ammunition · FIND TURRET", under the swarm banner. A click moves the camera to the turret and selects it.
+- Help lists I and B. The next-upgrade gain was already in the inspector.
+- **By hand on the PC:**
+  - An unfed assembler showed the full sentence.
+  - B showed NO INPUT on it and OUTPUT FULL on a drill with nothing at its front.
+  - I showed the report: after the fix, "last 22 s", wood −45 and plates −75, matching the assembler's price.
+- **Not checked by hand:** the ammo banner and Find turret (covered by source and logic checks).
+- **Tests:** SimChecks 316/0, three runs. A flaky checkpoint ordering (same-instant files) was fixed with a swarm-number tie-break. Node godot-* 48/0.
 ### 2026-12-02 16:10 CET — Claude Code — beta plan B9: build id, crash files, tester notes
 
 - **Build id:**
