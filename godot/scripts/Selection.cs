@@ -74,6 +74,7 @@ public partial class HarbourSlice
 		{
 			colony.Group.Clear();
 			Select(hit != null && (hit.Kind.Role != ColonySim.Role.Belt || hit.Kind.Id == "gate") ? hit.Id : null); // a gate has health and a repair button
+			if (hit?.Kind.Id == "researchOffice" && !colony.ResearchOpen) Act("research"); // the office opens the research menu
 			return;
 		}
 		if (hit == null) return;

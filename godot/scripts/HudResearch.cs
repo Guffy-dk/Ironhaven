@@ -61,6 +61,7 @@ public partial class Hud
 		top.AddChild(L(tag, mono, 10, done ? Ok : active ? Signal : queued ? Sea : open ? Muted : Dim));
 		col.AddChild(top);
 		var gives = L(t.Gives, text, 11, Muted); gives.AutowrapMode = TextServer.AutowrapMode.WordSmart; gives.CustomMinimumSize = new Vector2(236, 0); col.AddChild(gives);
+		if (!done && t.Price != "") col.AddChild(L("Costs " + t.Price, mono, 9, Muted));
 		if (t.Needs != "") col.AddChild(L("Needs " + t.Needs, mono, 9, Dim));
 		if (active) { var bar = new ProgressBar { MaxValue = t.Cost, Value = t.Points, ShowPercentage = false, CustomMinimumSize = new Vector2(0, 4) }; col.AddChild(bar); }
 		if (!done && t.State != "locked")

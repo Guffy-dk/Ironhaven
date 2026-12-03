@@ -238,14 +238,36 @@ public partial class HarbourSlice
 		arrowMat ??= new StandardMaterial3D { AlbedoColor = new Color(.62f, .55f, .4f), Roughness = .7f };
 		var (dx, dz) = ColonySim.Dirs[b.Dir];
 		var frame = new Node3D { Position = new Vector3(b.X, Height(b.X, b.Z) + .2f, b.Z), Rotation = new Vector3(0, Mathf.Atan2(dx, dz), 0) };
+		AddChild(frame);
+		if (b.CurveFrom >= 0 && b.Kind.Id == "belt") { CurveTile(frame, b); return frame; }
 		var rubber = new MeshInstance3D { Mesh = beltRubber, MaterialOverride = rubberMat };
 		rubber.SetInstanceShaderParameter("speed", ColonySim.BeltTilesPerSecond(b.Level));
 		frame.AddChild(rubber);
 		foreach (var s in new[] { -.36f, .36f }) frame.AddChild(new MeshInstance3D { Mesh = beltRail, MaterialOverride = railMat, Position = new Vector3(s, .02f, 0) });
 		frame.AddChild(new MeshInstance3D { Mesh = beltRoller, MaterialOverride = railMat, Position = new Vector3(0, -.18f, 0) });
 		frame.AddChild(new MeshInstance3D { Mesh = beltArrow, MaterialOverride = arrowMat, Position = new Vector3(0, .035f, -.3f), RotationDegrees = new Vector3(90, 0, 0) });
-		AddChild(frame);
 		return frame;
+	}
+	// A curve (a belt fed only from one side) is drawn as two half belts meeting in the middle of the tile: one from the
+	// feeder's side to the centre, one from the centre to the front, with the frame closed round the outer corner.
+	static BoxMesh halfRubber, halfRail, railStub, railLong;
+	void CurveTile(Node3D frame, ColonySim.Building b)
+	{
+		halfRubber ??= new BoxMesh { Size = new Vector3(.62f, .06f, .5f) }; railLong ??= new BoxMesh { Size = new Vector3(.08f, .18f, .86f) };
+		railStub ??= new BoxMesh { Size = new Vector3(.08f, .18f, .14f) };
+		var (dx, dz) = ColonySim.Dirs[b.Dir]; var (sx, sz) = ColonySim.Dirs[b.CurveFrom];
+		float sl = sx * dz - sz * dx; // the feeder's side in the frame: +1 local +X, -1 local -X
+		float speed = ColonySim.BeltTilesPerSecond(b.Level);
+		void Half(Vector3 at, float yaw) { var r = new MeshInstance3D { Mesh = halfRubber, MaterialOverride = rubberMat, Position = at, Rotation = new Vector3(0, yaw, 0) }; r.SetInstanceShaderParameter("speed", speed); frame.AddChild(r); }
+		Half(new Vector3(0, 0, .25f), 0);                               // centre to front, ribs run forward
+		Half(new Vector3(sl * .25f, 0, 0), -sl * Mathf.Pi / 2);          // feeder side to centre, ribs run inwards
+		void Rail(Mesh m, Vector3 at, bool across) => frame.AddChild(new MeshInstance3D { Mesh = m, MaterialOverride = railMat, Position = at + new Vector3(0, .02f, 0), RotationDegrees = new Vector3(0, across ? 90 : 0, 0) });
+		Rail(railLong, new Vector3(-sl * .36f, 0, .07f), false);         // outer side, round to the back
+		Rail(railLong, new Vector3(sl * .07f, 0, -.36f), true);          // the back, closed
+		Rail(railStub, new Vector3(sl * .36f, 0, .43f), false);          // inner corner posts
+		Rail(railStub, new Vector3(sl * .43f, 0, .36f), true);
+		frame.AddChild(new MeshInstance3D { Mesh = beltRoller, MaterialOverride = railMat, Position = new Vector3(0, -.18f, 0) });
+		frame.AddChild(new MeshInstance3D { Mesh = beltArrow, MaterialOverride = arrowMat, Position = new Vector3(0, .035f, .22f), RotationDegrees = new Vector3(90, 0, 0) });
 	}
 
 	readonly Dictionary<string, MultiMesh> cargo = new();
@@ -595,18 +617,24 @@ void fragment() {
 			bool reachable = Array.TrueForAll(t.Needs, n => sim.Has(n) || sim.ResearchQueue.Contains(n));
 			string state = sim.Researched.Contains(t.Id) || !sim.ResearchRules ? "done" : q == 0 ? "active" : q > 0 ? "queued" + (q + 1) : reachable ? "open" : "locked";
 			string needs = string.Join(", ", Array.ConvertAll(Array.FindAll(t.Needs, n => !sim.Has(n)), n => ColonySim.TechById[n].Name));
-			colony.Techs.Add(new(t.Id, t.Name, t.Tier, t.Cost, q == 0 ? sim.ResearchPoints : 0, t.Gives, needs, state));
+			colony.Techs.Add(new(t.Id, t.Name, t.Tier, t.Cost, q == 0 ? sim.ResearchPoints : 0, t.Gives, needs, state, ResearchPrice(t)));
 		}
 		float span = researchSamples.Count > 1 ? researchSamples[^1].Time - researchSamples[0].Time : 0;
 		float perMinute = span > 5 ? (researchSamples[^1].Made - researchSamples[0].Made) / span * 60 : 0;
 		if (sim.Researching is string id)
 		{
 			var t = ColonySim.TechById[id]; float left = t.Cost - sim.ResearchPoints;
-			string eta = perMinute > .1f ? $"about {Math.Ceiling(left / perMinute)} min left" : offices == 0 ? "build a Research office (Z → 0)" : "the offices are waiting for " + new[] { "", "plates and gears (over 200 in storage)", "steel and circuits (over 200 in storage)", "components and steel (over 200 in storage)" }[t.Tier];
+			string eta = perMinute > .1f ? $"about {Math.Ceiling(left / perMinute)} min left" : offices == 0 ? "build a Research office (Z → 0)" : "the offices are waiting for " + new[] { "", "plates and gears", "steel and circuits", "components and steel" }[t.Tier] + $" (storage needs more than {ColonySim.ResearchReserve})";
 			colony.ResearchLine = $"Researching {t.Name}: {(int)sim.ResearchPoints} of {t.Cost} points · {eta}";
 		}
-		else colony.ResearchLine = offices == 0 ? "Build a Research office (Z → 0) with its back on the lighthouse or a warehouse, then pick a research." : "Nothing queued: click a research to start it.";
-		colony.ResearchRate = $"{offices} office{(offices == 1 ? "" : "s")} · {perMinute:0.#} points a minute · tier I: 2 plates + 1 gear, II: 1 steel + 1 circuit, III: 1 component + 2 steel per point · T closes";
+		else colony.ResearchLine = offices == 0 ? "Build a Research office (Z → 0) anywhere, then pick a research. Research is paid from storage." : "Nothing queued: click a research to start it.";
+		colony.ResearchRate = $"{offices} office{(offices == 1 ? "" : "s")} · {perMinute:0.#} points a minute · paid from storage, per point: tier I 2 plates + 1 gear, II 1 steel + 1 circuit, III 1 component + 2 steel · T closes";
+	}
+	// What a research takes from storage in all (points × its tier's goods per point), shown on its button.
+	static string ResearchPrice(ColonySim.Tech t)
+	{
+		var r = ColonySim.Kinds["researchOffice"].Recipes[t.Tier - 1];
+		return string.Join(" + ", Array.ConvertAll(r.Inputs, i => $"{i.Count * t.Cost} {ColonySim.Words(i.Item)}"));
 	}
 	void OnDiscovered(ColonySim.Tech t)
 	{

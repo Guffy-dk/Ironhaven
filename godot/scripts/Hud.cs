@@ -579,7 +579,7 @@ public partial class Hud : CanvasLayer
 			"Generators burn wood or coal from storage; without power everything slows",
 			"Light slows hostiles: Auto light follows the swarm, L aims the beam at the mouse",
 			"I opens the production report (made, used and net per minute) · B marks every building that is not working",
-			"T opens research: Research offices turn goods into points; research opens buildings and each new era of upgrades",
+			"T (or a click on a Research office) opens research: offices turn goods from storage into points; research opens buildings and each new era of upgrades",
 			"Camera: WASD or arrows · mouse wheel zooms · middle mouse drags · edge scrolling and speeds in Settings › Controls",
 			"Ⅱ pauses · 1× changes speed · Call swarm brings the next swarm early",
 		}) h.AddChild(L("•  " + line, text, 14, Muted));

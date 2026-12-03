@@ -137,6 +137,17 @@ static class SimChecks
 		var gi = Rich(); gi.Build("belt", 0, 0, 0); gi.Build("gate", 1, 0, 0); gi.Build("belt", 2, 0, 0); gi.Build("warehouse", 5, 0, 0);
 		gi.Stock["plate"] = 0; gi.At(0, 0).Cargo.Add(new ColonySim.Cargo { Item = "plate", Pos = .5f }); int plates0 = gi.Stock["plate"]; gi.Advance(60 * 3);
 		check(gi.Stock["plate"] == plates0 + 1, "a gate carries belt items through the wall line");
+		// Factorio-style belts (owner, 3 Dec 2026): a belt fed only from a side is a curve that carries the item round;
+		// a side feeder onto a straight run drops its item in the middle of the tile; a belt may end in any side of a machine.
+		var fb = Rich(); fb.Build("belt", 0, 0, 1); fb.Build("belt", 0, 1, 0); fb.Build("belt", 1, 1, 0); fb.Build("warehouse", 4, 1, 0);
+		check(fb.At(0, 1).CurveFrom == 3 && fb.At(1, 1).CurveFrom == -1, $"a belt fed only from its side turns into a curve ({fb.At(0, 1).CurveFrom})");
+		fb.Stock["gear"] = 0; fb.At(0, 0).Cargo.Add(new ColonySim.Cargo { Item = "gear", Pos = .5f }); fb.Advance(60 * 3);
+		check(fb.Stock["gear"] == 1, "items ride round a curve");
+		fb.Build("belt", -1, 1, 0); check(fb.At(0, 1).CurveFrom == -1, "a belt fed from behind again runs straight");
+		var sb = Rich(); for (int x = 0; x < 4; x++) sb.Build("belt", x, 0, 0); sb.Build("belt", 2, -1, 1);
+		sb.At(2, -1).Cargo.Add(new ColonySim.Cargo { Item = "gear", Pos = .9f }); sb.Advance(3);
+		var mid = sb.At(2, 0).Cargo.Find(c => c.Item == "gear");
+		check(mid != null && mid.Pos >= .45f && mid.Pos < .8f, $"a side feeder puts its item in the middle of the belt ({mid?.Pos})");
 
 		// Searchlight: a long cone where it points, turning to follow the nearest hostile; needs power.
 		var l = Rich(); l.Build("generator", 0, 10, 0); l.Build("searchlight", 0, 0, 0); var sl = l.At(0, 0); l.Advance(2);
@@ -279,7 +290,7 @@ static class SimChecks
 		  var onIt = BuildTools.PlanBelt(o, (20, 20), (30, 20), false, 0); check(onIt.Error == null && onIt.Tiles[0].X == 22, "a belt dragged from the machine itself starts on its outlet"); }
 		var s = new ColonySim(); s.StartNew(ColonySim.Difficulty.Normal); foreach (var item in ColonySim.Stored) s.Stock[item] = 450;
 		s.Build("assembler", 12, 12, 0); var asm = s.At(12, 12);
-		check(s.Diagnose(asm)?.StartsWith("Waiting for iron plates: belt them into its back") == true, $"an unfed assembler names its input and how to feed it ({s.Diagnose(asm)})");
+		check(s.Diagnose(asm)?.StartsWith("Waiting for iron plates: belt them into it from any side") == true, $"an unfed assembler names its input and how to feed it ({s.Diagnose(asm)})");
 		var (sx, sz, sd) = s.StorageSpot("assembler").Value; s.Build("assembler", sx, sz, sd); var fed = s.At(sx, sz); s.Stock["plate"] = 150; s.Stock["gear"] = 0;
 		check(s.Diagnose(fed) == "Waiting for iron plates: storage has 150, and machines leave 200 for building.", $"a storage-fed machine explains the reserve ({s.Diagnose(fed)})");
 		s.Stock["plate"] = 450; s.Stock["gear"] = s.Capacity / 2; s.Advance(1);

@@ -191,6 +191,25 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-03 02:30 CET — Claude Code — research from storage, Factorio-style belts, square lighthouse (implemented, verified)
+
+Owner requests (3 Dec 2026): "items skal ikke køre ind i research office ... en menu ... globale resources"; "Implementer factorio logic på båndene"; "tårnets bund er skævt ... Fix det".
+
+- **Research is paid from storage (implemented, verified by tests):** a Research office takes its inputs straight from storage while storage holds more than `ColonySim.ResearchReserve` (50); it no longer accepts belt items and needs no back against storage. It can stand anywhere. Clicking an office opens the research menu; each research button shows its total cost ("Costs …"). Texts updated in the objectives, help, research panel and diagnosis.
+- **Factorio-style belts (implemented, verified by sim checks and by hand):**
+  - A plain belt with nothing feeding its back and exactly one belt feeding one side becomes a curve (`Building.CurveFrom`, recomputed on build/remove/rotate/move/load). Cargo follows a quarter circle, and the curve is drawn as two half belts with the frame closed round the outer corner.
+  - A belt or machine output arriving on a belt's side side-loads into the middle of the tile (pos .5) when there is a gap.
+  - The planner lets a belt end on any side of a machine except its outlet.
+  - Machines pull from belts along their whole back side.
+  - Still one lane per belt: two lanes were not built (a large rework of cargo, rendering, saves and the bot planner).
+- **Lighthouse square to the grid (implemented, verified by hand):** the model was placed at a 20° yaw from the first slice, so its square stone base sat askew among the buildings. It is now at 0°.
+- **Tests:**
+  - node 55/0.
+  - --uitest 52/0.
+  - Quick SimChecks: 0 failed (new: curve, ride round a curve, straighten when fed from behind, side-load into the middle).
+  - Full run, all ok: Easy 1.6 h; Normal 9.2 h (was 4.0 h); Hard 3.2 h.
+- **Balance finding (observed, not fixed):** on Normal the bot reaches Beacon stage 4 at about 91 min, then waits hours for steel; storage hovers at 20–450 while stage 5 needs about 640. A Normal run with the old belt rules (temporary flag, not committed) followed the same path minute by minute and also stalled; it finished at 4.5 h. So the stall comes from the bot's steel economy before stage 5, not from the belt change. Next: look at what spends steel after research is done, or lower the stage 5 steel cost.
+
 ### 2026-12-03 01:50 CET — Claude Code — release-readiness hand play, batch 3 (implemented, verified)
 
 - **Clicks on HUD panels (implemented, verified by hand):** research buttons, build cards and the swarm and ammunition banners only reacted on their border, because the text container inside took the click (research "needed several clicks"). Everything inside such a panel now lets the click through (`Hud.PassClicks`). A research queues and a card's text picks the card on the first click.

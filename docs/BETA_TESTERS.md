@@ -17,7 +17,8 @@ the New game page.
 | What | How |
 | --- | --- |
 | Build bar | Z production · J fabrication · X defence · C power · V logistics · 1–9 and 0 pick a card |
-| Research | T opens research: build a Research office (Z → 0) with its back on the lighthouse or a warehouse, then click a research to queue it |
+| Research | T (or a click on a Research office) opens research: build a Research office (Z → 0) anywhere, then click a research to queue it. Research is paid from storage, never by belt |
+| Belts | Belts work like in other factory games: a belt fed only from one side turns into a curve, a belt that ends on the side of another drops its items in the middle (side-loading), and a belt may end on any side of a machine except its outlet |
 | Build | click; belts and barricades are dragged into a route (R during the drag swaps the corner) |
 | Rotate | R (while placing, or with a building selected) |
 | Fix a belt | with nothing selected, R turns and Q removes the belt under the mouse |
@@ -67,7 +68,7 @@ the New game page.
   are in Settings.
 - Keys cannot be rebound yet; the Controls page lists them.
 - The paste and move previews show coloured footprints, not see-through buildings.
-- Belt corners use straight belt pieces; there is no curved corner model yet.
+- Belts carry one lane of items (no left and right lanes).
 - A packed building comes back at level 1.
 - The Research office still borrows the circuit assembler's model; its own three-era model comes later.
 - The Great Beacon borrows the component factory's model; its own model comes later.

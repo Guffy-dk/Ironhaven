@@ -124,6 +124,7 @@ public class ColonySim
 		public int Shots;                           // gun and mortar shots left from the last gear
 		public int Link; public int Span = 1;       // bridge on-ramp: its off-ramp's id and the distance to it in tiles
 		public bool OffRamp;                        // bridge: the far end of a pair
+		public int CurveFrom = -1;                  // belt: the side (a direction from it) of its only feeder when nothing feeds its back
 		public float LastHit = float.NegativeInfinity; // simulated time of the last blow it took (repair waits RepairCalm after it)
 		public int TargetId;                        // turret's current target (presentation)
 		public string Filter;                       // sorter: the item that goes straight on (null: the first item it sees)
@@ -391,7 +392,9 @@ public class ColonySim
 		b.Trees = TreesNear(x, z);
 		Buildings.Add(b); byId[b.Id] = b;
 		if (k.Id == "bridge") LinkBridges();
+		if (k.Role == Role.Belt) Recurve(x, z, b);
 		Added?.Invoke(b);
+		if (k.Role == Role.Belt) RecurveAround(x, z);
 		return null;
 	}
 
@@ -433,6 +436,7 @@ public class ColonySim
 		foreach (var b in unfit) { Packed[b.Kind.Id] = Packed.GetValueOrDefault(b.Kind.Id) + 1; Buildings.Remove(b); byId.Remove(b.Id); Removed?.Invoke(b); }
 		LinkBridges();
 		foreach (var m in placed) Changed?.Invoke(m.B);
+		RecurveAll(true);
 		return null;
 	}
 
@@ -453,6 +457,7 @@ public class ColonySim
 		Buildings.Remove(b); byId.Remove(b.Id);
 		if (b.Kind.Id == "bridge") LinkBridges();
 		Removed?.Invoke(b);
+		if (b.Kind.Role == Role.Belt) RecurveAround(b.X, b.Z);
 	}
 
 	public void Rotate(int id)
@@ -460,7 +465,9 @@ public class ColonySim
 		var b = Find(id); if (b == null || b.Kind.Role is Role.Hq or Role.Storage or Role.Turret or Role.Wall or Role.Lamp) return;
 		b.Dir = (b.Dir + 1) % 4; if (b.InDir >= 0) b.InDir = (b.Dir + 2) % 4;
 		if (b.Kind.Id == "bridge") { b.Cargo.Clear(); LinkBridges(); }
+		if (b.Kind.Role == Role.Belt) Recurve(b.X, b.Z, b);
 		Changed?.Invoke(b);
+		if (b.Kind.Role == Role.Belt) RecurveAround(b.X, b.Z);
 	}
 	public void TogglePause(int id) { var b = Find(id); if (b != null) { b.Paused = !b.Paused; Changed?.Invoke(b); } }
 	// The sorter's item: the next item in the list after the current one (the inspector's Sort button).
@@ -748,7 +755,7 @@ public class ColonySim
 		["gear"] = "gears", ["steel"] = "steel", ["circuit"] = "circuits", ["module"] = "components",
 		["crushedOre"] = "crushed ore", ["charcoal"] = "charcoal", ["rivet"] = "rivets", ["shell"] = "shells",
 	};
-	static string Words(string item) => ItemWords.GetValueOrDefault(item, item);
+	public static string Words(string item) => ItemWords.GetValueOrDefault(item, item);
 	public string Diagnose(Building b)
 	{
 		var k = b.Kind;
@@ -777,6 +784,7 @@ public class ColonySim
 			var r = k.Id == "researchOffice" ? RecipesOf(b)[0] : b.Current ?? k.Recipes[0];
 			var missing = new List<string>(); foreach (var (item, n) in r.Inputs) if (b.Held.GetValueOrDefault(item) < n) missing.Add(item);
 			if (missing.Count == 0) return null;
+			if (PaidFromStock(b)) { var low = missing.Find(item => Stock.GetValueOrDefault(item) <= ResearchReserve) ?? missing[0]; return $"Waiting for {Words(low)}: research takes them from storage while it holds more than {ResearchReserve} (now {Stock.GetValueOrDefault(low)})."; }
 			var (ix, iz) = Edge(b.X, b.Z, b.Size, b.InDir);
 			string want = string.Join(" and ", missing.ConvertAll(Words));
 			if (At(ix, iz) is { Kind.Role: Role.Storage or Role.Hq })
@@ -785,7 +793,7 @@ public class ColonySim
 				var low = missing.Find(item => Stock.GetValueOrDefault(item) <= FeedReserve);
 				return low == null ? null : $"Waiting for {Words(low)}: storage has {Stock.GetValueOrDefault(low)}, and machines leave {FeedReserve} for building.";
 			}
-			return $"Waiting for {want}: belt them into its back, or set its back against a warehouse or the lighthouse.";
+			return $"Waiting for {want}: belt them into it from any side, run a belt along its back, or set its back against a warehouse or the lighthouse.";
 		}
 		return null;
 	}
@@ -796,16 +804,27 @@ public class ColonySim
 		return false;
 	}
 
+	// Research is paid from the shared stock (owner, 3 Dec 2026: "items skal ikke køre ind i research office ... man får en menu
+	// frem og bruger globale resources"): an office takes its tier's goods from storage wherever it stands, while storage
+	// holds more than ResearchReserve of them; belts never feed it.
+	public const int ResearchReserve = 50;
+	public static bool PaidFromStock(Building b) => b.Kind.Id == "researchOffice";
 	void Craft(Building b)
 	{
+		if (PaidFromStock(b))
+			foreach (var r in RecipesOf(b)) foreach (var (item, _) in r.Inputs)
+				if (Needs(b, item) && Stock.GetValueOrDefault(item) > ResearchReserve) { Spend(item, 1); b.Held[item] = b.Held.GetValueOrDefault(item) + 1; }
 		// Pull from a belt passing the input side: any item a recipe needs, while the input holds under 4 cycles.
-		if (b.InDir >= 0)
+		if (b.InDir >= 0 && !PaidFromStock(b))
 		{
 			var (ix, iz) = Edge(b.X, b.Z, b.Size, b.InDir);
 			var back = At(ix, iz);
-			if (back is { Kind.Role: Role.Belt } feed)
-				for (int i = feed.Cargo.Count - 1; i >= 0; i--)
-					if (Needs(b, feed.Cargo[i].Item)) { b.Held[feed.Cargo[i].Item] = b.Held.GetValueOrDefault(feed.Cargo[i].Item) + 1; feed.Cargo.RemoveAt(i); break; }
+			// Any belt running along the whole back side feeds it (not only the middle tile).
+			var (px, pz) = Dirs[(b.InDir + 1) % 4];
+			for (int o = -(b.Size - 1) / 2; o <= (b.Size - 1) / 2; o++)
+				if (At(ix + px * o, iz + pz * o) is { Kind.Role: Role.Belt } feed)
+					for (int i = feed.Cargo.Count - 1; i >= 0; i--)
+						if (Needs(b, feed.Cargo[i].Item)) { b.Held[feed.Cargo[i].Item] = b.Held.GetValueOrDefault(feed.Cargo[i].Item) + 1; feed.Cargo.RemoveAt(i); break; }
 			// Back against a warehouse or the lighthouse: draw what the recipe needs from shared storage (0.22 recipe feed),
 			// leaving a reserve for building (the first playthrough: a component factory ate every gear and steel).
 			if (back is { Kind.Role: Role.Storage or Role.Hq })
@@ -852,7 +871,7 @@ public class ColonySim
 		{
 			case Role.Hq:
 			case Role.Storage: return Array.IndexOf(Stored, item) >= 0 && Stock[item] < Capacity;
-			case Role.Machine: return Needs(b, item);
+			case Role.Machine: return !PaidFromStock(b) && Needs(b, item);
 			case Role.Splitter: { int n = 0; foreach (var v in b.Held.Values) n += v; return n < 2; }
 			default: return false;
 		}
@@ -866,8 +885,58 @@ public class ColonySim
 
 	// A bridge on-ramp's belt runs from its own tile to its off-ramp: `pos` 0..1 covers Span tiles.
 	public static float Length(Building belt) => belt.Link != 0 ? belt.Span : 1;
-	static (float x, float z) Along(Building belt, float pos) { var (dx, dz) = Dirs[belt.Dir]; float l = Length(belt); return (belt.X + dx * (pos * l - .5f), belt.Z + dz * (pos * l - .5f)); }
+	public static (float x, float z) Along(Building belt, float pos)
+	{
+		var (dx, dz) = Dirs[belt.Dir];
+		if (belt.CurveFrom >= 0)
+		{
+			// A curve: a quarter circle from the middle of the feeder's side to the middle of the front edge.
+			var (sx, sz) = Dirs[belt.CurveFrom]; float a = pos * MathF.PI / 2, kx = belt.X + (sx + dx) * .5f, kz = belt.Z + (sz + dz) * .5f;
+			return (kx + (-dx * MathF.Cos(a) - sx * MathF.Sin(a)) * .5f, kz + (-dz * MathF.Cos(a) - sz * MathF.Sin(a)) * .5f);
+		}
+		float l = Length(belt); return (belt.X + dx * (pos * l - .5f), belt.Z + dz * (pos * l - .5f));
+	}
 	static bool EntryFree(Building belt) => belt.Cargo.Count < BeltCapacity * Length(belt) && (belt.Cargo.Count == 0 || belt.Cargo[0].Pos >= 1f / (BeltCapacity * Length(belt)));
+	// Factorio-style belts (owner, 3 Dec 2026: "Implementer factorio logic på båndene"): an item moving in direction `moving`
+	// onto a belt enters at its start when it comes from behind or round the belt's curve, and joins the middle of the
+	// tile when it comes in from the side (side-loading), if there is a gap there.
+	static float EntryPos(Building belt, int moving) =>
+		moving == belt.Dir || belt.CurveFrom >= 0 && moving == (belt.CurveFrom + 2) % 4 || belt.Link != 0 ? 0f : .5f;
+	static bool FreeAt(Building belt, float pos)
+	{
+		if (pos <= 0) return EntryFree(belt);
+		float gap = 1f / (BeltCapacity * Length(belt));
+		if (belt.Cargo.Count >= BeltCapacity * Length(belt)) return false;
+		foreach (var c in belt.Cargo) if (MathF.Abs(c.Pos - pos) < gap) return false;
+		return true;
+	}
+	static void EnterAt(Building belt, Cargo c, float pos)
+	{
+		c.Pos = pos; (c.X, c.Z) = Along(belt, pos);
+		int i = 0; while (i < belt.Cargo.Count && belt.Cargo[i].Pos < pos) i++;
+		belt.Cargo.Insert(i, c);
+	}
+	// Curves: a plain belt with nothing feeding its back and exactly one belt feeding one of its sides turns that way.
+	int CurveOf(Building b)
+	{
+		if (b.Kind.Id != "belt") return -1;
+		bool Feeds(int side) { var (sx, sz) = Dirs[side]; return At(b.X + sx, b.Z + sz) is { Kind.Role: Role.Belt } f && f != b && f.Link == 0 && f.Dir == (side + 2) % 4; }
+		if (Feeds((b.Dir + 2) % 4)) return -1;
+		int l = (b.Dir + 1) % 4, r = (b.Dir + 3) % 4; bool fl = Feeds(l), fr = Feeds(r);
+		return fl == fr ? -1 : fl ? l : r;
+	}
+	void Recurve(int x, int z, Building only = null)
+	{
+		if ((only ?? At(x, z)) is not { Kind.Role: Role.Belt } b) return;
+		int c = CurveOf(b); if (c == b.CurveFrom) return;
+		b.CurveFrom = c; foreach (var cargo in b.Cargo) (cargo.X, cargo.Z) = Along(b, MathF.Min(cargo.Pos, 1f));
+		if (only == null) Changed?.Invoke(b);
+	}
+	void RecurveAround(int x, int z) { foreach (var (dx, dz) in Dirs) Recurve(x + dx, z + dz); }
+	public void RecurveAll(bool announce = false)
+	{
+		foreach (var b in Buildings) if (b.Kind.Role == Role.Belt) { int c = CurveOf(b); if (c != b.CurveFrom) { b.CurveFrom = c; if (announce) Changed?.Invoke(b); } }
+	}
 
 	// ---------- belt bridges ----------
 	public static int BridgeReach(Building b) => 4 + (b.Level - 1) / 4; // 4 tiles at level 1, 9 at 21
@@ -906,9 +975,11 @@ public class ColonySim
 			c.Pos = MathF.Min(c.Pos + advance, MathF.Max(c.Pos, limit));
 			if (i == b.Cargo.Count - 1 && c.Pos >= 1f && ahead != null && ahead != b)
 			{
-				if (ahead.Kind.Role == Role.Belt && ahead.Dir != (b.Dir + 2) % 4 && EntryFree(ahead))
+				if (ahead.Kind.Role == Role.Belt && ahead.Dir != (b.Dir + 2) % 4 && EntryPos(ahead, b.Link != 0 ? ahead.Dir : b.Dir) is var at && FreeAt(ahead, at))
 				{
-					b.Cargo.RemoveAt(i); Enter(ahead, c, MathF.Min((c.Pos - 1f) * len / Length(ahead), .2f)); continue;
+					b.Cargo.RemoveAt(i);
+					if (at <= 0) Enter(ahead, c, MathF.Min((c.Pos - 1f) * len / Length(ahead), .2f)); else EnterAt(ahead, c, at);
+					continue;
 				}
 				if (ahead.Kind.Role != Role.Belt && Accepts(ahead, c.Item)) { b.Cargo.RemoveAt(i); Deliver(ahead, c.Item); continue; }
 			}
@@ -923,8 +994,11 @@ public class ColonySim
 		if (target == null || target == from) return false;
 		if (target.Kind.Role == Role.Belt)
 		{
-			if (!EntryFree(target)) return false;
-			var (cx, cz) = Along(target, 0); Enter(target, new Cargo { Item = item, PrevX = cx, PrevZ = cz }, 0);
+			int ox = x - from.X, oz = z - from.Z, moving = Math.Abs(ox) >= Math.Abs(oz) ? (ox >= 0 ? 0 : 2) : (oz >= 0 ? 1 : 3);
+			float at = EntryPos(target, moving);
+			if (!FreeAt(target, at)) return false;
+			var (cx, cz) = Along(target, at); var cargo = new Cargo { Item = item, PrevX = cx, PrevZ = cz };
+			if (at <= 0) Enter(target, cargo, 0); else EnterAt(target, cargo, at);
 			return true;
 		}
 		if (!Accepts(target, item)) return false;

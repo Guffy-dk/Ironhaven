@@ -394,7 +394,8 @@ public partial class HarbourSlice : Node3D
 
 	void BuildFactory()
 	{
-		Model("lighthouse", new Vector3(0, 0, 0), 20);
+		// Square to the grid: at 20° its square base sat askew among the buildings (owner, 3 Dec 2026: "tårnets bund er skævt").
+		Model("lighthouse", new Vector3(0, 0, 0), 0);
 		var beamHost = new Node3D { Position = new Vector3(0, Height(0, 0) + 7.07f, 0) };
 		AddChild(beamHost); beamPivot = beamHost;
 		beam = new SpotLight3D { LightColor = new Color(1f, 0.92f, 0.72f), LightEnergy = dusk ? 40 : 6, SpotRange = 90, SpotAngle = 14, SpotAttenuation = 0.6f, ShadowEnabled = true, LightVolumetricFogEnergy = dusk ? 6 : 0.6f };

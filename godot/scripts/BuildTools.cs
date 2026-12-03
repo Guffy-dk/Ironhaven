@@ -120,12 +120,12 @@ public static class BuildTools
 	static bool Wants(ColonySim.Kind k, string item) => k.Recipes != null && Array.Exists(k.Recipes, r => Array.Exists(r.Inputs, i => i.Item == item));
 	static bool Feeds(ColonySim.Kind from, ColonySim.Kind to) { foreach (var p in Products(from)) if (Wants(to, p)) return true; return false; }
 
-	public static bool DrawsFromStorage(ColonySim.Kind k) => k.Role == ColonySim.Role.Machine && k.Recipes != null && Array.Exists(k.Recipes, r => Array.Exists(r.Inputs, i => Array.IndexOf(ColonySim.Stored, i.Item) >= 0));
+	public static bool DrawsFromStorage(ColonySim.Kind k) => k.Role == ColonySim.Role.Machine && k.Id != "researchOffice" && k.Recipes != null && Array.Exists(k.Recipes, r => Array.Exists(r.Inputs, i => Array.IndexOf(ColonySim.Stored, i.Item) >= 0));
 	public static bool BackOnStorage(ColonySim s, ColonySim.Kind k, int x, int z, int dir) { var (ix, iz) = ColonySim.Edge(x, z, k.Size, (dir + 2) % 4); return s.At(ix, iz)?.Kind.Role is ColonySim.Role.Hq or ColonySim.Role.Storage; }
 
 	public static string FeedNote(ColonySim s, string kind, int x, int z, int dir)
 	{
-		if (!ColonySim.Kinds.TryGetValue(kind, out var k) || k.Role is not (ColonySim.Role.Machine or ColonySim.Role.Extractor)) return null;
+		if (!ColonySim.Kinds.TryGetValue(kind, out var k) || k.Role is not (ColonySim.Role.Machine or ColonySim.Role.Extractor) || kind == "researchOffice") return null;
 		var notes = new List<string>();
 		var seen = new HashSet<int>();
 		foreach (var (tx, tz) in ColonySim.Footprint(x, z, k.Size))
@@ -168,7 +168,7 @@ public static class BuildTools
 		switch (b.Kind.Role)
 		{
 			case ColonySim.Role.Belt or ColonySim.Role.Splitter or ColonySim.Role.Hq or ColonySim.Role.Storage: return true;
-			case ColonySim.Role.Machine: return b.InDir >= 0 && ColonySim.Edge(b.X, b.Z, b.Size, b.InDir) == (x, z);
+			case ColonySim.Role.Machine: return b.Kind.Id != "researchOffice" && ColonySim.Edge(b.X, b.Z, b.Size, b.Dir) != (x, z); // any side but its outlet
 			default: return false;
 		}
 	}

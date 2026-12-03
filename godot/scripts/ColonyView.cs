@@ -70,7 +70,7 @@ public class ColonyView
 	public record Marker(float X, float Y, float Z, string Text, bool Bad);
 	public List<Marker> MarkerList = new();
 	// Research (owner-approved design, 2 Dec 2026): the T screen's rows, the line on top and the rate.
-	public record TechRow(string Id, string Name, int Tier, int Cost, float Points, string Gives, string Needs, string State);
+	public record TechRow(string Id, string Name, int Tier, int Cost, float Points, string Gives, string Needs, string State, string Price = "");
 	public List<TechRow> Techs = new(); public bool ResearchOpen; public string ResearchLine = "", ResearchRate = "";
 	public List<SaveSlots.Slot> Slots = new(); public bool SlotsOpen; public string ConfirmSlot, RetryLabel;
 	public string Quality = "High";
