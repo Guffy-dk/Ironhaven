@@ -146,6 +146,8 @@ public class ColonySim
 	public readonly Dictionary<string, int> Consumed = new();   // spent from storage: building, upgrades, fuel, ammunition, recipe feed
 	void Spend(string item, int n) { Stock[item] -= n; Consumed[item] = Consumed.GetValueOrDefault(item) + n; }
 	public long Tick;
+	// Where the player was looking (camera x, z and zoom), kept in the save for the scene; the simulation never reads it.
+	public float[] View;
 	public float Time => Tick * Step;
 	int nextId = 1, nextHostile = 1;
 	public event Action<Building> Added, Removed, Changed;
@@ -218,13 +220,40 @@ public class ColonySim
 
 	// Standing trees by tile, from the scene's groves (the simulation decides what a sawmill can cut).
 	readonly Dictionary<(int, int), int> trees = new();
-	public void SetTrees(IEnumerable<(float x, float z)> positions) { trees.Clear(); foreach (var (x, z) in positions) { var t = (Deposits.Tile(x), Deposits.Tile(z)); trees[t] = trees.GetValueOrDefault(t) + 1; } foreach (var b in Buildings) b.Trees = TreesNear(b.X, b.Z); }
+	// Young spruce among the grown ones: on screen they read as trees (beta test 3 Dec 2026: a sawmill in a dense grove
+	// counted 3 of the eight trees in its ring), so a sawmill cuts them too, but they never block building.
+	readonly Dictionary<(int, int), int> young = new();
+	public void SetTrees(IEnumerable<(float x, float z)> positions, IEnumerable<(float x, float z)> saplings = null) { trees.Clear(); young.Clear(); foreach (var (x, z) in positions) { var t = (Deposits.Tile(x), Deposits.Tile(z)); trees[t] = trees.GetValueOrDefault(t) + 1; } if (saplings != null) foreach (var (x, z) in saplings) { var t = (Deposits.Tile(x), Deposits.Tile(z)); young[t] = young.GetValueOrDefault(t) + 1; } foreach (var t in Cleared) { trees.Remove(t); young.Remove(t); } foreach (var b in Buildings) b.Trees = TreesNear(b.X, b.Z); }
 	public int TreesNear(int x, int z, int radius = 5)
 	{
 		int n = 0;
-		for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) if (dx * dx + dz * dz <= radius * radius) n += trees.GetValueOrDefault((x + dx, z + dz));
+		for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) if (dx * dx + dz * dz <= radius * radius) n += trees.GetValueOrDefault((x + dx, z + dz)) + young.GetValueOrDefault((x + dx, z + dz));
 		return n;
 	}
+	public List<(int x, int z)> TreeTilesNear(int x, int z, int radius = 5)
+	{
+		var tiles = new List<(int x, int z)>();
+		for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) if (dx * dx + dz * dz <= radius * radius && (trees.ContainsKey((x + dx, z + dz)) || young.ContainsKey((x + dx, z + dz)))) tiles.Add((x + dx, z + dz));
+		return tiles;
+	}
+	public List<(int x, int z)> TreeTilesUnder(string kind, int x, int z) { var tiles = new List<(int x, int z)>(); if (Kinds.TryGetValue(kind, out var k)) foreach (var t in Footprint(x, z, k.Size)) if (trees.ContainsKey(t) || young.ContainsKey(t)) tiles.Add(t); return tiles; }
+	// Building over trees fells them (beta test 3 Dec 2026: in a grove nearly every spot said "Trees in the way"): each
+	// grown tree gives 2 wood, the tiles stay cleared (saved), and nearby sawmills recount what they reach.
+	public readonly HashSet<(int x, int z)> Cleared = new();
+	public int TreesUnder(int x, int z, int size) { int n = 0; foreach (var t in Footprint(x, z, size)) n += trees.GetValueOrDefault(t) + young.GetValueOrDefault(t); return n; }
+	void CutTrees(int x, int z, int size)
+	{
+		int felled = 0; bool any = false;
+		foreach (var t in Footprint(x, z, size))
+		{
+			if (!trees.ContainsKey(t) && !young.ContainsKey(t)) continue;
+			any = true; felled += trees.GetValueOrDefault(t); trees.Remove(t); young.Remove(t); Cleared.Add(t);
+		}
+		if (!any) return;
+		if (felled > 0) { Stock["wood"] = Math.Min(Capacity, Stock["wood"] + 2 * felled); Produced["wood"] = Produced.GetValueOrDefault("wood") + 2 * felled; }
+		foreach (var s in Buildings) if (IsSawmill(s.Kind)) s.Trees = TreesNear(s.X, s.Z);
+	}
+	bool FootprintFree(string kind, int x, int z) { foreach (var t in Footprint(x, z, Kinds[kind].Size)) if (cells.ContainsKey(t)) return false; return true; }
 	public static bool IsSawmill(Kind k) => k.Id == "sawmill";
 
 	// The nearest free iron drill spot with ore under all of it (the tutorial's second step).
@@ -299,9 +328,8 @@ public class ColonySim
 		int deposit = 0;
 		foreach (var (tx, tz) in Footprint(x, z, k.Size))
 		{
-			if (cells.TryGetValue((tx, tz), out var there)) return there.Kind.Role == Role.Belt ? "Blocked by a belt" : "Blocked by a building";
+			if (cells.TryGetValue((tx, tz), out var there)) return there.Kind.Role == Role.Belt ? "Blocked by a belt" : $"Blocked by the {there.Kind.Name.ToLowerInvariant()}";
 			if (IslandShape.Height(tx, tz) < 0) return "Not on land";
-			if (trees.ContainsKey((tx, tz))) return "Trees in the way"; // as 0.22: build beside the trees, not on them
 			if (k.Deposit != null && Deposits.ItemAt(tx, tz) == k.Deposit) deposit++;
 		}
 		if (IsSawmill(k) && TreesNear(x, z) == 0) return "No trees within 5 tiles";
@@ -342,9 +370,11 @@ public class ColonySim
 	}
 
 	// Build: validates, pays and places. `free` is for the starting colony.
-	public string Build(string kind, int x, int z, int dir, int level = 1, bool free = false)
+	public string Build(string kind, int x, int z, int dir, int level = 1, bool free = false, bool restore = false)
 	{
-		var blocked = Blocker(kind, x, z);
+		// A loaded save restores what stood, needing only free tiles (beta test 3 Dec 2026: a saved sawmill was checked for
+		// trees before the island's trees were known, failed "No trees within 5 tiles" and vanished on load).
+		var blocked = restore ? (Kinds.ContainsKey(kind) && FootprintFree(kind, x, z) ? null : "Blocked") : Blocker(kind, x, z);
 		if (blocked != null && !(free && kind == "lighthouse" && blocked == "Not in this build yet")) return blocked;
 		var k = Kinds[kind];
 		bool unpack = !free && Packed.GetValueOrDefault(kind) > 0; // a packed building of this kind is placed first, free
@@ -357,6 +387,7 @@ public class ColonySim
 		if (k.Id == "searchlight") b.Aim = MathF.Atan2(Dirs[b.Dir].dz, Dirs[b.Dir].dx);
 		if (k.Role == Role.Machine) b.InDir = (b.Dir + 2) % 4; // input behind, output ahead
 		foreach (var t in Footprint(x, z, k.Size)) { cells[t] = b; if (k.Deposit != null && Deposits.ItemAt(t.x, t.z) == k.Deposit) b.DepositTiles++; }
+		if (!restore) CutTrees(x, z, k.Size);
 		b.Trees = TreesNear(x, z);
 		Buildings.Add(b); byId[b.Id] = b;
 		if (k.Id == "bridge") LinkBridges();
@@ -396,6 +427,7 @@ public class ColonySim
 			var b = m.B; b.X = m.X; b.Z = m.Z; b.Dir = m.Dir; if (b.InDir >= 0) b.InDir = (b.Dir + 2) % 4;
 			b.DepositTiles = 0;
 			foreach (var t in Footprint(b.X, b.Z, b.Size)) { cells[t] = b; if (b.Kind.Deposit != null && Deposits.ItemAt(t.x, t.z) == b.Kind.Deposit) b.DepositTiles++; }
+			CutTrees(b.X, b.Z, b.Size);
 			b.Trees = TreesNear(b.X, b.Z);
 		}
 		foreach (var b in unfit) { Packed[b.Kind.Id] = Packed.GetValueOrDefault(b.Kind.Id) + 1; Buildings.Remove(b); byId.Remove(b.Id); Removed?.Invoke(b); }
@@ -749,6 +781,7 @@ public class ColonySim
 			string want = string.Join(" and ", missing.ConvertAll(Words));
 			if (At(ix, iz) is { Kind.Role: Role.Storage or Role.Hq })
 			{
+				if (Resting(b, r)) return $"Resting: storage holds plenty of {Words(r.Output)} ({Stock.GetValueOrDefault(r.Output)} of {Capacity}). It starts again below {Capacity / 2}.";
 				var low = missing.Find(item => Stock.GetValueOrDefault(item) <= FeedReserve);
 				return low == null ? null : $"Waiting for {Words(low)}: storage has {Stock.GetValueOrDefault(low)}, and machines leave {FeedReserve} for building.";
 			}
@@ -776,7 +809,7 @@ public class ColonySim
 			// Back against a warehouse or the lighthouse: draw what the recipe needs from shared storage (0.22 recipe feed),
 			// leaving a reserve for building (the first playthrough: a component factory ate every gear and steel).
 			if (back is { Kind.Role: Role.Storage or Role.Hq })
-				foreach (var r in RecipesOf(b)) foreach (var (item, _) in r.Inputs)
+				foreach (var r in RecipesOf(b)) if (!Resting(b, r)) foreach (var (item, _) in r.Inputs)
 					if (Needs(b, item) && Stock.GetValueOrDefault(item) > FeedReserve) { Spend(item, 1); b.Held[item] = b.Held.GetValueOrDefault(item) + 1; }
 		}
 		if (b.Paused) { b.Working = false; return; }
@@ -801,6 +834,16 @@ public class ColonySim
 			if (IsResearch(b.Current.Output)) AddResearch(b.Current.OutputCount); // points go to the research, not the outlet
 			else { b.Output += b.Current.OutputCount; b.OutputItem = b.Current.Output; }
 		}
+	}
+
+	// A machine that draws from storage and stores what it makes rests while storage holds half its capacity of that
+	// product (beta test 3 Dec 2026: a gears assembler pinned plates at the 200 reserve and stacked gears to the cap, so
+	// nothing above 200 plates could ever be afforded while it ran).
+	public bool Resting(Building b, Recipe r)
+	{
+		if (Array.IndexOf(Stored, r.Output) < 0 || Stock.GetValueOrDefault(r.Output) < Capacity / 2) return false;
+		var (ex, ez) = Edge(b.X, b.Z, b.Size, b.Dir);
+		return At(ex, ez) == null;
 	}
 
 	public bool Accepts(Building b, string item)
@@ -1226,7 +1269,7 @@ public class ColonySim
 	public void StartNew(Difficulty level, bool endless = false)
 	{
 		Endless = endless; Victory = false; Won = false;
-		Level = level; var r = Rule; Colony = Guid.NewGuid().ToString("N")[..12];
+		Level = level; var r = Rule; Colony = Guid.NewGuid().ToString("N")[..12]; Cleared.Clear();
 		ResearchRules = true; Researched.Clear(); ResearchQueue.Clear(); ResearchPoints = 0;
 		foreach (var s in Stored) Stock[s] = 0;
 		Stock["wood"] = r.Wood; Stock["plate"] = r.Plate; Stock["gear"] = r.Gear;
@@ -1280,6 +1323,8 @@ public class ColonySim
 		public List<SavedBuilding> Buildings = new(); public List<SavedHostile> Hostiles = new();
 		public bool ResearchRules; public List<string> Researched = new(), ResearchQueue = new(); public float ResearchPoints, ResearchMade;
 		public string SwarmType = "Mixed", NextType = "Mixed";
+		public List<int> Cleared = new(); // felled tree tiles as x, z pairs
+		public float[] View; // camera x, z, zoom
 	}
 	static readonly System.Text.Json.JsonSerializerOptions Json = new() { IncludeFields = true };
 	// Save schema version (beta plan B3). 1: the first Godot saves. 2: endless mode and the kept victory. Older saves load
@@ -1293,7 +1338,8 @@ public class ColonySim
 	{
 		var d = new SaveData { Colony = Colony, Endless = Endless, Victory = Victory, GoalsMet = new(GoalsMet), Packed = new(Packed), Level = Level, Tick = Tick, Wave = Wave, SwarmSide = SwarmSide, WaveSide = WaveSide, Countdown = Countdown, BeamManual = BeamManual, Won = Won, Lost = Lost, BeamAuto = BeamAuto,
 			Stock = new(Stock), Consumed = new(Consumed), Produced = new(Produced),
-			ResearchRules = ResearchRules, Researched = new(Researched), ResearchQueue = new(ResearchQueue), ResearchPoints = ResearchPoints, ResearchMade = ResearchMade, SwarmType = SwarmType, NextType = NextType };
+			ResearchRules = ResearchRules, Researched = new(Researched), ResearchQueue = new(ResearchQueue), ResearchPoints = ResearchPoints, ResearchMade = ResearchMade, SwarmType = SwarmType, NextType = NextType, View = View };
+		foreach (var (cx, cz) in Cleared) { d.Cleared.Add(cx); d.Cleared.Add(cz); }
 		foreach (var b in Buildings)
 		{
 			var s = new SavedBuilding { Kind = b.Kind.Id, X = b.X, Z = b.Z, Dir = b.Dir, InDir = b.InDir, Level = b.Level, Output = b.Output, OutputItem = b.OutputItem, Current = b.Current?.Output,
@@ -1313,13 +1359,14 @@ public class ColonySim
 		if (d.Version > SaveVersion) throw new InvalidOperationException($"This save is from a newer version of Ironhaven (save format {d.Version})");
 		Endless = d.Endless; Victory = d.Victory || d.Won; Colony = d.Colony ?? "";
 		SwarmType = d.SwarmType ?? "Mixed"; NextType = d.NextType ?? "Mixed";
-		GoalsMet.Clear(); if (d.GoalsMet != null) GoalsMet.UnionWith(d.GoalsMet); Level = d.Level; Tick = d.Tick; Wave = d.Wave; SwarmSide = d.SwarmSide; WaveSide = d.WaveSide; Countdown = d.Countdown; BeamManual = d.BeamManual; Won = d.Won; Lost = d.Lost; BeamAuto = d.BeamAuto;
+		GoalsMet.Clear(); if (d.GoalsMet != null) GoalsMet.UnionWith(d.GoalsMet); Level = d.Level; Tick = d.Tick; Wave = d.Wave; SwarmSide = d.SwarmSide; WaveSide = d.WaveSide; View = d.View; Countdown = d.Countdown; BeamManual = d.BeamManual; Won = d.Won; Lost = d.Lost; BeamAuto = d.BeamAuto;
+		Cleared.Clear(); if (d.Cleared != null) for (int i = 0; i + 1 < d.Cleared.Count; i += 2) { var t = (d.Cleared[i], d.Cleared[i + 1]); Cleared.Add(t); trees.Remove(t); young.Remove(t); }
 		foreach (var (k, v) in d.Stock) Stock[k] = v;
 		foreach (var (k, v) in d.Consumed) Consumed[k] = v;
 		foreach (var (k, v) in d.Produced) Produced[k] = v;
 		foreach (var s in d.Buildings)
 		{
-			if (!Kinds.ContainsKey(s.Kind) || Build(s.Kind, s.X, s.Z, s.Dir, s.Level, free: true) != null) continue;
+			if (!Kinds.ContainsKey(s.Kind) || Build(s.Kind, s.X, s.Z, s.Dir, s.Level, free: true, restore: true) != null) continue;
 			var b = Buildings[^1];
 			b.InDir = s.InDir; b.Output = s.Output; b.OutputItem = s.OutputItem; b.Turn = s.Turn; b.Shots = s.Shots; b.Hp = s.Hp; b.Progress = s.Progress; b.Fuel = s.Fuel; b.Working = s.Working; b.Paused = s.Paused; b.Filter = s.Filter;
 			if (b.Kind.Id == "searchlight") b.Aim = s.Aim;

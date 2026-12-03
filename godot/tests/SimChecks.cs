@@ -266,11 +266,24 @@ static class SimChecks
 
 	static void DiagnoseChecks(Action<bool, string> check)
 	{
+		// Beta test 3 Dec 2026: a sawmill vanished on load (checked for trees before the island's trees were set).
+		{ var w = new ColonySim(); w.StartNew(ColonySim.Difficulty.Normal); w.SetTrees(new[] { (20f, 20f), (21f, 20f) }); check(w.Build("sawmill", 18, 18, 0) == null, "a sawmill stands beside trees");
+		  var r = new ColonySim(); r.Load(w.Save()); check(r.Buildings.Exists(o => o.Kind.Id == "sawmill"), "a saved sawmill comes back on load before the trees are known"); }
+		{ var f = new ColonySim(); f.StartNew(ColonySim.Difficulty.Normal); f.SetTrees(new[] { (30f, 30f), (31f, 30f), (36f, 30f) }); f.Build("sawmill", 33, 30, 0); var felledMill = f.At(33, 30); int reach = felledMill.Trees, wood = f.Stock["wood"];
+		  check(f.Build("smelter", 30, 30, 0) == null && f.Stock["wood"] == wood - 36 + 4, $"building over trees fells them instead of refusing ({f.Stock["wood"]} wood)");
+		  check(felledMill.Trees == reach - 2 && f.TreesUnder(30, 30, 3) == 0, $"a nearby sawmill recounts after a felling ({reach} → {felledMill.Trees})");
+		  var g = new ColonySim(); g.Load(f.Save()); g.SetTrees(new[] { (30f, 30f), (31f, 30f), (36f, 30f) }); check(g.TreesUnder(30, 30, 3) == 0 && g.Cleared.Count == 2, "felled trees stay felled after save and load"); }
+		// Hand play 3 Dec 2026: a belt begun one row off the smelter's output arrow ran past it and the smelter sat "Output full".
+		{ var o = new ColonySim(); o.StartNew(ColonySim.Difficulty.Normal); foreach (var item in ColonySim.Stored) o.Stock[item] = 450; o.Build("smelter", 20, 20, 0);
+		  var off = BuildTools.PlanBelt(o, (22, 19), (30, 19), false, 0); check(off.Error == null && off.Tiles[0].X == 22 && off.Tiles[0].Z == 20, $"a belt begun beside the output arrow starts on the outlet ({off.Tiles[0].X}, {off.Tiles[0].Z})");
+		  var onIt = BuildTools.PlanBelt(o, (20, 20), (30, 20), false, 0); check(onIt.Error == null && onIt.Tiles[0].X == 22, "a belt dragged from the machine itself starts on its outlet"); }
 		var s = new ColonySim(); s.StartNew(ColonySim.Difficulty.Normal); foreach (var item in ColonySim.Stored) s.Stock[item] = 450;
 		s.Build("assembler", 12, 12, 0); var asm = s.At(12, 12);
 		check(s.Diagnose(asm)?.StartsWith("Waiting for iron plates: belt them into its back") == true, $"an unfed assembler names its input and how to feed it ({s.Diagnose(asm)})");
-		var (sx, sz, sd) = s.StorageSpot("assembler").Value; s.Build("assembler", sx, sz, sd); var fed = s.At(sx, sz); s.Stock["plate"] = 150;
+		var (sx, sz, sd) = s.StorageSpot("assembler").Value; s.Build("assembler", sx, sz, sd); var fed = s.At(sx, sz); s.Stock["plate"] = 150; s.Stock["gear"] = 0;
 		check(s.Diagnose(fed) == "Waiting for iron plates: storage has 150, and machines leave 200 for building.", $"a storage-fed machine explains the reserve ({s.Diagnose(fed)})");
+		s.Stock["plate"] = 450; s.Stock["gear"] = s.Capacity / 2; s.Advance(1);
+		check(s.Diagnose(fed)?.StartsWith("Resting: storage holds plenty of gears") == true && fed.Held.GetValueOrDefault("plate") == 0, $"a storage-fed machine rests while storage holds half its cap of its product, and draws nothing ({s.Diagnose(fed)})");
 		asm.Output = ColonySim.OutputCapacity;
 		check(s.Diagnose(asm)?.StartsWith("Output full: nothing takes it at its front") == true, "a full outlet says so");
 		s.TogglePause(asm.Id); check(s.Diagnose(asm) == "Paused: P resumes it.", "paused says how to resume");
@@ -487,6 +500,7 @@ static class SimChecks
 	{
 		if (Environment.GetEnvironmentVariable("IRONHAVEN_PROBE") == "1") { Probe(); return; }
 		if (Environment.GetEnvironmentVariable("IRONHAVEN_ONLY") == "content") { ContentChecks(check); TrainingChecks(check); return; } // quick runs while working on content
+		if (Environment.GetEnvironmentVariable("IRONHAVEN_ONLY") == "quick") { ContentChecks(check); TrainingChecks(check); BeltRouteChecks(check); DiagnoseChecks(check); OverlayChecks(check); return; } // no campaigns
 		check(ColonySim.TicksPerSecond == 60 && MathF.Abs(ColonySim.Step - 1f / 60) < 1e-7f, "the simulation runs at 60 ticks per second");
 
 		// The starting factory runs: ore is mined, smelted, carried and stored; gears come off the assemblers.
@@ -510,7 +524,7 @@ static class SimChecks
 		check(empty.Build("copperDrill", 40, 40, 0) == "No copper ore under it" && empty.Build("coalMine", 40, 40, 0) == "No coal under it", "copper drills and coal mines need their deposit");
 		check(empty.Build("copperDrill", (int)IslandShape.CopperX, (int)IslandShape.CopperZ, 0) == null, "a copper drill builds on the copper deposit");
 		check(empty.Build("smelter", 40, 40, 0) == null, "a smelter builds on plain ground");
-		check(empty.Build("smelter", 41, 41, 0) == "Blocked by a building", "buildings cannot overlap");
+		check(empty.Build("smelter", 41, 41, 0) == "Blocked by the smelter", "buildings cannot overlap, and the refusal names what is in the way");
 		check(empty.Build("lighthouse", 30, 30, 0) == "Not in this build yet", "a second lighthouse cannot be built");
 		var poor = new ColonySim(); poor.Stock["wood"] = 10;
 		check(poor.Build("smelter", 40, 40, 0) == "Need 26 more wood" && poor.Stock["wood"] == 10, "a building you cannot afford says what is missing and costs nothing");

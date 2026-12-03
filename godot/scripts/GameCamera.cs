@@ -98,4 +98,24 @@ public partial class GameCamera : Camera3D
 		float t = (Focus.Y - from.Y) / dir.Y;
 		return t > 0 ? from + dir * t : null;
 	}
+
+	// The real terrain point under a screen position. GroundAt's flat plane sits at the height the camera started at,
+	// so on hills and in the ore field a click landed up to a tile off (owner, 2 Dec 2026: "Markering af bygninger er
+	// helt skævt"). March the view ray down through the island's height band, then halve the last step.
+	public Vector3? TerrainAt(Vector2 screen)
+	{
+		var from = ProjectRayOrigin(screen); var dir = ProjectRayNormal(screen);
+		if (dir.Y > -1e-4f) return GroundAt(screen);
+		float Above(float t) { var p = from + dir * t; return p.Y - IslandShape.Height(p.X, p.Z); }
+		float t0 = Mathf.Max(0, (2f - from.Y) / dir.Y), t1 = (-2.4f - from.Y) / dir.Y, step = .25f;
+		if (Above(t0) <= 0) return from + dir * t0;
+		for (float t = t0 + step; t <= t1 + step; t += step)
+		{
+			if (Above(t) > 0) continue;
+			float lo = t - step, hi = t;
+			for (int i = 0; i < 12; i++) { float mid = (lo + hi) / 2; if (Above(mid) > 0) lo = mid; else hi = mid; }
+			return from + dir * hi;
+		}
+		return GroundAt(screen);
+	}
 }

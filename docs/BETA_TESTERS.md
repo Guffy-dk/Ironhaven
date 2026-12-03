@@ -21,6 +21,7 @@ the New game page.
 | Build | click; belts and barricades are dragged into a route (R during the drag swaps the corner) |
 | Rotate | R (while placing, or with a building selected) |
 | Fix a belt | with nothing selected, R turns and Q removes the belt under the mouse |
+| Placing help | a machine that draws from storage snaps and turns its back to the lighthouse or a warehouse; a building dropped on a neighbour slides beside it; building over trees fells them for wood |
 | Cancel | Esc or right click |
 | Select | click a building; Shift-click or drag a box for a group (the box shows how many it takes) |
 | Act on the selection | U upgrade · P pause · Q dismantle · M move · F changes a sorter's item |
@@ -38,6 +39,7 @@ the New game page.
   overwrite and delete ask for a second click.
 - The game also saves by itself: an **autosave** every 5 minutes of play (3, 5, 10 or off in Settings → Gameplay), and a **checkpoint** shortly before each swarm
   (the newest three are kept). If the lighthouse falls, **Retry from before swarm N** loads that checkpoint.
+- A loaded game opens paused where you left the camera; Space resumes.
 - Saves are kept in `%APPDATA%\Godot\app_userdata\Ironhaven\saves`.
 
 ## What is new in this test build

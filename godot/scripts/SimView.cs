@@ -14,6 +14,7 @@ public partial class HarbourSlice
 	ColonySim sim;
 	readonly Dictionary<int, Node3D> simNodes = new();
 	float simClock;
+	bool dirByHand;                      // R was pressed for this tool: the storage snap keeps the player's facing
 	int placeDir;                        // R turns the building being placed; 0 east, 1 south, 2 west, 3 north
 	(int x, int z)? beltFrom;            // belt drag: the tile where the drag began
 	string notice; float noticeUntil;    // a short message after a failed command
@@ -44,9 +45,11 @@ public partial class HarbourSlice
 	}
 	void WriteSlot(string name, string said)
 	{
-		try { slots.Write(name, sim.Save()); savedAt = sim.Tick; RefreshSlots(); Say(said); }
+		try { KeepView(); slots.Write(name, sim.Save()); savedAt = sim.Tick; RefreshSlots(); Say(said); }
 		catch (Exception e) { Say("Could not save the game: " + e.Message); }
 	}
+	// The camera goes into the save, so a loaded game opens where the player left it (hand test 3 Dec 2026).
+	void KeepView() { if (camera != null && sim != null) sim.View = new[] { camera.Focus.X, camera.Focus.Z, camera.TargetZoom }; }
 	void LoadSlot(string name)
 	{
 		var slot = colony.Slots.Find(x => x.Name == name);
@@ -74,7 +77,7 @@ public partial class HarbourSlice
 		bool hero = Array.Exists(args, a => a.StartsWith("--capture") || a.StartsWith("--benchmark") || a == "--showcase");
 		bool tooling = Array.Exists(args, a => a.StartsWith("--") && a != "--dusk");
 		var asked = Array.Find(args, a => a.StartsWith("--difficulty="));
-		if (pendingLoad != null) { sim.Load(pendingLoad); pendingLoad = null; loadedAt = sim.Tick; Say("Game loaded"); }
+		if (pendingLoad != null) { sim.Load(pendingLoad); pendingLoad = null; loadedAt = sim.Tick; gamePaused = true; Say("Game loaded · paused, Space resumes"); }
 		else if (pendingNew is { } level) { sim.StartNew(level, pendingEndless); pendingNew = null; pendingEndless = false; colony.Tutorial = pendingTutorial == true; pendingTutorial = null; }
 		else if (hero) sim.SeedFromLayout();
 		else if (tooling) sim.StartNew(asked != null ? Enum.Parse<ColonySim.Difficulty>(asked[13..], true) : ColonySim.Difficulty.Normal);
@@ -84,7 +87,8 @@ public partial class HarbourSlice
 		colony.Difficulty = sim.Rule.Name; colony.CountdownSpan = sim.Wave == 0 ? sim.Rule.Prep : sim.Rule.Interval;
 		// Save slots (beta plan B3) in user://saves; the old single save becomes a slot. Captures, benchmarks and the scripted
 		// player write no autosaves or checkpoints (the UI test still saves and loads by hand).
-		slots = new SaveSlots(ProjectSettings.GlobalizePath("user://saves"));
+		// The UI test saves in its own folder: its save used to become the player's newest, and Continue opened it (3 Dec 2026).
+		slots = new SaveSlots(ProjectSettings.GlobalizePath(Array.Exists(args, a => a is "--uitest" or "--uitest-display") ? "user://uitest-saves" : "user://saves"));
 		string oldSave = ProjectSettings.GlobalizePath(SavePath);
 		if (System.IO.File.Exists(oldSave)) slots.Adopt(oldSave, System.IO.File.GetLastWriteTime(oldSave));
 		autoSaves = !hero && !tooling;
@@ -212,12 +216,12 @@ public partial class HarbourSlice
 		for (int i = 0; i < at.Length; i++) at[i] = mm.GetInstanceTransform(i).Origin;
 		clutter.Add((mm, at));
 	}
-	void HideClutter(ColonySim.Building b)
+	void HideClutter(ColonySim.Building b) => HideClutterAt(b.X, b.Z, b.Size / 2f + .3f);
+	void HideClutterAt(float x, float z, float r)
 	{
-		float r = b.Size / 2f + .3f;
 		foreach (var (mm, at) in clutter)
 			for (int i = 0; i < at.Length; i++)
-				if (Mathf.Abs(at[i].X - b.X) <= r && Mathf.Abs(at[i].Z - b.Z) <= r) mm.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(Vector3.Zero), at[i]));
+				if (Mathf.Abs(at[i].X - x) <= r && Mathf.Abs(at[i].Z - z) <= r) mm.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(Vector3.Zero), at[i]));
 	}
 
 	// ---------- belts and cargo ----------
@@ -260,11 +264,12 @@ public partial class HarbourSlice
 		cargo["copperOre"] = Make(OreLumpMesh(2), cargoLumps.copper ?? (Material)IronOre());
 		cargo["coal"] = Make(OreLumpMesh(3), cargoLumps.coal ?? (Material)IronOre());
 		cargo["wood"] = Make(new CylinderMesh { TopRadius = .08f, BottomRadius = .08f, Height = .5f, RadialSegments = 8 }, Surface("timber", new Color(.55f, .45f, .35f), 2f));
-		cargo["plate"] = Make(new BoxMesh { Size = new Vector3(.36f, .05f, .36f) }, Surface("steel-plate", new Color(.7f, .72f, .74f), 3f));
+		// Bright rolled steel: the textured dark plate vanished against the black rubber (hand play 3 Dec 2026).
+		cargo["plate"] = Make(new BoxMesh { Size = new Vector3(.34f, .06f, .34f) }, Metal(new Color(.82f, .84f, .86f), .32f, .55f));
 		cargo["copper"] = Make(new BoxMesh { Size = new Vector3(.34f, .08f, .2f) }, Metal(new Color(.72f, .4f, .24f), .35f, .9f));
-		cargo["gear"] = Make(new CylinderMesh { TopRadius = .17f, BottomRadius = .17f, Height = .07f, RadialSegments = 10 }, Metal(new Color(.32f, .32f, .33f)));
-		cargo["steel"] = Make(new BoxMesh { Size = new Vector3(.4f, .12f, .2f) }, Metal(new Color(.25f, .27f, .3f), .3f, .8f));
-		cargo["circuit"] = Make(new BoxMesh { Size = new Vector3(.3f, .04f, .22f) }, new StandardMaterial3D { AlbedoColor = new Color(.16f, .34f, .2f), Roughness = .5f });
+		cargo["gear"] = Make(new CylinderMesh { TopRadius = .17f, BottomRadius = .17f, Height = .07f, RadialSegments = 10 }, Metal(new Color(.6f, .58f, .54f), .35f, .7f));
+		cargo["steel"] = Make(new BoxMesh { Size = new Vector3(.4f, .12f, .2f) }, Metal(new Color(.5f, .54f, .6f), .3f, .7f));
+		cargo["circuit"] = Make(new BoxMesh { Size = new Vector3(.3f, .04f, .22f) }, new StandardMaterial3D { AlbedoColor = new Color(.22f, .5f, .28f), Roughness = .5f });
 		cargo["module"] = Make(new BoxMesh { Size = new Vector3(.3f, .2f, .3f) }, Metal(new Color(.42f, .4f, .32f), .45f, .6f));
 		cargo["crushedOre"] = Make(OreLumpMesh(1), IronOre());
 		cargo["charcoal"] = Make(new BoxMesh { Size = new Vector3(.3f, .12f, .16f) }, new StandardMaterial3D { AlbedoColor = new Color(.08f, .075f, .07f), Roughness = .95f });
@@ -442,12 +447,12 @@ void fragment() {
 		while (simClock >= ColonySim.Step)
 		{
 			sim.Advance(); simClock -= ColonySim.Step; TakeCombatEvents();
-			if (sim.CheckpointWanted) { sim.CheckpointWanted = false; if (autoSaves) { slots.Checkpoint(sim.Wave, sim.Save()); RefreshSlots(); } }
+			if (sim.CheckpointWanted) { sim.CheckpointWanted = false; if (autoSaves) { KeepView(); slots.Checkpoint(sim.Wave, sim.Save()); RefreshSlots(); } }
 			if (sim.Tick % ColonySim.TicksPerSecond == 0) autoplay?.Tick();
 		}
 		// Autosave every few minutes of play (beta plan B3), one slot overwritten each time.
 		if (autoSaves && !gamePaused && !colony.Blocking && !sim.Won && !sim.Lost && colony.AutosaveMinutes > 0 && (autosaveClock += dt) >= colony.AutosaveMinutes * 60)
-		{ autosaveClock = 0; slots.Write(SaveSlots.Auto, sim.Save()); RefreshSlots(); }
+		{ autosaveClock = 0; KeepView(); slots.Write(SaveSlots.Auto, sim.Save()); RefreshSlots(); }
 		float alpha = simClock / ColonySim.Step;
 		RenderingServer.GlobalShaderParameterSet("belt_time", simTime + alpha * ColonySim.Step);
 		DrawCargo(alpha); DrawHostiles(alpha); DrawFire(); DrawSearchlights(); DrawCombat(gamePaused || colony.Blocking ? 0 : dt); UpdatePorts();
@@ -490,7 +495,7 @@ void fragment() {
 		colony.PowerStored = 0; colony.PowerStoreCapacity = 0;
 		foreach (var b in sim.Buildings) if (b.Kind.Id == "accumulator") { colony.PowerStored += (int)b.Fuel; colony.PowerStoreCapacity += (int)ColonySim.AccumulatorCapacity(b); }
 		colony.BeamHeading = sim.BeamHeading; colony.BeamReach = sim.NightSwarm ? ColonySim.BeamReach / 2 : ColonySim.BeamReach;
-		if (sim.Tick % 15 == 0) colony.SwarmMix = SwarmMixText();
+		if (sim.Tick % 15 == 0 || colony.SwarmMix == "") colony.SwarmMix = SwarmMixText(); // also at once after a load (paused, the list stood empty)
 		colony.Countdown = Mathf.Max(0, sim.Countdown); colony.CountdownSpan = sim.Wave == 0 ? ColonySim.PrepSeconds : ColonySim.IntervalSeconds;
 		colony.SwarmSide = ColonySim.Sides[colony.Attacking ? sim.WaveSide : sim.SwarmSide];
 		colony.Hostiles.Clear(); foreach (var h in sim.Hostiles) colony.Hostiles.Add((h.X, h.Z));
@@ -524,7 +529,7 @@ void fragment() {
 		colony.Buildings.Clear();
 		foreach (var b in sim.Buildings) if (b.Kind.Role != ColonySim.Role.Belt || b.Kind.Id == "gate") colony.Buildings.Add(ViewOf(b));
 		if (selected is int id2 && !colony.Buildings.Exists(v => v.Id == id2)) Select(null);
-		if (notice != null && simTime > noticeUntil) notice = null;
+		if (notice != null && Time.GetTicksMsec() / 1000f > noticeUntil) notice = null; // real seconds: a paused game kept "Game loaded" up for good
 		colony.Notice = notice;
 	}
 
@@ -634,7 +639,7 @@ void fragment() {
 		colony.MarkerList.Clear();
 		if (colony.Markers)
 			foreach (var b in sim.Buildings)
-				if (b.Kind.Role is not (ColonySim.Role.Belt or ColonySim.Role.Wall or ColonySim.Role.Storage or ColonySim.Role.Hq) && sim.Diagnose(b) is string why)
+				if (b.Kind.Role is not (ColonySim.Role.Belt or ColonySim.Role.Wall or ColonySim.Role.Storage or ColonySim.Role.Hq) && sim.Diagnose(b) is string why && !why.StartsWith("Resting")) // resting is by design, not a fault
 					colony.MarkerList.Add(new(b.X, Height(b.X, b.Z) + b.Kind.Size * .9f + .6f, b.Z, ShortWhy(why), !why.StartsWith("Paused")));
 	}
 	static string ShortWhy(string why) =>
@@ -648,6 +653,7 @@ void fragment() {
 		if (b.Kind.Power > 0 && sim.PowerFactor < .5f) return ColonyView.State.NoPower;
 		if (b.Output >= ColonySim.OutputCapacity) return ColonyView.State.Blocked;
 		if (b.Kind.Role == ColonySim.Role.Extractor) return (ColonySim.IsSawmill(b.Kind) ? b.Trees : b.DepositTiles) > 0 ? ColonyView.State.Running : ColonyView.State.Waiting;
+		if (!b.Working && b.Kind.Role == ColonySim.Role.Machine && b.Kind.Recipes != null && sim.Resting(b, b.Current ?? b.Kind.Recipes[0])) return ColonyView.State.Resting;
 		return b.Working ? ColonyView.State.Running : ColonyView.State.Waiting;
 	}
 
@@ -666,13 +672,46 @@ void fragment() {
 	}
 
 	// ---------- commands ----------
-	void Say(string text) { notice = text; noticeUntil = simTime + 3f; }
+	void Say(string text) { notice = text; noticeUntil = Time.GetTicksMsec() / 1000f + 3f; }
 
 	static readonly Dictionary<string, string> DepositReadout = new() { ["ore"] = "Iron ore", ["copperOre"] = "Copper ore", ["coal"] = "Coal" };
 	Deposits.Fit SimFit(string kind, float x, float z)
 	{
 		int cx = Deposits.Tile(x), cz = Deposits.Tile(z);
 		if (!ColonySim.Kinds.TryGetValue(kind, out var k)) return null; // tools (repair, dismantle) have no footprint
+		// A machine that draws from storage snaps onto the nearest spot within a tile whose back touches the lighthouse or a
+		// warehouse (beta test 3 Dec 2026: the tower hides the tiles behind it, and "Back not on storage" one tile off took
+		// several tries to fix; one tile into the tower said "Blocked by the lighthouse").
+		if (BuildTools.DrawsFromStorage(k) && (sim.Blocker(kind, cx, cz) != null || !BuildTools.BackOnStorage(sim, k, cx, cz, placeDir)))
+		{
+			// Until the player turns it with R, the ghost also turns itself so its back meets the storage (hand play 3 Dec 2026:
+			// up to three R presses beside the lighthouse).
+			float best = float.MaxValue; int bx = cx, bz = cz, bd = placeDir;
+			for (int turn = 0; turn < (dirByHand ? 1 : 4); turn++)
+			{
+				int dir = (placeDir + turn) % 4;
+				for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
+				{
+					int tx = cx + dx, tz = cz + dz; float d = (tx - x) * (tx - x) + (tz - z) * (tz - z) + turn * .01f;
+					if (d < best && sim.Blocker(kind, tx, tz) == null && BuildTools.BackOnStorage(sim, k, tx, tz, dir)) { best = d; bx = tx; bz = tz; bd = dir; }
+				}
+			}
+			cx = bx; cz = bz; placeDir = bd;
+		}
+		// A building dropped onto a neighbour slides beside it, preferring the side where the neighbour feeds it (hand play
+		// 3 Dec 2026: a smelter aimed next to a drill kept saying "Blocked by the iron drill" until the cursor was exact).
+		else if (k.Role is not (ColonySim.Role.Belt or ColonySim.Role.Wall or ColonySim.Role.Extractor or ColonySim.Role.Hq) && sim.Blocker(kind, cx, cz) is string why && why.StartsWith("Blocked by the"))
+		{
+			float best = float.MaxValue; int bx = cx, bz = cz;
+			for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++)
+			{
+				int tx = cx + dx, tz = cz + dz; if (sim.Blocker(kind, tx, tz) != null) continue;
+				float d = (tx - x) * (tx - x) + (tz - z) * (tz - z);
+				if (BuildTools.FeedNote(sim, kind, tx, tz, placeDir) is string note && note.Contains("Fed straight")) d -= 6;
+				if (d < best) { best = d; bx = tx; bz = tz; }
+			}
+			cx = bx; cz = bz;
+		}
 		int ore = 0; if (k.Deposit != null) foreach (var (tx, tz) in ColonySim.Footprint(cx, cz, k.Size)) if (Deposits.ItemAt(tx, tz) == k.Deposit) ore++;
 		string blocked = sim.Blocker(kind, cx, cz);
 		if (blocked != null && blocked.StartsWith("No ") && blocked.EndsWith("under it")) blocked = null; // the readout says "no ore here" itself

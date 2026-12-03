@@ -33,8 +33,48 @@ public static class BuildTools
 	// What a drag would build. Tiles under a building or an existing belt at the start are skipped (a drag may begin on the
 	// machine or belt it leaves); the route ends where it first meets a building or a belt after that, its last tile
 	// pointing in, so ends join. No existing belt is ever turned. Anything else in the way rejects the whole route.
+	// The route joins by itself (beta test 3 Dec 2026: a drag beside the lighthouse ran its last leg along the wall and
+	// pointed past it): the asked corner first, then the other corner, then the last tile turned into whatever beside it
+	// takes items. The summary says where the end goes.
 	public static BeltPlan PlanBelt(ColonySim s, (int x, int z) from, (int x, int z) to, bool zFirst, int singleDir)
 	{
+		from = StartAtOutlet(s, from);
+		var asked = PlanLeg(s, from, to, zFirst, singleDir, out var into);
+		if (asked.Error != null || into != null || from == to) return Finish(s, asked, into);
+		var other = PlanLeg(s, from, to, !zFirst, singleDir, out var otherInto);
+		if (other.Error == null && otherInto != null) return Finish(s, other, otherInto);
+		var last = asked.Tiles[^1];
+		for (int d = 0; d < 4; d++)
+		{
+			if (asked.Tiles.Count > 1 && d == (last.Dir + 2) % 4) continue; // never back into the belt behind it
+			var (dx, dz) = ColonySim.Dirs[d];
+			if (s.At(last.X + dx, last.Z + dz) is { } beside && beside.Kind.Role != ColonySim.Role.Belt && Takes(beside, last.X, last.Z))
+			{
+				asked.Tiles[^1] = last with { Dir = d };
+				return Finish(s, asked, beside);
+			}
+		}
+		return Finish(s, asked, null);
+	}
+
+	// A belt begun up to two tiles off a machine's output arrow (or on the machine itself) starts on the outlet instead: one row
+	// off, the belt ran past the smelter and the smelter sat "Output full" (hand play 3 Dec 2026).
+	public static (int x, int z) StartAtOutlet(ColonySim s, (int x, int z) from)
+	{
+		if (s.At(from.x, from.z) is { Kind.Role: ColonySim.Role.Belt }) return from;
+		if (s.At(from.x, from.z) is { Kind.Role: ColonySim.Role.Machine or ColonySim.Role.Extractor } on && ColonySim.Edge(on.X, on.Z, on.Kind.Size, on.Dir) is var (ox, oz) && s.At(ox, oz) == null) return (ox, oz);
+		if (s.At(from.x, from.z) != null) return from;
+		(int x, int z) best = from; int bestD = int.MaxValue;
+		for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++)
+			if (s.At(from.x + dx, from.z + dz) is { Kind.Role: ColonySim.Role.Machine or ColonySim.Role.Extractor } m && ColonySim.Edge(m.X, m.Z, m.Kind.Size, m.Dir) is var (ex, ez)
+				&& Math.Abs(ex - from.x) <= 2 && Math.Abs(ez - from.z) <= 2 && s.At(ex, ez) == null && Math.Abs(ex - from.x) + Math.Abs(ez - from.z) is var d && d < bestD)
+			{ best = (ex, ez); bestD = d; }
+		return best;
+	}
+
+	static BeltPlan PlanLeg(ColonySim s, (int x, int z) from, (int x, int z) to, bool zFirst, int singleDir, out ColonySim.Building into)
+	{
+		into = null;
 		var route = Route(from, to, zFirst, singleDir);
 		var tiles = new List<Step>();
 		foreach (var t in route)
@@ -43,16 +83,60 @@ public static class BuildTools
 			{
 				if (tiles.Count == 0) continue; // still leaving the start
 				var prev = tiles[^1];
-				if (Takes(there, prev.X, prev.Z)) break; // joined what it reached
+				if (Takes(there, prev.X, prev.Z)) { into = there; break; } // joined what it reached
 				return new BeltPlan(tiles, there.Kind.Role == ColonySim.Role.Machine ? $"That is not the {there.Kind.Name.ToLowerInvariant()}'s input side" : $"Blocked by the {there.Kind.Name.ToLowerInvariant()}", (t.X, t.Z), 0);
 			}
 			if (s.Blocker("belt", t.X, t.Z) is string why) return new BeltPlan(tiles, why, (t.X, t.Z), 0);
 			tiles.Add(t);
 		}
 		if (tiles.Count == 0) return new BeltPlan(tiles, "Nothing to build here", null, 0);
+		if (into == null)
+		{
+			var end = tiles[^1]; var (ax, az) = ColonySim.Dirs[end.Dir];
+			if (s.At(end.X + ax, end.Z + az) is { } ahead && Takes(ahead, end.X, end.Z)) into = ahead;
+		}
+		return new BeltPlan(tiles, null, null, 0);
+	}
+
+	static BeltPlan Finish(ColonySim s, BeltPlan plan, ColonySim.Building into)
+	{
+		if (plan.Error != null) return plan;
+		var tiles = plan.Tiles;
 		int wood = 0; foreach (var (item, n) in ColonySim.Kinds["belt"].Cost) if (item == "wood") wood += n * tiles.Count;
-		if (s.Stock.GetValueOrDefault("wood") < wood) return new BeltPlan(tiles, $"Need {wood - s.Stock["wood"]} more wood for {tiles.Count} belts", null, wood);
-		return new BeltPlan(tiles, null, null, wood, "belt", $"{tiles.Count} belts · {wood} wood · R puts the other leg first");
+		if (s.Stock.GetValueOrDefault("wood") < wood) return new BeltPlan(tiles, $"Need {wood - s.Stock["wood"]} more wood for {tiles.Count} belt{(tiles.Count == 1 ? "" : "s")}", null, wood);
+		string end = into == null ? "the end leads nowhere yet" : into.Kind.Role == ColonySim.Role.Belt ? "joins the belt" : $"ends in the {into.Kind.Name.ToLowerInvariant()}";
+		return new BeltPlan(tiles, null, null, wood, "belt", $"{tiles.Count} belt{(tiles.Count == 1 ? "" : "s")} · {wood} wood · {end} · R puts the other leg first");
+	}
+
+	// Machines side by side hand items over without a belt (an outlet tile inside the next machine delivers into it), but
+	// nothing said so while placing (beta test 3 Dec 2026: a smelter set against a drill looked unconnected). What a
+	// building placed at (x, z) facing `dir` would take from a neighbour's outlet, or hand to the one at its own outlet.
+	static IEnumerable<string> Products(ColonySim.Kind k)
+	{
+		if (ColonySim.IsSawmill(k)) yield return "wood";
+		if (k.Deposit != null) yield return k.Deposit;
+		if (k.Recipes != null) foreach (var r in k.Recipes) yield return r.Output;
+	}
+	static bool Wants(ColonySim.Kind k, string item) => k.Recipes != null && Array.Exists(k.Recipes, r => Array.Exists(r.Inputs, i => i.Item == item));
+	static bool Feeds(ColonySim.Kind from, ColonySim.Kind to) { foreach (var p in Products(from)) if (Wants(to, p)) return true; return false; }
+
+	public static bool DrawsFromStorage(ColonySim.Kind k) => k.Role == ColonySim.Role.Machine && k.Recipes != null && Array.Exists(k.Recipes, r => Array.Exists(r.Inputs, i => Array.IndexOf(ColonySim.Stored, i.Item) >= 0));
+	public static bool BackOnStorage(ColonySim s, ColonySim.Kind k, int x, int z, int dir) { var (ix, iz) = ColonySim.Edge(x, z, k.Size, (dir + 2) % 4); return s.At(ix, iz)?.Kind.Role is ColonySim.Role.Hq or ColonySim.Role.Storage; }
+
+	public static string FeedNote(ColonySim s, string kind, int x, int z, int dir)
+	{
+		if (!ColonySim.Kinds.TryGetValue(kind, out var k) || k.Role is not (ColonySim.Role.Machine or ColonySim.Role.Extractor)) return null;
+		var notes = new List<string>();
+		var seen = new HashSet<int>();
+		foreach (var (tx, tz) in ColonySim.Footprint(x, z, k.Size))
+			foreach (var (dx, dz) in ColonySim.Dirs)
+				if (s.At(tx + dx, tz + dz) is { Kind.Role: ColonySim.Role.Machine or ColonySim.Role.Extractor } n && seen.Add(n.Id)
+					&& ColonySim.Edge(n.X, n.Z, n.Kind.Size, n.Dir) is var (ex, ez) && Math.Abs(ex - x) <= k.Size / 2 && Math.Abs(ez - z) <= k.Size / 2)
+					notes.Add(Feeds(n.Kind, k) ? $"Fed straight from the {n.Kind.Name.ToLowerInvariant()}" : $"The {n.Kind.Name.ToLowerInvariant()}'s outlet is blocked by this");
+		var (ox, oz) = ColonySim.Edge(x, z, k.Size, dir);
+		if (s.At(ox, oz) is { } next && next.Kind.Role is ColonySim.Role.Machine && !seen.Contains(next.Id))
+			notes.Add(Feeds(k, next.Kind) ? $"Hands its output straight to the {next.Kind.Name.ToLowerInvariant()}" : $"Its outlet is blocked by the {next.Kind.Name.ToLowerInvariant()}");
+		return notes.Count == 0 ? null : string.Join("  ·  ", notes);
 	}
 
 	// A8, barricades in rows: the same L as a belt. Barricades already standing on it are kept (a row can be dragged

@@ -376,6 +376,7 @@ public partial class Hud : CanvasLayer
 	{
 		ColonyView.State.Running => ("Running", Ok),
 		ColonyView.State.Waiting => ("Waiting for input", Signal),
+		ColonyView.State.Resting => ("Resting: storage is stocked", Ok),
 		ColonyView.State.Blocked => ("Output blocked", Signal),
 		ColonyView.State.NoPower => ("No power", Danger),
 		_ => ("Paused", Muted),
@@ -794,7 +795,7 @@ public partial class Hud : CanvasLayer
 			foreach (var c in resourceRow.GetChildren()) c.QueueFree();
 			foreach (var r in View.Resources) resourceRow.AddChild(ResourceCell(MaterialIcon(r.Id), "", "", Dim, r.Name));
 			resourceRow.AddChild(ResourceCell(Icon("power"), "", null, Dim, "POWER · GEN / LOAD", Power));
-			resourceRow.AddChild(ResourceCell(Icon("storage"), "", null, Dim, "STORAGE · ALL ITEMS", Muted));
+			resourceRow.AddChild(ResourceCell(Icon("storage"), "", null, Dim, "STORAGE · FULLEST ITEM", Muted));
 		}
 		FitTopBar();
 		for (int i = 0; i < View.Resources.Count; i++)

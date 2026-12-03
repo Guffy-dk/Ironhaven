@@ -208,7 +208,9 @@ public partial class HarbourSlice : Node3D
 	{
 		// A locked card says what to make first instead of handing over a tool that can never be paid for.
 		if (kind != null && sim?.Locked(kind) is string locked) { Say(locked); Sfx("refuse"); return; }
+		if (kind != colony.ActiveTool) dirByHand = false;
 		colony.ActiveTool = kind;
+		if (kind != "sawmill") ShowTreeMarks(null, null);
 		if (kind is not ("belt" or "wall")) { beltFrom = null; beltZFirst = false; } // Esc mid-drag drops the route
 		if (kind != null) { pasting = null; moving = null; boxStart = null; colony.BoxActive = false; } // a build card puts a blueprint, a move or a half-drawn box away (A9)
 		if (kind != null) Select(null);
@@ -218,29 +220,56 @@ public partial class HarbourSlice : Node3D
 		if (kind != null) UpdatePlacement(colony.HoverX, colony.HoverZ); // hand test: a hotkey showed no ghost until the mouse moved
 	}
 
+	// While a sawmill is in hand, a small green disc at the foot of every tree it would cut and a red one under each tree
+	// in its way (beta test 3 Dec 2026: tall trees lean into the ring on screen, so "Trees in reach: 1" beside four trees
+	// in the ring looked wrong; the trunk is what counts).
+	readonly List<MeshInstance3D> treeMarks = new();
+	static StandardMaterial3D treeMarkGood, treeMarkBad;
+	void ShowTreeMarks(List<(int x, int z)> reach, List<(int x, int z)> blocking)
+	{
+		treeMarkGood ??= new StandardMaterial3D { AlbedoColor = new Color(.45f, .95f, .45f, .85f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, NoDepthTest = true };
+		treeMarkBad ??= new StandardMaterial3D { AlbedoColor = new Color(1f, .35f, .3f, .9f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, NoDepthTest = true };
+		int i = 0;
+		void Mark((int x, int z) t, Material m)
+		{
+			if (i == treeMarks.Count) { var disc = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = .28f, BottomRadius = .28f, Height = .04f, RadialSegments = 16 }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(disc); treeMarks.Add(disc); }
+			var d = treeMarks[i++]; d.MaterialOverride = m; d.Visible = true; d.Position = new Vector3(t.x, Height(t.x, t.z) + .08f, t.z);
+		}
+		if (reach != null) foreach (var t in reach) Mark(t, treeMarkGood);
+		if (blocking != null) foreach (var t in blocking) Mark(t, treeMarkBad);
+		for (; i < treeMarks.Count; i++) treeMarks[i].Visible = false;
+	}
+
 	void UpdatePlacement(float x, float z)
 	{
-		if (colony.ActiveTool is not string kind) return;
+		if (colony.ActiveTool is not string kind) { ShowTreeMarks(null, null); return; }
 		var fit = SimFit(kind, x, z);
+		if (kind == "sawmill" && sim != null) { int sx = Deposits.Tile(x), sz = Deposits.Tile(z); var under = sim.TreeTilesUnder("sawmill", fit?.X ?? sx, fit?.Z ?? sz); ShowTreeMarks(sim.TreeTilesNear(fit?.X ?? sx, fit?.Z ?? sz).FindAll(t => !under.Contains(t)), under); } else ShowTreeMarks(null, null);
 		colony.Placement = fit;
 		colony.PlaceNote = null;
 		if (fit != null && kind == "sawmill" && sim != null)
 		{
 			// Hand test 2 Dec 2026: the sawmill preview said nothing about the trees it would reach.
-			int n = sim.TreesNear(fit.X, fit.Z);
+			int n = sim.TreesNear(fit.X, fit.Z) - sim.TreesUnder(fit.X, fit.Z, fit.Size); // the ones under it are felled
 			float perMinute = 60f / 3f * 3 * ColonySim.Speed(ColonySim.Kinds["sawmill"], 1) * Mathf.Sqrt(n / 6f);
 			colony.PlaceNote = n == 0 ? "No trees within 5 tiles" : $"Trees in reach: {n}  ·  about {perMinute:0} wood / min";
 		}
 		// A machine says whether its back reaches storage (hand test 2 Dec 2026: the lighthouse's stone base is wider than its
 		// 3×3 tower, and nothing said when the assembler's blue arrow really touched it).
-		if (fit != null && sim != null && ColonySim.Kinds.TryGetValue(kind, out var mk) && mk.Role == ColonySim.Role.Machine && mk.Recipes != null && System.Array.Exists(mk.Recipes, r => System.Array.Exists(r.Inputs, i => System.Array.IndexOf(ColonySim.Stored, i.Item) >= 0)))
+		if (fit != null && sim != null && ColonySim.Kinds.TryGetValue(kind, out var mk) && BuildTools.DrawsFromStorage(mk))
 		{
 			var (ix, iz) = ColonySim.Edge(fit.X, fit.Z, mk.Size, (placeDir + 2) % 4);
+			bool stores = mk.Recipes != null && System.Array.Exists(mk.Recipes, r => System.Array.IndexOf(ColonySim.Stored, r.Output) >= 0);
+			// A turn that would put its back on storage is named (beta test 3 Dec 2026: the office faced the warehouse with its outlet).
+			bool turnFixes = false; for (int d = 0; d < 4 && !turnFixes; d++) turnFixes = d != placeDir && sim.Blocker(kind, fit.X, fit.Z) == null && BuildTools.BackOnStorage(sim, mk, fit.X, fit.Z, d);
 			colony.PlaceNote = sim.At(ix, iz)?.Kind.Role is ColonySim.Role.Hq or ColonySim.Role.Storage
-				? "Back on storage: draws its input from storage" : "Back not on storage: feed it by belt";
+				? (stores ? "Back on storage: takes its input from storage and stores what it makes" : "Back on storage: takes its input from storage")
+				: turnFixes ? "Back not on storage: R turns its back to it" : "Back not on storage: feed it by belt";
 		}
 		// Overlays (beta plan A7): turret range, lamp light and bridge pairing in words beside their rings and lines.
 		if (fit != null && sim != null && kind != "sawmill" && BuildTools.ReachOf(sim, kind, fit.X, fit.Z, placeDir) is { Note: string reachNote }) colony.PlaceNote = reachNote;
+		if (fit != null && sim != null && fit.Blocked == null && sim.TreesUnder(fit.X, fit.Z, fit.Size) is int fell && fell > 0) colony.PlaceNote = (colony.PlaceNote == null ? "" : colony.PlaceNote + "  ·  ") + $"Fells {fell} tree{(fell == 1 ? "" : "s")}";
+		if (fit != null && sim != null && BuildTools.FeedNote(sim, kind, fit.X, fit.Z, placeDir) is string feed) colony.PlaceNote = colony.PlaceNote == null ? feed : colony.PlaceNote + "  ·  " + feed;
 		terrainMat.SetShaderParameter("placing", fit == null ? 0f : 1f);
 		if (fit == null) return; // repair and dismantle: click a building, no footprint
 		float r = fit.Size / 2f;
@@ -560,6 +589,7 @@ public partial class HarbourSlice : Node3D
 					AddChild(instance);
 					if (far != null) farSwaps.Add((mm, mi.Mesh, far));
 					if (hiddenFar || detail) farHidden.Add(instance);
+					if (model is "nature-fir_tree_01" or "nature-fir_sapling") Clutter(mm); // felled under buildings (trees no longer block building)
 				}
 			}
 			foreach (var child in node.GetChildren()) Visit(child, local);
@@ -603,7 +633,8 @@ public partial class HarbourSlice : Node3D
 		}
 		// The simulation knows where the trees stand, so sawmills cut what the player sees.
 		var standing = new List<(float, float)>(); foreach (var tr in firs) standing.Add((tr.Origin.X, tr.Origin.Z)); foreach (var tr in pines) standing.Add((tr.Origin.X, tr.Origin.Z));
-		sim.SetTrees(standing);
+		var youngSpruce = new List<(float, float)>(); foreach (var tr in saplings) youngSpruce.Add((tr.Origin.X, tr.Origin.Z));
+		sim.SetTrees(standing, youngSpruce);
 		// Scanned spruce (1 unit ≈ 2 m) in three variants, needles baked to alpha cards in Blender; saplings as undergrowth.
 		var variants = new[] { "_a_", "_b_", "_c_" };
 		for (int v = 0; v < 3; v++)
@@ -613,6 +644,7 @@ public partial class HarbourSlice : Node3D
 		}
 		// Undergrowth is sub-pixel from overview zoom: it is switched off there (detail: true).
 		Scatter("nature-fir_sapling", saplings, detail: true); Scatter("nature-fern_02", ferns, detail: true);
+		foreach (var (cx, cz) in sim.Cleared) HideClutterAt(cx, cz, .5f); // felled in a loaded game
 		Scatter("nature-shrub_04", shrubs, detail: true); Scatter("nature-shrub_02", shrubs2, detail: true); Scatter("nature-rock_moss_set_01", rocks, detail: true);
 		Scatter("nature-boulder_01", boulders, detail: true); Scatter("nature-tree_stump_01", stumps, detail: true);
 		// Harbour clutter around the warehouses.
@@ -673,6 +705,7 @@ public partial class HarbourSlice : Node3D
 		camera = new GameCamera { Bounds = IslandRadius };
 		AddChild(camera);
 		camera.Snap(new Vector3(-16, Height(-16, 2), 2), CameraMath.DefaultZoom);
+		if (sim?.View is { Length: 3 } v) camera.Snap(new Vector3(v[0], Height(v[0], v[1]), v[1]), v[2]);
 		ApplyCameraSettings();
 	}
 
@@ -768,7 +801,7 @@ public partial class HarbourSlice : Node3D
 			{
 				boxStart = null; colony.BoxActive = false;
 				if (from.DistanceTo(mb.Position) > 10) BoxSelect(from, mb.Position, mb.ShiftPressed);
-				else if (camera.GroundAt(mb.Position) is Vector3 p) ClickSelect(p, mb.ShiftPressed);
+				else ClickSelect(mb.Position, mb.ShiftPressed);
 			}
 		}
 		if (e is InputEventMouseMotion drag && boxStart is Vector2 start && colony.ActiveTool == null)
@@ -779,13 +812,15 @@ public partial class HarbourSlice : Node3D
 		}
 		// Building: a click places the active card; belts are dragged into rows (press, drag, release). Dismantle removes
 		// what is clicked. The build card stays active, so a row of machines is click, click, click.
-		if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } click && colony.ActiveTool is string tool && camera.GroundAt(click.Position) is Vector3 at)
+		if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } click && colony.ActiveTool is string tool && camera.TerrainAt(click.Position) is Vector3 at)
 		{
 			var tile = (Deposits.Tile(at.X), Deposits.Tile(at.Z));
 			if (tool is "belt" or "wall") // belts and barricades are dragged (beta plan A2, A8)
 			{
-				if (click.Pressed) beltFrom = tile;
-				else if (beltFrom is { } from) { BuildBeltRoute(from, tile); beltFrom = null; }
+				// A belt pressed on a machine's model starts at its output arrow (the roof hides the tiles behind it).
+				if (click.Pressed) beltFrom = tool == "belt" && PickAt(click.Position) is { Kind.Role: ColonySim.Role.Machine or ColonySim.Role.Extractor } m ? (m.X, m.Z) : tile;
+				// The release builds the route the preview showed (the hover tile), not a re-projected tile that can differ by one.
+				else if (beltFrom is { } from) { BuildBeltRoute(from, (Deposits.Tile(colony.HoverX), Deposits.Tile(colony.HoverZ))); beltFrom = null; }
 			}
 			else if (click.Pressed && tool == "demolish")
 			{
@@ -795,7 +830,7 @@ public partial class HarbourSlice : Node3D
 			{
 				if (sim.At(tile.Item1, tile.Item2) is { } target && sim.Repair(target.Id) is string why) Say(why);
 			}
-			else if (click.Pressed) TryBuild(tool, tile.Item1, tile.Item2);
+			else if (click.Pressed) { var spot = SimFit(tool, at.X, at.Z) is { } snapped ? (snapped.X, snapped.Z) : tile; TryBuild(tool, spot.Item1, spot.Item2); } // the snapped spot the ghost shows
 			if (!click.Pressed || tool is not ("belt" or "wall")) UpdatePlacement(at.X, at.Z);
 		}
 		if (e is InputEventKey { Pressed: true, Echo: false } cmd)
@@ -805,7 +840,7 @@ public partial class HarbourSlice : Node3D
 			// With nothing selected, R and Q act on the belt under the mouse (beta test: a belt laid the wrong way could be neither
 			// clicked nor dragged over, only boxed and dismantled).
 			else if (cmd.Keycode == Key.R && colony.ActiveTool == null && HoveredBelt() is { } turn) { sim.Rotate(turn.Id); Sfx("belt"); }
-			else if (cmd.Keycode == Key.R) { if (colony.ActiveTool != null) { placeDir = (placeDir + 1) % 4; UpdatePlacement(colony.HoverX, colony.HoverZ); } else Act("rotate"); }
+			else if (cmd.Keycode == Key.R) { if (colony.ActiveTool != null) { placeDir = (placeDir + 1) % 4; dirByHand = true; UpdatePlacement(colony.HoverX, colony.HoverZ); } else Act("rotate"); }
 			if (cmd.Keycode == Key.U) Act("upgrade");
 			if (cmd.Keycode == Key.M) Act("move");
 			if (cmd.Keycode == Key.I && !cmd.CtrlPressed) Act("report");   // production report (beta plan B6)
@@ -825,16 +860,17 @@ public partial class HarbourSlice : Node3D
 			else if (cmd.Keycode is Key.Z or Key.X or Key.C or Key.V or Key.J)
 				colony.ActiveTab = cmd.Keycode switch { Key.Z => "production", Key.J => "fabrication", Key.X => "defense", Key.C => "power", _ => "logistics" };
 		}
-		if (e is InputEventMouseMotion motion && camera.PlayerControl && camera.GroundAt(motion.Position) is Vector3 g) Hover(g.X, g.Z);
+		if (e is InputEventMouseMotion over) worldMouse = over.Position;
+		if (e is InputEventMouseMotion motion && camera.PlayerControl && camera.TerrainAt(motion.Position) is Vector3 g) Hover(g.X, g.Z, colony.ActiveTool == null && PickAt(motion.Position) is { Kind.Role: not ColonySim.Role.Belt });
 	}
 
-	// The deposit readout: what lies under the cursor, unless a building stands there. While placing, the grid and the
+	// The deposit readout: what lies under the cursor, unless a building stands there (or its model hides the ground). While placing, the grid and the
 	// placement readout take over.
-	void Hover(float x, float z)
+	void Hover(float x, float z, bool overModel = false)
 	{
 		colony.HoverX = x; colony.HoverZ = z;
 		if (colony.ActiveTool != null) { colony.Hovered = null; UpdatePlacement(x, z); return; }
-		bool building = colony.Buildings.Exists(b => Mathf.Abs(x - b.X) <= b.Footprint / 2f && Mathf.Abs(z - b.Z) <= b.Footprint / 2f);
+		bool building = overModel || colony.Buildings.Exists(b => Mathf.Abs(x - b.X) <= b.Footprint / 2f && Mathf.Abs(z - b.Z) <= b.Footprint / 2f);
 		colony.Hovered = building ? null : Deposits.At(x, z);
 	}
 
@@ -864,11 +900,19 @@ public partial class HarbourSlice : Node3D
 		if (what == NotificationApplicationFocusOut && autoSaves && colony != null && colony.PauseUnfocused && !colony.TitleOpen && !gamePaused)
 		{ gamePaused = true; Say("Paused while the game was in the background (Settings › Gameplay)."); }
 	}
+	Vector2 worldMouse = new(-1, -1); Vector3 hoverFocus; float hoverZoom; // the last mouse position over the world, and the camera it was hovered with
 	public override void _Process(double delta)
 	{
 		float dt = (float)delta, t = (float)Time.GetTicksMsec() / 1000f;
 		// The simulation advances in fixed steps; cargo is drawn between them (SimView).
 		StepSim(dt); UpdateMusic(delta);
+		// The ghost, the ore readout and a belt route follow the ground under a still mouse while the camera moves (hand play
+		// 3 Dec 2026: panning with the keys left the readout of the tile the mouse had been over).
+		if (camera != null && camera.PlayerControl && (camera.Focus != hoverFocus || camera.Zoom != hoverZoom))
+		{
+			hoverFocus = camera.Focus; hoverZoom = camera.Zoom;
+			if (GetViewport().GetMousePosition() == worldMouse && camera.TerrainAt(worldMouse) is Vector3 g) Hover(g.X, g.Z, colony.ActiveTool == null && PickAt(worldMouse) is { Kind.Role: not ColonySim.Role.Belt });
+		}
 		// Light slows enemies (owner, 29 Nov 2026): the beam's cone (it turns with beamPivot) and every street lamp.
 		float heading = Mathf.DegToRad(beamPivot?.RotationDegrees.Y ?? 0);
 		float bx = -Mathf.Sin(heading), bz = -Mathf.Cos(heading), reach = beam?.SpotRange ?? 0, half = Mathf.DegToRad(beam?.SpotAngle ?? 0);

@@ -7,7 +7,7 @@ namespace Ironhaven;
 public class ColonyView
 {
 	public record Resource(string Id, string Name, int Amount, int RatePerMinute);
-	public enum State { Running, Waiting, Blocked, NoPower, Paused }
+	public enum State { Running, Waiting, Blocked, NoPower, Paused, Resting }
 	public record Ingredient(string Item, int Count, int Held = 0);
 	public record Building(int Id, string Type, string Name, string Icon, float X, float Z, int Footprint, int Level, int MaxLevel,
 		string Status, string Recipe, int Hp, int MaxHp, Dictionary<string, int> UpgradeCost)

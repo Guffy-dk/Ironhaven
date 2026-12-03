@@ -18,8 +18,8 @@ test('the scene and HUD run on ColonySim, not slice data',async()=>{
 
 test('the player builds with the mouse and keys',async()=>{
  const slice=await read('godot/scripts/HarbourSlice.cs'),hud=await read('godot/scripts/Hud.cs');
- assert.match(slice,/else if \(click\.Pressed\) TryBuild\(tool, tile\.Item1, tile\.Item2\);/,'a click builds the active card');
- assert.match(slice,/BuildBeltRoute\(from, tile\)/,'belts are dragged into routes');
+ assert.match(slice,/TryBuild\(tool, spot\.Item1, spot\.Item2\)/,'a click builds the active card where the ghost shows it (snapped)');
+ assert.match(slice,/BuildBeltRoute\(from, \(Deposits\.Tile\(colony\.HoverX\)/,'belts are dragged into routes');
  for(const k of ['R','U','P','Q'])assert.match(slice,new RegExp(`cmd\\.Keycode == Key\\.${k}`),`key ${k}`);
  assert.match(hud,/public System\.Action<string> OnAction;/);assert.match(hud,/void UpdateNotice\(\)/,'a refused command says why');
  // The capture drives real mouse events through Godot's input, so the live path is exercised, not only the commands.
@@ -145,14 +145,14 @@ test('the patcher offers only the Godot game and reads its releases as Godot rel
 });
 test('first steps lead a new player through the opening (Steam checklist 1)',async()=>{
  const o=await read('godot/scripts/Objectives.cs'),view=await read('godot/scripts/SimView.cs'),checks=await read('godot/tests/SimChecks.cs');
- for(const g of ['Cut wood','Mine iron ore','Belt the ore to a smelter','Bring plates home','Make gears','Arm the approach','Hold the first swarm','Light the Great Beacon'])assert.ok(o.includes(`new("${g}"`),g);
+ for(const g of ['Cut wood','Mine iron ore','Feed the ore to a smelter','Bring plates home','Make gears','Arm the approach','Hold the first swarm','Light the Great Beacon'])assert.ok(o.includes(`new("${g}"`),g);
  assert.match(view,/colony\.ShowGoals = !hero && !tooling;/,'shown in games a player starts');
  assert.match(checks,/every first-steps goal is met in a won game/);
 });
 test('several buildings at once: box drag, Shift-click, group actions (owner, 1 Dec 2026)',async()=>{
  const sel=await read('godot/scripts/Selection.cs'),slice=await read('godot/scripts/HarbourSlice.cs'),hud=await read('godot/scripts/HudGroup.cs'),view=await read('godot/scripts/SimView.cs');
  assert.match(slice,/if \(from\.DistanceTo\(mb\.Position\) > 10\) BoxSelect\(from, mb\.Position, mb\.ShiftPressed\);/);
- assert.match(sel,/void ClickSelect\(Vector3 p, bool add\)/);assert.match(sel,/bool GroupAct\(string action\)/);
+ assert.match(sel,/void ClickSelect\(Vector2 screen, bool add\)/);assert.match(sel,/bool GroupAct\(string action\)/);
  for(const a of ['upgrade','pause','repair','dismantle','clearGroup'])assert.ok(hud.includes(`"${a}"`),a);
  assert.match(view,/if \(GroupAct\(action\)\) return;/,'U, P and Q act on the whole group');
 });
@@ -183,7 +183,7 @@ test('every menu and HUD button works (owner, 29 Nov 2026), checked by --uitest 
  assert.match(view,/UpdatePorts\(\);/);
  assert.match(slice,/Trees in reach: \{n\}/,'the sawmill preview counts its trees');assert.match(view,/IsSawmill\(k\) \? MathF\.Sqrt\(b\.Trees \/ 6f\)/,'the inspector rate follows the trees');
  assert.match(hud,/placeTip\.CustomMinimumSize = new Vector2\(wide \+ 28, 0\)/,'the placement box is as wide as its longest line');
- assert.match(sel,/var hit = TallestHit\(p\);/,'a click on a roof selects the building');
+ assert.match(sel,/var hit = PickAt\(screen\);/,'a click on a roof selects the building');assert.match(sel,/RayBox\(from, dir, lo, hi\)/,'the pick ray meets each model box, one-tile turrets and lamps too');assert.match(await read('godot/scripts/GameCamera.cs'),/public Vector3\? TerrainAt\(Vector2 screen\)/,'clicks and hover meet the real terrain, not a flat plane');assert.match(slice,/camera\.TerrainAt\(motion\.Position\) is Vector3 g\) Hover/);
  assert.match(hud,/recipe\.AutowrapMode = TextServer\.AutowrapMode\.WordSmart/,'long inspector lines wrap inside the panel');
 });
 test('tutorial for new players, skippable (owner, 2 Dec 2026)',async()=>{
@@ -201,7 +201,7 @@ test('tutorial for new players, skippable (owner, 2 Dec 2026)',async()=>{
  assert.match(tut,/sim\.GunSpot\(\)/,'the guns step marks a spot toward the landing');
  assert.match(ports,/ShowStorageInlets\(b\)/,'with a conveyor in hand, storage shows where a belt can enter');
  assert.match(sim,/puts its product back into storage/,'a storage-fed machine with a free outlet stores its product');
- assert.match(slice,/Back on storage: draws its input from storage/,'the placement tip says when a machine reaches storage');
+ assert.match(slice,/Back on storage: takes its input from storage and stores what it makes/,'the placement tip says when a machine reaches storage');
  assert.match(hud,/\{View\.SwarmSide\.ToUpperInvariant\(\)\}/,'the swarm panel always names the landing side');
  assert.match(tut,/No closing card: the tutorial simply ends/,'no closing card');
 });
