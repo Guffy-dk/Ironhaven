@@ -191,6 +191,14 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-03 01:50 CET — Claude Code — release-readiness hand play, batch 3 (implemented, verified)
+
+- **Clicks on HUD panels (implemented, verified by hand):** research buttons, build cards and the swarm and ammunition banners only reacted on their border, because the text container inside took the click (research "needed several clicks"). Everything inside such a panel now lets the click through (`Hud.PassClicks`). A research queues and a card's text picks the card on the first click.
+- **Research panel:** the status and rate lines wrap instead of running past the panel.
+- **Mid-game snapshot for hand testing (tooling):** `IRONHAVEN_SNAPSHOT=<path> IRONHAVEN_HOURS=<h> dotnet run` in godot/tests saves the scripted player's Normal game after h hours; copied into the save folder it loads in the game. Used for 1.2 h (swarm 11, 513 buildings, 12 researches): load, research screen, swarm 12 (Siege, 46 hostiles, elites) fought at the bot's barricades at 54–90 fps.
+- **Verified:** node 55/0, --uitest 52/0, quick SimChecks 134 ok / 0 failed.
+- **Observed, not changed (balance information):** at swarm 12 the bot's eastern line broke and Abyss Walkers razed the copper warehouses and three new gun turrets; the bot still wins the full campaign in the test run.
+
 ### 2026-12-03 01:40 CET — Claude Code — release-readiness hand play, batch 2 (implemented, verified)
 
 - Owner (2 Dec, late): "Markering af bygninger er helt skævt" and then "Fix alle små irriterende issues som spillere vil opgave. Gennemspil uden tutorial på min pc. Du har min accept til at lave alt uden at spørge mig. Gør spillet klar til release, så ALLE bugs skal fixes!" Read as: fix everything found by hand play, without asking. It is **not** permission to publish a release or the patcher; that gate is unchanged.

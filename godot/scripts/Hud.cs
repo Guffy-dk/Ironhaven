@@ -264,6 +264,7 @@ public partial class Hud : CanvasLayer
 		warning.TooltipText = "Show the swarm";
 		warning.GuiInput += e => { if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) OnAction?.Invoke("findSwarm"); };
 		row.AddChild(L("· CLICK TO VIEW", mono, 10, Muted));
+		PassClicks(warning);
 	}
 
 	void BuildSwarms()
@@ -741,6 +742,10 @@ public partial class Hud : CanvasLayer
 		}
 	}
 
+	// A clickable panel's contents let the click through to it: a container inside stops the mouse by default, so only the
+	// panel's border reacted (hand play 3 Dec 2026: research needed several clicks).
+	static void PassClicks(Control panel) { foreach (var c in panel.FindChildren("*", "Control", true, false)) ((Control)c).MouseFilter = Control.MouseFilterEnum.Ignore; }
+
 	void RebuildCards()
 	{
 		foreach (var c in cardRow.GetChildren()) c.QueueFree();
@@ -769,6 +774,7 @@ public partial class Hud : CanvasLayer
 			p.AddChild(col);
 			string type = card.Type;
 			p.GuiInput += e => { if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) OnTool?.Invoke(View.ActiveTool == type ? null : type); };
+			PassClicks(p);
 			cardRow.AddChild(p);
 		}
 	}

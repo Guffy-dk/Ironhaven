@@ -20,8 +20,8 @@ public partial class Hud
 			head.AddChild(L("RESEARCH", display, 26, Ink)); head.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
 			var close = Btn("Close  (T)", 12); close.Pressed += () => OnAction?.Invoke("research"); head.AddChild(close);
 			col.AddChild(head);
-			researchHead = L("", text, 15, Ink); col.AddChild(researchHead);
-			researchRate = L("", mono, 10, Muted); col.AddChild(researchRate);
+			researchHead = L("", text, 15, Ink); researchHead.AutowrapMode = TextServer.AutowrapMode.WordSmart; researchHead.CustomMinimumSize = new Vector2(760, 0); col.AddChild(researchHead);
+			researchRate = L("", mono, 10, Muted); researchRate.AutowrapMode = TextServer.AutowrapMode.WordSmart; researchRate.CustomMinimumSize = new Vector2(760, 0); col.AddChild(researchRate); // wraps: the rate line ran past the panel
 			researchGrid = new GridContainer { Columns = 3 }; researchGrid.AddThemeConstantOverride("h_separation", 14); researchGrid.AddThemeConstantOverride("v_separation", 6);
 			// Scrolls when the tree is taller than the room above the build bar (content wave 1: nine tier-I researches).
 			researchScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled }; col.AddChild(researchScroll);
@@ -69,6 +69,8 @@ public partial class Hud
 			p.TooltipText = queued || active ? "Click to take it off the queue" : "Click to queue it";
 			string id = t.Id;
 			p.GuiInput += e => { if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) OnAction?.Invoke("research:" + id); };
+			// The text inside took the click (only the border queued; hand play 3 Dec 2026): everything inside lets it through.
+			PassClicks(p);
 		}
 		else if (!done) { p.Modulate = new Color(1, 1, 1, .55f); p.TooltipText = "Needs " + t.Needs; }
 		return p;

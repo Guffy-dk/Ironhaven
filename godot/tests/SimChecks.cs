@@ -622,6 +622,15 @@ static class SimChecks
 				if (!reserved) forest.Add((tx, tz));
 			}
 		}
+		// A hand-play snapshot (IRONHAVEN_SNAPSHOT=path, IRONHAVEN_HOURS=h): the scripted player's Normal game after h hours,
+		// saved for loading in the game, so a person can test the mid and late game without playing hours first.
+		if (Environment.GetEnvironmentVariable("IRONHAVEN_SNAPSHOT") is { Length: > 0 } snapPath)
+		{
+			var snap = new ColonySim(); snap.StartNew(ColonySim.Difficulty.Normal); snap.SetTrees(forest);
+			new Playthrough(snap, -40, 41) { Survive = true }.Play(float.Parse(Environment.GetEnvironmentVariable("IRONHAVEN_HOURS") ?? "1", System.Globalization.CultureInfo.InvariantCulture) * 3600);
+			System.IO.File.WriteAllText(snapPath, snap.Save()); Console.WriteLine($"     snapshot: {snap.Time / 3600:0.0} h, swarm {snap.Wave}, {snap.Buildings.Count} buildings, researched {snap.Researched.Count}");
+			return;
+		}
 		// A new game (owner, 1 Dec 2026: "why do you start with a whole area built and upgraded? no difficulty selector?"):
 		// the lighthouse, a little stock and the difficulty's sentries; nothing else is built.
 		foreach (var (level, rules) in ColonySim.Difficulties)

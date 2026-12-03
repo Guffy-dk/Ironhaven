@@ -57,6 +57,7 @@ public partial class Hud
 		ammoBanner.MouseFilter = Control.MouseFilterEnum.Stop; ammoBanner.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
 		ammoBanner.TooltipText = "Show a turret that is out of ammunition (gun turrets and mortars load gears from storage)";
 		ammoBanner.GuiInput += e => { if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) OnAction?.Invoke("findTurret"); };
+		PassClicks(ammoBanner);
 
 		reportPanel = PlatePanel(14); reportPanel.Visible = false; root.AddChild(reportPanel);
 		reportPanel.AnchorLeft = reportPanel.AnchorRight = .5f; reportPanel.OffsetTop = 160; reportPanel.GrowHorizontal = Control.GrowDirection.Both;
