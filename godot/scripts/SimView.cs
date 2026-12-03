@@ -740,6 +740,9 @@ void fragment() {
 			}
 			cx = bx; cz = bz;
 		}
+		// A machine aimed up to two tiles short of a neighbour's outlet snaps onto it (hand play 3 Dec 2026: a smelter
+		// dropped beside a drill stood off its arrow, so the drill said "Output blocked" and the smelter waited for ore).
+		if (!BuildTools.BackOnStorage(sim, k, cx, cz, placeDir) && BuildTools.OutletSnap(sim, kind, cx, cz, x, z, placeDir) is var (sx, sz)) { cx = sx; cz = sz; }
 		int ore = 0; if (k.Deposit != null) foreach (var (tx, tz) in ColonySim.Footprint(cx, cz, k.Size)) if (Deposits.ItemAt(tx, tz) == k.Deposit) ore++;
 		string blocked = sim.Blocker(kind, cx, cz);
 		if (blocked != null && blocked.StartsWith("No ") && blocked.EndsWith("under it")) blocked = null; // the readout says "no ore here" itself

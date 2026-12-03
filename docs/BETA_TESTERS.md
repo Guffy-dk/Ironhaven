@@ -75,8 +75,8 @@ the New game page.
 - The Great Beacon borrows the component factory's model; its own model comes later.
 - The new fabrication and logistics buildings borrow models from older ones (kiln, crusher, rivet press, shell works,
   accumulator, sorter, overflow gate); the Fog Spitter borrows the Shell Guard's body. Their own models come later.
-- Campaign length is not tuned for people yet: the scripted player lights the Beacon in about 1.6 h on Relaxed and
-  4 h on Standard and Veteran. Please note roughly how long your sessions take and where you got stuck.
+- Campaign length is not tuned for people yet: the scripted player lights the Beacon in about 1.6 h on every
+  difficulty. Please note roughly how long your sessions take and where you got stuck.
 - Hostiles walk through trees (route-around is planned, B7).
 
 ## Reporting a problem

@@ -191,6 +191,13 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-03 16:25 CET — Claude Code — machine snaps onto a neighbour's outlet; release assessment
+
+- Owner: "Gør spillet klar til release :)", then asked whether gamers would enjoy it and whether it could go to Steam Early Access now. Read as an assessment request; it is **not** permission to publish (gate unchanged).
+- **Found by hand play, fixed (implemented, verified by hand):** in a new Standard game a smelter dropped beside an iron drill stood two tiles off the drill's outlet arrow; the ghost said "fits", the drill said "Output blocked" and the smelter waited for ore. A machine aimed up to two tiles short of a neighbour's outlet now snaps onto it (`BuildTools.OutletSnap`, used by `SimFit`), and the ghost says "Fed straight from the iron drill". Checked on the PC: drill, snapped smelter, belt round a sentry into the lighthouse, +67 plates/min.
+- **Tests:** quick SimChecks 0 FAIL (new check: a smelter dropped short of a drill's outlet snaps against it), node 55/0, --uitest 52/0.
+- **Assessment given to the owner (opinion, not a decision):** playable for factory-game fans as an internal/closed beta; not yet ready for a paid Steam Early Access launch (stand-in models for several buildings, no people have played the full campaign, no Steam integration/store page, key rebinding missing, hostiles walk through trees).
+
 ### 2026-12-03 13:40 CET — Claude Code — steel stall fixed, recovery from empty storage (implemented, verified)
 
 Owner (3 Dec 2026): "Yes, fix steel stall. You should always be able to recover from resource-situations in the game. Test everything and hurry to make it releaseable state."

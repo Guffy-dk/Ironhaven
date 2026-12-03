@@ -277,6 +277,13 @@ static class SimChecks
 
 	static void DiagnoseChecks(Action<bool, string> check)
 	{
+		// Hand play 3 Dec 2026: a smelter dropped two tiles past a drill's outlet snaps up against it.
+		var snap = new ColonySim(); snap.StartNew(ColonySim.Difficulty.Normal); snap.Countdown = float.MaxValue;
+		foreach (var item in ColonySim.Stored) snap.Stock[item] = 400;
+		var ds = snap.DrillSpot(0, 0).Value; snap.Build("drill", ds.x, ds.z, 0); var (ex, ez) = ColonySim.Edge(ds.x, ds.z, 3, 0); var (ddx, ddz) = ColonySim.Dirs[0];
+		int far; (int x, int z)? snapped = null;
+		for (far = 3; far >= 2; far--) { int px = ex + ddx * far, pz = ez + ddz * far; snapped = BuildTools.OutletSnap(snap, "smelter", px, pz, px, pz, 0); if (snapped != null) break; }
+		check(snapped is { } sp && BuildTools.FeedNote(snap, "smelter", sp.x, sp.z, 0)?.Contains("Fed straight") == true && snap.Build("smelter", sp.x, sp.z, 0) == null && far == 3, "a smelter dropped short of a drill's outlet snaps against it");
 		// Recovery (owner, 3 Dec 2026: "always be able to recover from resource-situations"): with an empty store and
 		// nothing but the lighthouse, the keepers' salvage pays for a sawmill, an iron drill and a smelter in turn.
 		var broke = new ColonySim(); broke.StartNew(ColonySim.Difficulty.Normal); broke.Countdown = float.MaxValue;

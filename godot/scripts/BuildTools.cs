@@ -123,6 +123,24 @@ public static class BuildTools
 	public static bool DrawsFromStorage(ColonySim.Kind k) => k.Role == ColonySim.Role.Machine && k.Id != "researchOffice" && k.Recipes != null && Array.Exists(k.Recipes, r => Array.Exists(r.Inputs, i => Array.IndexOf(ColonySim.Stored, i.Item) >= 0));
 	public static bool BackOnStorage(ColonySim s, ColonySim.Kind k, int x, int z, int dir) { var (ix, iz) = ColonySim.Edge(x, z, k.Size, (dir + 2) % 4); return s.At(ix, iz)?.Kind.Role is ColonySim.Role.Hq or ColonySim.Role.Storage; }
 
+	// The nearest free spot up to two tiles away where a neighbour's outlet feeds this machine straight, or null when the
+	// spot aimed at is blocked, already fed, or nothing feeds it nearby.
+	public static (int x, int z)? OutletSnap(ColonySim s, string kind, int cx, int cz, float x, float z, int dir)
+	{
+		if (!ColonySim.Kinds.TryGetValue(kind, out var k) || k.Role != ColonySim.Role.Machine || s.Blocker(kind, cx, cz) != null) return null;
+		static bool Fed(string note) => note?.Contains("Fed straight") ?? false;
+		if (Fed(FeedNote(s, kind, cx, cz, dir))) return null;
+		(int, int)? best = null; float bestD = float.MaxValue;
+		for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++)
+		{
+			int tx = cx + dx, tz = cz + dz;
+			if (s.Blocker(kind, tx, tz) != null || !Fed(FeedNote(s, kind, tx, tz, dir))) continue;
+			float d = (tx - x) * (tx - x) + (tz - z) * (tz - z);
+			if (d < bestD) { bestD = d; best = (tx, tz); }
+		}
+		return best;
+	}
+
 	public static string FeedNote(ColonySim s, string kind, int x, int z, int dir)
 	{
 		if (!ColonySim.Kinds.TryGetValue(kind, out var k) || k.Role is not (ColonySim.Role.Machine or ColonySim.Role.Extractor) || kind == "researchOffice") return null;
