@@ -359,6 +359,8 @@ public class ColonySim
 	}
 	public string Shortage(IEnumerable<(string Item, int Count)> cost)
 	{
+		// A price above what storage can hold says so, instead of a shortfall that can never be met.
+		foreach (var (item, n) in cost) if (n > Capacity && Stock.GetValueOrDefault(item) < n) return $"Needs {n} {Words(item)}, more than storage holds ({Capacity}): build a warehouse";
 		foreach (var (item, n) in cost) if (Stock.GetValueOrDefault(item) < n) return $"Need {n - Stock.GetValueOrDefault(item)} more {item}";
 		return null;
 	}
@@ -690,7 +692,21 @@ public class ColonySim
 		foreach (var b in Buildings) if (b.Kind.Role == Role.Belt) MoveBelt(b);
 		foreach (var b in Buildings) if (b.Output > 0) HandOver(b);
 		foreach (var b in Buildings) if (b.Kind.Role == Role.Splitter && b.Held.Count > 0) Split(b);
+		if (Tick % (TicksPerSecond * SalvageSeconds) == 0) Salvage();
 		Swarms();
+	}
+
+	// A colony can always climb back out of an empty store (owner, 3 Dec 2026: "You should always be able to recover
+	// from resource-situations in the game"): while wood or plates are below what one sawmill, drill and smelter cost,
+	// the lighthouse keepers salvage driftwood and scrap, one of each every two seconds.
+	public const int SalvageFloor = 45, SalvageSeconds = 2;
+	// Generators leave the salvage floor of wood alone, so salvaged driftwood rebuilds the colony instead of burning.
+	static int FuelFloor(string fuel) => fuel == "wood" ? SalvageFloor : 0;
+	public bool Salvaging => Stock.GetValueOrDefault("wood") < SalvageFloor || Stock.GetValueOrDefault("plate") < SalvageFloor;
+	void Salvage()
+	{
+		foreach (var item in new[] { "wood", "plate" })
+			if (Stock.GetValueOrDefault(item) < SalvageFloor) { Stock[item] = Stock.GetValueOrDefault(item) + 1; Produced[item] = Produced.GetValueOrDefault(item) + 1; }
 	}
 
 	void UpdatePower()
@@ -706,7 +722,7 @@ public class ColonySim
 				// Burn fuel from shared storage; a generator without fuel (or paused) gives nothing. Wood generators burn
 				// charcoal first (one charcoal lasts as long as 3.75 wood).
 				if (!b.Paused && b.Fuel <= 0 && b.Kind.Fuel == "wood" && Stock["charcoal"] > 0) { Spend("charcoal", 1); b.Fuel += 3.75f * b.Kind.FuelSeconds / (1 + .12f * (b.Level - 1)); }
-				if (!b.Paused && b.Fuel <= 0 && Stock[b.Kind.Fuel] > 0) { Spend(b.Kind.Fuel, 1); b.Fuel += b.Kind.FuelSeconds / (1 + .12f * (b.Level - 1)); }
+				if (!b.Paused && b.Fuel <= 0 && Stock[b.Kind.Fuel] > FuelFloor(b.Kind.Fuel)) { Spend(b.Kind.Fuel, 1); b.Fuel += b.Kind.FuelSeconds / (1 + .12f * (b.Level - 1)); }
 				b.Working = !b.Paused && b.Fuel > 0;
 				if (b.Working) { b.Fuel -= Step; PowerSupply += b.Kind.Supply * (1 + .3f * (b.Level - 1)); }
 			}
@@ -760,11 +776,13 @@ public class ColonySim
 	{
 		var k = b.Kind;
 		if (b.Paused) return "Paused: P resumes it.";
+		if (k.Role == Role.Hq) return Salvaging ? $"Storage is nearly empty: the keepers salvage driftwood and scrap until there are {SalvageFloor} wood and {SalvageFloor} plates, enough to rebuild a sawmill, an iron drill and a smelter." : null;
 		if (k.Weapon is { ShotsPerGear: > 0 } && b.Shots <= 0 && Stock.GetValueOrDefault("gear") <= 0 && !(k.Id == "mortar" && Stock.GetValueOrDefault("shell") > 0))
 			return k.Id == "mortar" ? "Out of ammunition: it loads shells or gears from storage and storage has none." : "Out of ammunition: it loads gears from storage and storage has none. An assembler makes gears.";
 		if (k.Id == "accumulator") return b.Fuel <= 0 ? "Empty: it charges when the colony makes more power than it uses." : null;
 		if (k.Role == Role.Trap) return null;
-		if (k.Role == Role.Generator && !b.Working && Stock.GetValueOrDefault(k.Fuel) <= 0 && !(k.Fuel == "wood" && Stock["charcoal"] > 0)) return $"No {Words(k.Fuel)} in storage to burn.";
+		if (k.Role == Role.Generator && !b.Working && Stock.GetValueOrDefault(k.Fuel) <= FuelFloor(k.Fuel) && !(k.Fuel == "wood" && Stock["charcoal"] > 0))
+			return FuelFloor(k.Fuel) > 0 && Stock.GetValueOrDefault(k.Fuel) > 0 ? $"Only {Stock[k.Fuel]} {Words(k.Fuel)} in storage: generators leave the last {SalvageFloor} for rebuilding." : $"No {Words(k.Fuel)} in storage to burn.";
 		if ((k.Power > 0 || k.Role == Role.Lamp) && PowerFactor < 1)
 			return $"Power short: {PowerSupply:0} made for {PowerLoad:0} used, so it runs at {PowerFactor:P0}. Build or upgrade a generator.";
 		if (k.Role == Role.Extractor && IsSawmill(k) && b.Trees == 0) return "No trees within 5 tiles: move it (M) next to a grove.";

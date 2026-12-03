@@ -191,6 +191,24 @@ Performance invariants and known traps:
 - [0.19 measurements](docs/playtests/0.19.md): geometry buffers 18.75→11.10 MB, large-fixture draw calls 12,219→1,124, median CPU tick 4.743→1.882 ms with equal full-state hash. Completed software-renderer frames were still seconds, not playable-hardware FPS promises.
 - Preserve mesh positions/UV/topology and editable sources; normalized attribute packing, static workshop chunk instancing and distant shadow reuse improve cost. WeakMap simulation/spatial caches must remain transient, deterministic and invalidated by edits/loading.
 
+### 2026-12-03 13:40 CET — Claude Code — steel stall fixed, recovery from empty storage (implemented, verified)
+
+Owner (3 Dec 2026): "Yes, fix steel stall. You should always be able to recover from resource-situations in the game. Test everything and hurry to make it releaseable state."
+
+- **Recovery from empty storage (implemented, verified by sim check and by hand):** while wood or plates are below `ColonySim.SalvageFloor` (45), the lighthouse keepers salvage one wood and one plate every 2 s. 45 is enough for a sawmill, an iron drill and a smelter, which ended the deadlock where an empty store and a wrecked iron line could only be escaped by dismantling. Wood generators leave those last 45 wood alone, so salvage is not free power. The diagnosis says "Only N wood in storage: generators leave the last 45 for rebuilding". Clicking the lighthouse explains the salvage (checked in game with a copied save at 5 wood and 3 plates; the copy is out of the save folder again). New sim check: an empty colony with only the lighthouse rebuilds a sawmill, a drill and a smelter in turn.
+- **Prices above capacity (implemented):** a price larger than storage can hold now says "Needs N …, more than storage holds (C): build a warehouse" instead of a "Need X more" that can never be met.
+- **Bot steel stall (fixed, verified):** the scripted player now keeps what the next Beacon stage needs before calm-time spending: turret, line and office upgrades, and mortars (`Playthrough.SparesBeacon`). Before, Normal reached stage 4 at 91 min and waited hours for 640 steel. Full run, Beacon stage 5 reached at about 94 min:
+  - Easy 1.6 h
+  - Normal 1.6 h (was 9.2 h)
+  - Hard 1.6 h
+  - Bot pacing is not human pacing; the 6–10 h human target is unaffected by this measurement.
+- **Test fix:** the plan run watched belts once per simulated second, so a component on a one-tile belt (0.2 s) was missed depending on timing. It now looks every tick.
+- **Tests:**
+  - full SimChecks: 0 FAIL
+  - quick SimChecks: 0 FAIL
+  - node: 55/0
+  - --uitest: 52/0
+
 ### 2026-12-03 02:30 CET — Claude Code — research from storage, Factorio-style belts, square lighthouse (implemented, verified)
 
 Owner requests (3 Dec 2026): "items skal ikke køre ind i research office ... en menu ... globale resources"; "Implementer factorio logic på båndene"; "tårnets bund er skævt ... Fix det".

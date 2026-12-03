@@ -135,7 +135,7 @@ static class SimChecks
 		var gate = g.At(25, 0); var belt = g.At(25, 2); Walker(g, 20, 0); Walker(g, 20, 2); g.Advance(60 * 5);
 		check(gate.Hp < ColonySim.MaxHp(gate) && belt.Hp == ColonySim.MaxHp(belt), $"hostiles break a gate but walk over a belt (gate {gate.Hp:0}/{ColonySim.MaxHp(gate):0})");
 		var gi = Rich(); gi.Build("belt", 0, 0, 0); gi.Build("gate", 1, 0, 0); gi.Build("belt", 2, 0, 0); gi.Build("warehouse", 5, 0, 0);
-		gi.Stock["plate"] = 0; gi.At(0, 0).Cargo.Add(new ColonySim.Cargo { Item = "plate", Pos = .5f }); int plates0 = gi.Stock["plate"]; gi.Advance(60 * 3);
+		gi.Stock["plate"] = 100; gi.At(0, 0).Cargo.Add(new ColonySim.Cargo { Item = "plate", Pos = .5f }); int plates0 = gi.Stock["plate"]; gi.Advance(60 * 3);
 		check(gi.Stock["plate"] == plates0 + 1, "a gate carries belt items through the wall line");
 		// Factorio-style belts (owner, 3 Dec 2026): a belt fed only from a side is a curve that carries the item round;
 		// a side feeder onto a straight run drops its item in the middle of the tile; a belt may end in any side of a machine.
@@ -277,6 +277,17 @@ static class SimChecks
 
 	static void DiagnoseChecks(Action<bool, string> check)
 	{
+		// Recovery (owner, 3 Dec 2026: "always be able to recover from resource-situations"): with an empty store and
+		// nothing but the lighthouse, the keepers' salvage pays for a sawmill, an iron drill and a smelter in turn.
+		var broke = new ColonySim(); broke.StartNew(ColonySim.Difficulty.Normal); broke.Countdown = float.MaxValue;
+		foreach (var item in ColonySim.Stored) broke.Stock[item] = 0;
+		var trees = new List<(float, float)>(); for (int i = 0; i < 16; i++) trees.Add((-46 + i % 4, 40 + i / 4)); broke.SetTrees(trees);
+		check(broke.Diagnose(broke.Buildings.Find(b => b.Kind.Role == ColonySim.Role.Hq))?.Contains("salvage") == true, "the lighthouse says the keepers salvage while storage is empty");
+		var rebuilt = new List<string>(); var drillSpot = broke.DrillSpot(0, 0);
+		(int, int) Free(string kind, int x0, int z0) { for (int r = 0; r < 30; r++) for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) { var bl = broke.Blocker(kind, x0 + dx, z0 + dz); if (bl == null || bl.StartsWith("Need")) return (x0 + dx, z0 + dz); } return (x0, z0); }
+		foreach (var (kind, at) in new[] { ("sawmill", broke.SawmillSpot(-40, 30) ?? (0, 0)), ("drill", drillSpot ?? (0, 0)), ("smelter", Free("smelter", 12, 12)) })
+			for (int sec = 0; sec < 240; sec++) { if (broke.Build(kind, at.Item1, at.Item2, 0) == null) { rebuilt.Add(kind); break; } broke.Advance(ColonySim.TicksPerSecond); }
+		check(rebuilt.Count == 3, $"a colony with an empty store and no production can rebuild a sawmill, a drill and a smelter ({string.Join(", ", rebuilt)}; {broke.Stock["wood"]} wood, {broke.Stock["plate"]} plates)");
 		// Beta test 3 Dec 2026: a sawmill vanished on load (checked for trees before the island's trees were set).
 		{ var w = new ColonySim(); w.StartNew(ColonySim.Difficulty.Normal); w.SetTrees(new[] { (20f, 20f), (21f, 20f) }); check(w.Build("sawmill", 18, 18, 0) == null, "a sawmill stands beside trees");
 		  var r = new ColonySim(); r.Load(w.Save()); check(r.Buildings.Exists(o => o.Kind.Id == "sawmill"), "a saved sawmill comes back on load before the trees are known"); }

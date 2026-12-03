@@ -186,7 +186,7 @@ public class Playthrough
 		}
 		ColonySim.Building weakest = null;
 		foreach (var b in Sim.Buildings) if (b.Kind.Role == ColonySim.Role.Turret && b.Level < Sim.LevelCap(b.Kind) && (weakest == null || b.Level < weakest.Level)) weakest = b;
-		if (weakest != null) Sim.Upgrade(weakest.Id);
+		if (weakest != null && SparesBeacon(ColonySim.UpgradeCost(weakest))) Sim.Upgrade(weakest.Id);
 	}
 	// The max goal (owner, 29 Nov 2026: "reach max level on at least one building of each type, since that takes the
 	// late-game components" - as a test). After the plan, the player takes one building of every type to its top level:
@@ -346,7 +346,7 @@ public class Playthrough
 		// Playing to win, the lines go on to 9: the iron field fills up after five lines, and late swarms eat plates.
 		int top = Survive ? 9 : LineLevel;
 		foreach (var id in lineMachines) if (Sim.Find(id) is { } m && m.Level < Math.Min(top, Sim.LevelCap(m.Kind)) && (slow == null || m.Level < slow.Level)) slow = m;
-		if (slow != null) { foreach (var (item, n) in ColonySim.UpgradeCost(slow)) if (n > Sim.Capacity) { MoreStorage(); return true; } Sim.Upgrade(slow.Id); return true; }
+		if (slow != null && SparesBeacon(ColonySim.UpgradeCost(slow))) { foreach (var (item, n) in ColonySim.UpgradeCost(slow)) if (n > Sim.Capacity) { MoreStorage(); return true; } Sim.Upgrade(slow.Id); return true; }
 		return false;
 	}
 
@@ -407,6 +407,7 @@ public class Playthrough
 		foreach (var b in Sim.Buildings) if (b.Kind.Role == ColonySim.Role.Turret && b.Level < Sim.LevelCap(b.Kind) && (weakest == null || b.Level < weakest.Level)) weakest = b;
 		if (weakest == null) return false;
 		foreach (var (item, n) in ColonySim.UpgradeCost(weakest)) if (n > Sim.Capacity) { MoreStorage(); return true; }
+		if (!SparesBeacon(ColonySim.UpgradeCost(weakest))) return false;
 		if (Sim.Upgrade(weakest.Id) == null) Log.Add($"{Sim.Time,7:0}s reinforce: {weakest.Kind.Id} at {weakest.X},{weakest.Z} → level {weakest.Level}");
 		return true;
 	}
@@ -510,7 +511,7 @@ public class Playthrough
 	}
 	// The threat level a coming swarm will land with: `later` swarms after the next one.
 	int NextLevel(int later) => Math.Max(1, (int)MathF.Floor(Sim.Threat + (MathF.Max(0, Sim.Countdown) + later * Sim.Rule.Interval) / 60f / ColonySim.ThreatMinutes));
-	bool Affordable(string kind) { if (Sim.ResearchLock(kind) != null) return false; foreach (var (item, n) in ColonySim.Kinds[kind].Cost) if (Sim.Stock[item] < n + (item == "gear" ? 40 : 0)) return false; return true; }
+	bool Affordable(string kind) { if (Sim.ResearchLock(kind) != null || !SparesBeacon(CostTable(ColonySim.Kinds[kind].Cost))) return false; foreach (var (item, n) in ColonySim.Kinds[kind].Cost) if (Sim.Stock[item] < n + (item == "gear" ? 40 : 0)) return false; return true; }
 	// A barricade line three tiles in front of the guns and a lamp behind them, once.
 	void Fortify(int side, int fx, int fz, float ux, float uz, float half)
 	{
@@ -556,7 +557,7 @@ public class Playthrough
 		{
 			var slow = offices[0]; foreach (var o in offices) if (o.Level < slow.Level) slow = o;
 			bool spare = true; foreach (var (item, n) in ColonySim.UpgradeCost(slow)) if (Sim.Stock[item] < n + Sim.Capacity / 3) spare = false;
-			if (spare && slow.Level < Sim.LevelCap(slow.Kind)) Sim.Upgrade(slow.Id);
+			if (spare && slow.Level < Sim.LevelCap(slow.Kind) && SparesBeacon(ColonySim.UpgradeCost(slow))) Sim.Upgrade(slow.Id);
 		}
 		if (Sim.ResearchQueue.Count == 0) foreach (var id in ResearchOrder) if (!Sim.Has(id)) { Want(id); break; }
 		RaiseBeacon(); Status();
@@ -565,6 +566,21 @@ public class Playthrough
 	// calm, with more storage whenever a stage costs more than storage holds.
 	static readonly (int X, int Z)[] BeaconSpots = { (-12, 12), (12, 12), (-12, -14), (14, -12), (-18, 0), (20, 4), (0, 18), (0, -20) };
 	static Dictionary<string, int> CostTable((string Item, int Count)[] cost) { var d = new Dictionary<string, int>(); foreach (var (i, n) in cost) d[i] = n; return d; }
+	// What the next Beacon stage asks for, once it is researched (null before, and after the last stage).
+	Dictionary<string, int> BeaconNeed()
+	{
+		if (!Sim.ResearchRules || !Sim.Has("beacon")) return null;
+		var bc = Sim.Buildings.Find(o => o.Kind.Id == "beacon");
+		return bc == null ? CostTable(ColonySim.Kinds["beacon"].Cost) : bc.Level < bc.Kind.MaxLevel ? ColonySim.UpgradeCost(bc) : null;
+	}
+	// Spending in the calm leaves what the next Beacon stage needs (Normal bot, 3 Dec 2026: it reached stage 4 at 91 min,
+	// then turret and line upgrades ate the steel for five more hours while stage 5 waited for 640).
+	bool SparesBeacon(IEnumerable<KeyValuePair<string, int>> cost)
+	{
+		if (Sim.Hostiles.Count > 0 || BeaconNeed() is not { } need) return true;
+		foreach (var (item, n) in cost) if (need.TryGetValue(item, out int keep) && Sim.Stock.GetValueOrDefault(item) - n < keep) return false;
+		return true;
+	}
 	int heardStage; string beaconNote = ""; float nextStatus = 1800;
 	// Every half hour of play a status line for the pacing report: threat, stock of the late goods, the Beacon.
 	void Status()
@@ -640,7 +656,13 @@ public class Playthrough
 	// Headless: run until done or the time runs out (simulated seconds).
 	public void Run(float seconds)
 	{
-		for (int s = 0; s < seconds && !Done && !Sim.Lost; s++) { Sim.Advance(ColonySim.TicksPerSecond); Tick(); }
+		// Belts are watched every tick here: a component on a one-tile belt rides it for a fifth of a second, and a once-a-second
+		// look missed it depending on timing (3 Dec 2026).
+		for (int s = 0; s < seconds && !Done && !Sim.Lost; s++)
+		{
+			for (int t = 0; t < ColonySim.TicksPerSecond; t++) { Sim.Advance(1); foreach (var b in Sim.Buildings) if (b.Kind.Role == ColonySim.Role.Belt && b.Cargo.Count > 0) foreach (var c in b.Cargo) OnBelts.Add(c.Item); }
+			Tick();
+		}
 	}
 
 	// Keep playing after the plan is done (swarms keep coming), until the time runs out or the game ends.

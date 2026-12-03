@@ -19,6 +19,7 @@ the New game page.
 | Build bar | Z production · J fabrication · X defence · C power · V logistics · 1–9 and 0 pick a card |
 | Research | T (or a click on a Research office) opens research: build a Research office (Z → 0) anywhere, then click a research to queue it. Research is paid from storage, never by belt |
 | Belts | Belts work like in other factory games: a belt fed only from one side turns into a curve, a belt that ends on the side of another drops its items in the middle (side-loading), and a belt may end on any side of a machine except its outlet |
+| Out of materials | If wood or plates fall below 45, the lighthouse keepers salvage driftwood and scrap (one of each every 2 s) until there is enough to rebuild a sawmill, an iron drill and a smelter. Generators leave those last 45 wood alone. Click the lighthouse to see it |
 | Build | click; belts and barricades are dragged into a route (R during the drag swaps the corner) |
 | Rotate | R (while placing, or with a building selected) |
 | Fix a belt | with nothing selected, R turns and Q removes the belt under the mouse |
