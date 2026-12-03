@@ -784,7 +784,7 @@ public class ColonySim
 			var r = k.Id == "researchOffice" ? RecipesOf(b)[0] : b.Current ?? k.Recipes[0];
 			var missing = new List<string>(); foreach (var (item, n) in r.Inputs) if (b.Held.GetValueOrDefault(item) < n) missing.Add(item);
 			if (missing.Count == 0) return null;
-			if (PaidFromStock(b)) { var low = missing.Find(item => Stock.GetValueOrDefault(item) <= ResearchReserve) ?? missing[0]; return $"Waiting for {Words(low)}: research takes them from storage while it holds more than {ResearchReserve} (now {Stock.GetValueOrDefault(low)})."; }
+			if (PaidFromStock(b)) { var low = missing.Find(item => Stock.GetValueOrDefault(item) <= ResearchReserve); if (low == null) return null; return $"Waiting for {Words(low)}: research takes them from storage while it holds more than {ResearchReserve} (now {Stock.GetValueOrDefault(low)})."; }
 			var (ix, iz) = Edge(b.X, b.Z, b.Size, b.InDir);
 			string want = string.Join(" and ", missing.ConvertAll(Words));
 			if (At(ix, iz) is { Kind.Role: Role.Storage or Role.Hq })

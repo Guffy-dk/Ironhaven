@@ -624,7 +624,7 @@ void fragment() {
 		if (sim.Researching is string id)
 		{
 			var t = ColonySim.TechById[id]; float left = t.Cost - sim.ResearchPoints;
-			string eta = perMinute > .1f ? $"about {Math.Ceiling(left / perMinute)} min left" : offices == 0 ? "build a Research office (Z → 0)" : "the offices are waiting for " + new[] { "", "plates and gears", "steel and circuits", "components and steel" }[t.Tier] + $" (storage needs more than {ColonySim.ResearchReserve})";
+			string eta = perMinute > .1f ? $"about {Math.Ceiling(left / perMinute)} min left" : offices == 0 ? "build a Research office (Z → 0)" : span <= 5 ? (gamePaused ? "paused" : "measuring the pace") : "the offices are waiting for " + new[] { "", "plates and gears", "steel and circuits", "components and steel" }[t.Tier] + $" (storage needs more than {ColonySim.ResearchReserve})";
 			colony.ResearchLine = $"Researching {t.Name}: {(int)sim.ResearchPoints} of {t.Cost} points · {eta}";
 		}
 		else colony.ResearchLine = offices == 0 ? "Build a Research office (Z → 0) anywhere, then pick a research. Research is paid from storage." : "Nothing queued: click a research to start it.";

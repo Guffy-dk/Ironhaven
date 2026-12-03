@@ -202,6 +202,7 @@ Owner requests (3 Dec 2026): "items skal ikke køre ind i research office ... en
   - The planner lets a belt end on any side of a machine except its outlet.
   - Machines pull from belts along their whole back side.
   - Still one lane per belt: two lanes were not built (a large rework of cargo, rendering, saves and the bot planner).
+- **Paused research texts (implemented, verified by hand):** after a load while paused, the research header said "the offices are waiting for components and steel" and the office said "Waiting for components … more than 50 (now 575)". It now says "paused" (or "measuring the pace"), and the office only reports waiting when storage really is at or under 50.
 - **Lighthouse square to the grid (implemented, verified by hand):** the model was placed at a 20° yaw from the first slice, so its square stone base sat askew among the buildings. It is now at 0°.
 - **Tests:**
   - node 55/0.
